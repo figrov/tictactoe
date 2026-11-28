@@ -99,24 +99,36 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
-// Автоматическая очистка docs/screens и копирование свежих скриншотов (совместимо с Configuration Cache)
-val docsScreensPath = rootProject.file("docs/screens")
-val snapshotsPath = file("src/test/snapshots/images")
+// Автоматическая очистка docs/screens и копирование свежих скриншотов (100% совместимо с Configuration Cache)
+abstract class UpdateDocsScreensTask : DefaultTask() {
+    @get:InputDirectory
+    @get:Optional
+    abstract val snapshotsDir: DirectoryProperty
 
-tasks.register("updateDocsScreens") {
-    dependsOn("recordPaparazziDebug")
-    doLast {
-        if (docsScreensPath.exists()) {
-            docsScreensPath.listFiles()?.forEach { it.delete() }
+    @get:OutputDirectory
+    abstract val docsScreensDir: DirectoryProperty
+
+    @TaskAction
+    fun copyScreens() {
+        val outDir = docsScreensDir.get().asFile
+        if (outDir.exists()) {
+            outDir.listFiles()?.forEach { it.delete() }
         } else {
-            docsScreensPath.mkdirs()
+            outDir.mkdirs()
         }
-        if (snapshotsPath.exists()) {
-            snapshotsPath.listFiles()?.filter { it.extension == "png" }?.forEach { png ->
-                png.copyTo(File(docsScreensPath, png.name), overwrite = true)
+        val inDir = snapshotsDir.orNull?.asFile
+        if (inDir != null && inDir.exists()) {
+            inDir.listFiles()?.filter { it.extension == "png" }?.forEach { png ->
+                png.copyTo(File(outDir, png.name), overwrite = true)
             }
         }
     }
+}
+
+tasks.register<UpdateDocsScreensTask>("updateDocsScreens") {
+    dependsOn("recordPaparazziDebug")
+    snapshotsDir.set(layout.projectDirectory.dir("src/test/snapshots/images"))
+    docsScreensDir.set(rootProject.layout.projectDirectory.dir("docs/screens"))
 }
 
 tasks.matching { it.name == "assembleDebug" }.configureEach {
