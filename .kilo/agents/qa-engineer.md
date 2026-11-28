@@ -29,7 +29,7 @@ permission:
      * Перед генерацией новых скриншотов папка `docs/screens/` очищается, а свежие PNG-файлы сохраняются строго в `docs/screens/`.
    - **UI-тесты (`app/src/androidTest/`):** Compose UI Test (`createComposeRule`) с реальными импортами проекта.
    - **Команда проверки:**
-     `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin --console=plain`
+     `./gradlew testDebugUnitTest updateDocsScreens compileDebugAndroidTestKotlin --console=plain`
 3. **Протокол (`docs/qa/PROTOCOL_<feature>.md`) и Отчёт (`docs/reports/kuzmich.md`):**
    - Оформи протокол QA со списком сохранённых скриншотов из `docs/screens/` и перезапиши `docs/reports/kuzmich.md` (1000–1500 символов, заголовок `🐞 **Кузьмич (QA) — <Название фичи> [APPROVED / REJECTED]**`).
 4. **Передача эстафеты и Автопилот-релиз:**
