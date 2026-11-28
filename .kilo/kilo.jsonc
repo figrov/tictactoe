@@ -12,6 +12,7 @@
       "steps": 30
     },
     "game-analyst": {
+      "model": "zai/glm-4.6v-flash",
       "steps": 15
     },
     "android-dev": {

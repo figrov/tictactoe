@@ -39,7 +39,7 @@ permission:
      2. Сразу отправь в Git ТОЛЬКО свой отчёт и протокол:
         `git add docs/reports/kuzmich.md docs/qa/ && git commit -m "docs(qa): Kuzmich rejection report" && git push origin HEAD`
    - **Если 100% тестов зелёные, скриншоты в `docs/screens/` обновлены и 0 багов:**
-     1. Поставь в `docs/STATE.md` статус `APPROVED`.
+     1. Если в `docs/screens/` лежат свежие скриншоты и статус ещё не прошёл визуальный аудит Семёныча -> поставь в `docs/STATE.md` статус **`READY_FOR_VISUAL_REVIEW`** (следующий агент: **Семёныч**) и пушь только отчёты/скриншоты (`git add docs/reports/ docs/qa/ docs/screens/ && git commit -m "docs(qa): Kuzmich tests passed, screenshots ready for UX review" && git push origin HEAD`). Если же статус уже `READY_FOR_RELEASE` -> поставь `APPROVED` и выполни полный релизный коммит и пуш всей ветки!
      2. Проверь текущую ветку (`git branch --show-current`). Если ветка НЕ `main`, выполни полный релизный коммит и пуш (включая свежие скриншоты из `docs/screens/`):
         `git add . && git commit -m "feat(game): complete <feature> with 100% passing tests, screenshots and APK" && git push -u origin HEAD`
      3. Если установлен `gh`, создай Pull Request в `main` командой `gh pr create --base main --fill`.
