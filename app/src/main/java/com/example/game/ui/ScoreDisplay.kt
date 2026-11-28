@@ -28,9 +28,9 @@ fun ScoreDisplay(
     ) {
         Row(
             modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -41,8 +41,6 @@ fun ScoreDisplay(
                 fontSize = 18.sp
             )
 
-            Spacer(modifier = Modifier.width(16.dp))
-
             Text(
                 text = "O: $scoreO",
                 style = MaterialTheme.typography.titleMedium,
@@ -51,12 +49,10 @@ fun ScoreDisplay(
                 fontSize = 18.sp
             )
 
-            Spacer(modifier = Modifier.width(16.dp))
-
             Text(
                 text = "Ничьи: $drawCount",
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface, // Темный и контрастный цвет
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp
             )

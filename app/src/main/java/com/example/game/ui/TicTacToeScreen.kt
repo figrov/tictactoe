@@ -202,8 +202,8 @@ fun PlayingScreen(
 }
 
 /**
- * Экран завершения (GAME_OVER)
- */
+  * Экран завершения (GAME_OVER)
+  */
 @Composable
 fun GameOverScreen(
     uiState: UiState,
@@ -233,6 +233,20 @@ fun GameOverScreen(
             modifier = Modifier.padding(bottom = 32.dp)
         )
 
+        // Игровое поле с линией победы (показываем поле, чтобы игрок видел победу)
+        GameBoard(
+            cells = uiState.board.cells,
+            winningCells = uiState.board.isWinningCells ?: emptyList(),
+            onCellClick = { /* Игнорируем клики в GameOver */ },
+            isBoardLocked = true, // Поле заблокировано
+            isGameOverAnimating = true, // Показываем линию победы
+            modifier = Modifier
+                .size(300.dp)
+                .padding(16.dp)
+        )
+
+        Spacer(modifier = Modifier.height(32.dp))
+
         // Счет в конце игры
         Card(
             modifier = Modifier
@@ -243,8 +257,10 @@ fun GameOverScreen(
             )
         ) {
             Row(
-                modifier = Modifier.padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -260,7 +276,7 @@ fun GameOverScreen(
                 Text(
                     text = "Ничьи: ${uiState.drawCount}",
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.surfaceVariant
+                    color = MaterialTheme.colorScheme.onSurface // Темный и контрастный цвет
                 )
             }
         }
@@ -335,9 +351,9 @@ fun GameBoard(
         }
 
         // Линия победы (отдельно от клеток для правильного z-index)
-        if (isGameOverAnimating) {
+        if (winningCells.isNotEmpty()) {
             WinLine(
-                board = com.example.game.domain.GameBoard(cells = cells),
+                board = com.example.game.domain.GameBoard(cells = cells, isWinningCells = winningCells),
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(1f) // Линия поверх клеток

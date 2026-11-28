@@ -3,24 +3,24 @@
 3    package="com.example.game.test" >
 4
 5    <uses-sdk
-5-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest16152782492709928266.xml:5:5-74
+5-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest2223668204586277840.xml:5:5-74
 6        android:minSdkVersion="26"
-6-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest16152782492709928266.xml:5:15-41
+6-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest2223668204586277840.xml:5:15-41
 7        android:targetSdkVersion="35" />
-7-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest16152782492709928266.xml:5:42-71
+7-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest2223668204586277840.xml:5:42-71
 8
 9    <instrumentation
-9-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest16152782492709928266.xml:11:5-15:66
+9-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest2223668204586277840.xml:11:5-15:66
 10        android:name="androidx.test.runner.AndroidJUnitRunner"
-10-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest16152782492709928266.xml:11:22-76
+10-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest2223668204586277840.xml:11:22-76
 11        android:functionalTest="false"
-11-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest16152782492709928266.xml:14:22-52
+11-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest2223668204586277840.xml:14:22-52
 12        android:handleProfiling="false"
-12-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest16152782492709928266.xml:13:22-53
+12-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest2223668204586277840.xml:13:22-53
 13        android:label="Tests for com.example.game"
-13-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest16152782492709928266.xml:15:22-64
+13-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest2223668204586277840.xml:15:22-64
 14        android:targetPackage="com.example.game" />
-14-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest16152782492709928266.xml:12:22-62
+14-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest2223668204586277840.xml:12:22-62
 15
 16    <uses-permission android:name="android.permission.REORDER_TASKS" />
 16-->[androidx.test:core:1.6.1] C:\Users\SeRG\.gradle\caches\transforms-4\b446627ceac0b2ccdd73afabc8ed49f4\transformed\core-1.6.1\AndroidManifest.xml:24:5-72
@@ -40,12 +40,12 @@
 22    </queries>
 23
 24    <application
-24-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest16152782492709928266.xml:7:5-9:19
+24-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest2223668204586277840.xml:7:5-9:19
 25        android:debuggable="true"
 26        android:extractNativeLibs="false" >
 27        <uses-library android:name="android.test.runner" />
-27-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest16152782492709928266.xml:8:9-60
-27-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest16152782492709928266.xml:8:23-57
+27-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest2223668204586277840.xml:8:9-60
+27-->D:\Projects\tictactoe\app\build\intermediates\tmp\manifest\androidTest\debug\tempFile1ProcessTestManifest2223668204586277840.xml:8:23-57
 28
 29        <activity
 29-->[androidx.test:core:1.6.1] C:\Users\SeRG\.gradle\caches\transforms-4\b446627ceac0b2ccdd73afabc8ed49f4\transformed\core-1.6.1\AndroidManifest.xml:27:9-34:20

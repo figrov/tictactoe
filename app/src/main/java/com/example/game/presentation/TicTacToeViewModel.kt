@@ -122,7 +122,7 @@ class TicTacToeViewModel(
                 message = updatedMessage
             )
 
-            // Запускаем анимацию
+            // Запускаем анимацию и эффект
             viewModelScope.launch {
                 delay(300) // Задержка для анимации линии победы
                 _uiState.value = _uiState.value.copy(
@@ -134,6 +134,15 @@ class TicTacToeViewModel(
                 )
                 sendEffect(UiEffect.WinnerFound)
             }
+            
+            // Гарантируем, что поле заблокировано и игра не продолжается
+            _uiState.value = _uiState.value.copy(
+                gameState = GameState.GameOver,
+                board = finalBoard,
+                isBoardLocked = true,
+                isGameOverAnimating = false,
+                message = updatedMessage
+            )
         } else if (isDraw) {
             // Ничья - обновляем доску с увеличением счетчика ничьих
             finalBoard = newBoard.copy(

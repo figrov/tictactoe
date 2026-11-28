@@ -518,4 +518,60 @@ class TicTacToeViewModelTest {
             assertEquals(Player.X, viewModel.uiState.value.board.currentPlayer)
         }
     }
+
+    @Test
+    fun `AC_11_onIntent_CellClicked_posle_pobedi_polye_blokirovano_i_schet_ne_menyaetsya`() {
+        runTest(testDispatcher) {
+            // Начинаем игру
+            viewModel.onIntent(UiIntent.StartGame)
+            advanceUntilIdle()
+            
+            // Делаем ходы, приводящие к победе X по горизонтали (0,1,2)
+            viewModel.onIntent(UiIntent.CellClicked(0)) // X
+            advanceUntilIdle()
+            viewModel.onIntent(UiIntent.CellClicked(4)) // O
+            advanceUntilIdle()
+            viewModel.onIntent(UiIntent.CellClicked(1)) // X
+            advanceUntilIdle()
+            viewModel.onIntent(UiIntent.CellClicked(5)) // O
+            advanceUntilIdle()
+            viewModel.onIntent(UiIntent.CellClicked(2)) // X - победа
+            advanceUntilIdle()
+            advanceUntilIdle() // Дожидаемся завершения delay(300) для GAME_OVER состояния
+
+            // Сохраняем состояние после победы
+            val uiStateAfterWin = viewModel.uiState.value
+            assertTrue(uiStateAfterWin.gameState is GameState.GameOver)
+            assertTrue(uiStateAfterWin.isBoardLocked)
+            assertEquals(1, uiStateAfterWin.board.scoreX) // Счет X = 1 после победы
+            assertEquals(0, uiStateAfterWin.board.scoreO) // Счет O = 0
+            assertEquals(listOf(0, 1, 2), uiStateAfterWin.board.isWinningCells) // Линия победы
+
+            // Пытаемся сделать клик по занятой клетке (0) после победы
+            viewModel.onIntent(UiIntent.CellClicked(0))
+            advanceUntilIdle()
+
+            // Проверяем, что состояние не изменилось
+            val uiStateAfterClick = viewModel.uiState.value
+            assertTrue(uiStateAfterClick.gameState is GameState.GameOver)
+            assertTrue(uiStateAfterClick.isBoardLocked)
+            assertEquals(1, uiStateAfterClick.board.scoreX) // Счет не должен измениться
+            assertEquals(0, uiStateAfterClick.board.scoreO) // Счет не должен измениться
+            assertEquals(CellState.X, uiStateAfterClick.board.cells[0]) // Клетка осталась X
+            assertEquals(listOf(0, 1, 2), uiStateAfterClick.board.isWinningCells) // Линия победы сохранилась
+
+            // Пытаемся сделать клик по свободной клетке (3) после победы
+            viewModel.onIntent(UiIntent.CellClicked(3))
+            advanceUntilIdle()
+
+            // Проверяем, что состояние снова не изменилось
+            val uiStateAfterSecondClick = viewModel.uiState.value
+            assertTrue(uiStateAfterSecondClick.gameState is GameState.GameOver)
+            assertTrue(uiStateAfterSecondClick.isBoardLocked)
+            assertEquals(1, uiStateAfterSecondClick.board.scoreX) // Счет не должен измениться
+            assertEquals(0, uiStateAfterSecondClick.board.scoreO) // Счет не должен измениться
+            assertEquals(CellState.EMPTY, uiStateAfterSecondClick.board.cells[3]) // Клетка осталась пустой
+            assertEquals(listOf(0, 1, 2), uiStateAfterSecondClick.board.isWinningCells) // Линия победы сохранилась
+        }
+    }
 }

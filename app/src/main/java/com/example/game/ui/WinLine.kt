@@ -28,7 +28,12 @@ fun WinLine(
     board: GameBoard,
     modifier: Modifier = Modifier
 ) {
-    val winningCells = board.isWinningCells ?: return
+    val winningCells = board.isWinningCells
+    if (winningCells == null || winningCells.isEmpty()) {
+        // Если нет победителя, не рисуем линию
+        return
+    }
+    
     var alpha by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(winningCells) {
@@ -44,7 +49,7 @@ fun WinLine(
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .zIndex(0f), // Контроль z-index: линия под клетками, чтобы не перекрывать клики
+            .zIndex(1f), // Контроль z-index: линия поверх клеток, но не перекрывает клики
         onDraw = {
             if (alpha <= 0f) return@Canvas
 

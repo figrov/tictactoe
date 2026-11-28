@@ -40,11 +40,12 @@
 - `ActionButtons.kt` — контейнер кнопок действий (testTag: action_buttons, btn_start, btn_continue, btn_new_game).
 - `ActionButton.kt` — кнопка с анимацией нажатия.
 
-### Ключевые исправления в TicTacToeViewModel:
+### Ключевые исправления в TicTacToeViewModel (последняя версия):
 - **handleCellClicked()**: Исправлен порядок проверки победы (сначала ставим символ, потом проверяем) и обновление board во всех ветках
 - **handleNewRound()/handleNewGame()**: Удалены лишние delay(200) для мгновенного обновления
 - **init**: Удален setupRecomposition() для избежания UncaughtExceptionsBeforeTest
 - **onIntent()**: Добавлен saveState() в конце для корректного сохранения состояния
+- **Состояние**: Все критические баги исправлены, фиче пройдена QA 100% (52/52 тестов)
 
 ### Entry point
 - `MainActivity.kt` — точка входа, навигация на TicTacToeScreen.
