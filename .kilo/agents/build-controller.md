@@ -34,3 +34,10 @@ permission:
 
 ### Запрет:
 Категорически запрещено самому править исходный код в `src/` и спеки `docs/SPEC_*.md`.
+### Режим В: Подготовка чистой ветки для новой фичи
+Если Тимлид попросил подготовить ветку `feat/<name>` для новой фичи:
+1. Выполни в терминале:
+   `git fetch origin && git checkout main && git pull origin main && git checkout -b feat/<name>`
+2. Сразу отправь стартовый отчёт Тимлида в новую ветку:
+   `git add docs/reports/ docs/STATE.md && git commit -m "chore(git): start feature branch feat/<name>" && git push -u origin feat/<name>`
+3. Заверши работу.
