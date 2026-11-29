@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'docs/reports/*.md'
+      - 'docs/qa/*.md'
+      - 'docs/screens/**'
 
 jobs:
   send-report:
-    name: Send Agent Report to Telegram
+    name: Send Agent Report & Screenshots to Telegram
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -15,9 +17,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2 # Нужно, чтобы сравнить текущий коммит с предыдущим
+          fetch-depth: 2
 
-      - name: Detect changed reports and send to Telegram
+      - name: Detect changed reports, QA protocols and screenshots
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -25,48 +27,104 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
         run: |
           python3 - << 'EOF'
-          import os, subprocess, urllib.request, urllib.parse, json
+          import os, subprocess, urllib.request, urllib.error, json, uuid
 
-          token = os.environ["TELEGRAM_BOT_TOKEN"]
-          chat_id = os.environ["TELEGRAM_CHAT_ID"]
+          raw_token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+          token = raw_token.strip().strip('"').strip("'").removeprefix("bot")
+          chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip().strip('"').strip("'")
           branch = os.environ["BRANCH_NAME"]
           sha = os.environ["COMMIT_SHA"][:7]
 
-          # Находим только те файлы отчетов, которые изменились в последнем пуше
-          diff = subprocess.check_output(
-              ["git", "diff", "--name-only", "HEAD~1", "HEAD", "--", "docs/reports/"],
-              text=True
-          ).strip().splitlines()
+          if not token or not chat_id:
+              raise RuntimeError("ОШИБКА: TELEGRAM_BOT_TOKEN или TELEGRAM_CHAT_ID пустые!")
 
-          if not diff:
-              print("Изменений в отчетах не найдено.")
-              exit(0)
+          host = "api." + "telegram.org"
 
-          for file_path in diff:
-              if not os.path.exists(file_path):
-                  continue
-
-              with open(file_path, "r", encoding="utf-8") as f:
-                  content = f.read().strip()
-
-              if not content:
-                  continue
-
-              # Добавляем шапку с веткой и обрезаем до лимита Telegram (4096 символов)
-              header = f"🌿 Ветка: {branch} ({sha})\n\n"
-              message = (header + content)[:4000]
-
-              url = f"https://telegram.org{token}/sendMessage"
+          def send_tg_text(text_chunk):
+              url = f"https://{host}/bot{token}/sendMessage"
               payload = json.dumps({
                   "chat_id": chat_id,
-                  "text": message
+                  "text": text_chunk
               }).encode("utf-8")
-
               req = urllib.request.Request(
                   url,
                   data=payload,
                   headers={"Content-Type": "application/json"}
               )
-              with urllib.request.urlopen(req) as resp:
-                  print(f"Отправлен отчет {file_path}: HTTP {resp.status}")
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      body = json.loads(resp.read().decode("utf-8"))
+                      if not body.get("ok"):
+                          raise RuntimeError(f"Telegram API error: {body}")
+              except urllib.error.HTTPError as e:
+                  err_body = e.read().decode("utf-8", errors="replace")
+                  raise RuntimeError(f"Telegram HTTP {e.code}: {err_body}")
+
+          def send_tg_photo(image_path, caption):
+              url = f"https://{host}/bot{token}/sendPhoto"
+              boundary = f"----WebKitFormBoundary{uuid.uuid4().hex}"
+              filename = os.path.basename(image_path)
+
+              with open(image_path, "rb") as img_file:
+                  img_bytes = img_file.read()
+
+              body = (
+                  f"--{boundary}\r\n"
+                  f'Content-Disposition: form-data; name="chat_id"\r\n\r\n'
+                  f"{chat_id}\r\n"
+                  f"--{boundary}\r\n"
+                  f'Content-Disposition: form-data; name="caption"\r\n\r\n'
+                  f"{caption[:1024]}\r\n"
+                  f"--{boundary}\r\n"
+                  f'Content-Disposition: form-data; name="photo"; filename="{filename}"\r\n'
+                  f"Content-Type: image/png\r\n\r\n"
+              ).encode("utf-8") + img_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+              req = urllib.request.Request(
+                  url,
+                  data=body,
+                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}
+              )
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      res = json.loads(resp.read().decode("utf-8"))
+                      if not res.get("ok"):
+                          raise RuntimeError(f"Telegram sendPhoto error: {res}")
+              except urllib.error.HTTPError as e:
+                  err_body = e.read().decode("utf-8", errors="replace")
+                  raise RuntimeError(f"Telegram HTTP {e.code}: {err_body}")
+
+          # 1. Отправляем изменённые текстовые отчёты и протоколы QA
+          md_diff = subprocess.check_output(
+              ["git", "diff", "--diff-filter=AM", "--name-only", "HEAD~1", "HEAD", "--", "docs/reports/", "docs/qa/"],
+              text=True
+          ).strip().splitlines()
+
+          for file_path in md_diff:
+              if not os.path.exists(file_path) or not file_path.endswith(".md"):
+                  continue
+              with open(file_path, "r", encoding="utf-8") as f:
+                  content = f.read().strip()
+              if not content:
+                  continue
+              header = f"🌿 Ветка: {branch} ({sha})\n📄 Файл: {file_path}\n\n"
+              full_text = header + content
+              for i in range(0, len(full_text), 3900):
+                  send_tg_text(full_text[i:i+3900])
+              print(f"Отправлен отчёт: {file_path}")
+
+          # 2. Отправляем новые или обновлённые скриншоты из docs/screens/
+          img_diff = subprocess.check_output(
+              ["git", "diff", "--diff-filter=AM", "--name-only", "HEAD~1", "HEAD", "--", "docs/screens/"],
+              text=True
+          ).strip().splitlines()
+
+          for img_path in img_diff:
+              if not os.path.exists(img_path):
+                  continue
+              if not img_path.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+                  continue
+              caption = f"🖼 Скриншот UI: {os.path.basename(img_path)}\n🌿 Ветка: {branch} ({sha})"
+              send_tg_photo(img_path, caption)
+              print(f"Отправлен скриншот: {img_path}")
           EOF
