@@ -19,10 +19,10 @@ class TicTacToeE2ETest {
         // 1. Проверяем стартовый экран
         composeTestRule.onNodeWithTag("tictactoe_main_screen").assertExists()
         composeTestRule.onNodeWithTag("game_title").assertExists()
-        composeTestRule.onNodeWithTag("start_game_button").assertExists()
+        composeTestRule.onNodeWithTag("testTag_btn_start").assertExists()
 
         // 2. Нажимаем «Начать игру»
-        composeTestRule.onNodeWithTag("start_game_button").performClick()
+        composeTestRule.onNodeWithTag("testTag_btn_start").performClick()
         composeTestRule.waitForIdle()
 
         // 3. Проверяем игровой экран, счёт и все 9 клеток
@@ -53,6 +53,6 @@ class TicTacToeE2ETest {
         // 6. Нажимаем «Новая игра» и проверяем возврат в начальное состояние
         composeTestRule.onNodeWithText("Новая игра", substring = true).performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("start_game_button").assertExists()
+        composeTestRule.onNodeWithTag("testTag_btn_start").assertExists()
     }
 }
