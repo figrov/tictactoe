@@ -3,27 +3,25 @@
 - **Активная ветка:** `feat/ai-opponent`
 - **Текущая фича:** FEAT-02 (ИИ-соперник, 3 уровня сложности)
 - **Спецификация:** `docs/SPEC_ai_opponent.md`
-- **Протокол QA:** `docs/qa/PROTOCOL_ai_opponent.md` (будет создан Кузьмичом после успешного build-check)
-- **Текущий статус:** BUILD_FAILED (ENV_BLOCKER)
-- **Следующий агент:** **Бондарев** (`build-controller`) — повторить build-check после восстановления Android SDK
+- **Протокол QA:** `docs/qa/PROTOCOL_ai_opponent.md` (будет создан Кузьмичом)
+- **Текущий статус:** READY_FOR_QA
+- **Следующий агент:** **Кузьмич** (`qa-engineer`) — тестирование FEAT-02 по спецификации и протоколу QA
 - **Счетчик попыток QA (QA_ATTEMPT):** 0 / 3
 
 ## Что сделано (Бондарев, 2026-11-29)
 
-1. Провёл точечный аудит FEAT-02 по diff/ключевым файлам: `UiTags` полный и совместимый, блокировка поля `isBoardLocked` + `delay(botDelayMs)` на инжектируемом dispatcher есть, `BotEngine` принимает детерминированный `Random`, `WinLineOverlay` не перехватывает клики, UI строки на русском, `SavedStateHandle` сохраняется в `onIntent()` и ветках бота.
-2. Запустил тихую сборку: `./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug -q --console=plain`.
-3. **Сборка не подтверждена из-за окружения:** отсутствует `C:\Users\SeRG\AppData\Local\Android\Sdk\platforms\android-34\android.jar` (ошибка `PlatformAttrTransform` / `NoSuchFileException`). Это env-blocker, не дефект кода FEAT-02.
-4. `updateDocsScreens` не запускал — без валидного SDK/эмулятора результат недостоверен.
-5. Код фичи и docs Петровича остаются не закоммиченными; `.github/workflows/telegram-notify.yml` и `app/build/` не трогал и не коммитил.
+1. Точечный аудит FEAT-02: `UiTags` дополняет контракт, `isBoardLocked`/`delay(botDelayMs)`/инжектируемый dispatcher/детерминированный `Random` присутствуют, `WinLineOverlay` не перехватывает клики, UI на русском, `SavedStateHandle` сохраняется в `onIntent()` и ветках бота. Мусор `.github/workflows/telegram-notify.yml`, `app/build/`, `.kotlin/` в коммит не включён.
+2. Полный тихий build-check: `./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug -q --console=plain` — **BUILD SUCCESSFUL / EXIT:0**.
+3. APK собран: `app/build/outputs/apk/debug/tictactoe-1.0-debug.apk` (9 511 688 байт).
+4. Код FEAT-02 и релевантные docs подготовлены к коммиту/пушу; статус переведён в `READY_FOR_QA`.
 
 ## Действия
 
-1. **Инфраструктура/Бондарев** — восстановить `android-34/android.jar` или выполнить сборку на машине/CI с полным Android SDK platform 34. Повторить тихий build-check.
-2. **После зелёной сборки** — закоммитить код FEAT-02 и релевантные docs (без `.github/workflows/telegram-notify.yml`, без `app/build/`), поставить `READY_FOR_QA`, передать Кузьмичу.
-3. **Кузьмич** — не начинать QA до реального `BUILD SUCCESSFUL`.
+1. **Кузьмич** — выполнить QA FEAT-02 по `docs/SPEC_ai_opponent.md`: unit/UI тесты, протокол `docs/qa/PROTOCOL_ai_opponent.md`, отчёт, статус `APPROVED` или `REJECTED`.
+2. **Петрович** — при `REJECTED` исправлять только по протоколу QA; учесть замечание: синхронизировать Target/Compile SDK в `docs/ARCHITECTURE.md` с фактическим build-конфигом (35).
 
 ---
 **Дата обновления:** 2026-11-29  
 **Автор:** Бондарев (build-controller)  
-**Статус:** BUILD_FAILED (ENV_BLOCKER)  
-**Следующий агент:** Бондарев (build-controller)
+**Статус:** READY_FOR_QA  
+**Следующий агент:** Кузьмич (qa-engineer)

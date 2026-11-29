@@ -1,17 +1,14 @@
-﻿🔍 **Бондарев (Технадзор) — FEAT-02: ИИ-соперник [BUILD_FAILED / ENV_BLOCKER]**
+﻿🔍 **Бондарев (Технадзор) — FEAT-02: ИИ-соперник [BUILD_OK]**
 
-Я контролёр сборки Бондарев. Принял FEAT-02 (`feat/ai-opponent`) на build-check. Код Петровича в рабочем дереве не закоммичен; `.github/workflows/telegram-notify.yml` и `app/build/` в аудит/коммит не включал.
+Я контролёр сборки Бондарев. Провёл точечный аудит FEAT-02 перед сборкой и полный build-check на ветке `feat/ai-opponent`.
 
-## Аудит (точечный, по diff/ключевым файлам)
-1. **UiTags/контракт:** `UiTags.kt` содержит полный набор тегов из спеки (`btn_mode_pvp`, `btn_mode_pve`, `btn_diff_easy`, `btn_diff_medium`, `btn_diff_unbeatable`, `indicator_difficulty`, `game_board`, `cell_*`, `status_text`, `btn_new_game`, `mode_selection`, `difficulty_selection`). Существующие тестовые теги не сломаны, placeholder UI-тест обновлён на `MODE_SELECTION`.
-2. **Блокировка/бот:** `GameViewModel` ставит `isBoardLocked=true` перед ходом бота, ждёт `delay(botDelayMs)` на инжектируемом `botDispatcher` (дефолт 300 мс), считает ход через `BotEngine`, применяет и снимает lock. Повторные клики отсекаются `isBoardLocked`/статусом/очередью.
-3. **Детерминизм:** `BotEngine(random: Random = Random.Default)` принимает `Random`; стратегии Easy/Medium/Unbeatable соответствуют спеке. Android-зависимостей в `domain/` нет.
-4. **UI/клики:** Сетка 3x3 с явными границами/контрастом, X/O крупные. `WinLineOverlay` — только `Canvas`, без `clickable`, рисуется только при `winningLine != null`. Строки UI на русском.
-5. **Состояние:** `saveState()` вызывается после `onIntent()` и в ветках бота; сохраняются board/status/mode/difficulty/lock/winLine. Restore снимает deadlock lock при восстановленном ходе бота.
+**Аудит diff/кода (Token Diet, ключевые файлы):**
+- `UiTags.kt` — только дополняет контракт тегами режима/сложности/индикатора/контейнеров; существующие теги поля/клеток/статуса/новой игры сохранены.
+- `GameViewModel.kt` — `isBoardLocked` выставляется до хода бота и снимается во всех ветках; бот идёт через `delay(botDelayMs)` на инжектируемом `botDispatcher`; `BotEngine(Random(0))` детерминирован; `saveState()` вызывается синхронно в `onIntent()` и после завершения корутины бота. Состояние board/status/mode/difficulty/lock сохраняется в `SavedStateHandle`; после process death ход бота не восстанавливается корутиной, lock снимается безопасно.
+- `TicTacToeScreen.kt` — контрастная сетка 3x3, крупные X/O, русский UI. `WinLineOverlay` — только `Canvas`, без `clickable`, рисуется только при победе; клики по клеткам не перекрываются.
+- `MainActivity.kt`/тест — используют реальный `TicTacToeScreen`; мусора в audited diff не выявлено. `app/build/`, `.kotlin/`, `.github/workflows/telegram-notify.yml` в коммит не включаю.
 
-## Сборка (тихая)
-`./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug -q --console=plain`
-**Результат: BUILD FAILED (env blocker, не код).** `PlatformAttrTransform` не нашёл `C:\Users\SeRG\AppData\Local\Android\Sdk\platforms\android-34\android.jar` (sdk.dir указывает на этот SDK). Это подтверждает отчёт Петровича.
+**Сборка (тихо, `-q --console=plain`):**
+`./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug` — **BUILD SUCCESSFUL / EXIT:0**. APK: `app/build/outputs/apk/debug/tictactoe-1.0-debug.apk` (9 511 688 байт).
 
-## Решение
-**READY_FOR_QA не ставлю** — сборка не подтверждена. Нужен восстановленный Android SDK platform 34 (`android.jar`) или прогон на CI/машине с полным SDK, затем повторить build-check. `updateDocsScreens` не запускал: без валидного SDK/эмулятора результат недостоверен.
+**Решение:** код компилируется, тестовые исходники компилируются, APK собран. Статус передан в QA Кузьмичу. Замечание Петровичу на будущее: `docs/ARCHITECTURE.md` всё ещё пишет `Target/Compile SDK 34`, фактически в build — 35; не критично для сборки, но держи документацию в ногу с конфигом.

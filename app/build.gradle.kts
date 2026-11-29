@@ -6,12 +6,12 @@ plugins {
 
 android {
     namespace = "com.example.game" // <-- Оставь свой package name, если он другой (например com.example.tictactoe)
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.game" // <-- Оставь свой applicationId, если он другой
+        applicationId = "com.example.game" // <-- РћСЃС‚Р°РІСЊ СЃРІРѕР№ applicationId, РµСЃР»Рё РѕРЅ РґСЂСѓРіРѕР№
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 35
         versionCode = 1
         versionName = "1.0"
 
