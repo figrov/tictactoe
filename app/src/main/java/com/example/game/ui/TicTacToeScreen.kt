@@ -1,5 +1,7 @@
 package com.example.game.ui
 
+import androidx.compose.ui.platform.testTag
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.expandVertically
@@ -143,11 +145,13 @@ fun IdleScreen(
             modifier = Modifier.padding(bottom = 48.dp)
         )
 
-        ActionButton(
-            text = "Начать игру",
-            onClick = onStartGame,
-            enabled = true
-        ).testTag("start_game_button")
+        Box(modifier = Modifier.testTag("start_game_button")) {
+            ActionButton(
+                text = "Начать игру",
+                onClick = onStartGame,
+                enabled = true
+            )
+        }
     }
 }
 

@@ -2,7 +2,7 @@ package com.example.game
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTestTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.lifecycle.SavedStateHandle
 import com.example.game.ui.TicTacToeScreen
@@ -21,7 +21,7 @@ class TicTacToeScreenTest {
         composeTestRule.setContent {
             TicTacToeScreen(viewModel = TicTacToeViewModel(SavedStateHandle()))
         }
-        composeTestRule.onNodeWithTestTag("tictactoe_main_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tictactoe_main_screen").assertIsDisplayed()
     }
 
     @Test
@@ -29,9 +29,9 @@ class TicTacToeScreenTest {
         composeTestRule.setContent {
             TicTacToeScreen(viewModel = TicTacToeViewModel(SavedStateHandle()))
         }
-        composeTestRule.onNodeWithTestTag("idle_screen").assertIsDisplayed()
-        composeTestRule.onNodeWithTestTag("game_title").assertIsDisplayed()
-        composeTestRule.onNodeWithTestTag("start_game_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("idle_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("game_title").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("start_game_button").assertIsDisplayed()
     }
 
     @Test
@@ -39,10 +39,10 @@ class TicTacToeScreenTest {
         composeTestRule.setContent {
             TicTacToeScreen(viewModel = TicTacToeViewModel(SavedStateHandle()))
         }
-        composeTestRule.onNodeWithTestTag("playing_screen").assertIsDisplayed()
-        composeTestRule.onNodeWithTestTag("score_display").assertIsDisplayed()
-        composeTestRule.onNodeWithTestTag("game_board").assertIsDisplayed()
-        composeTestRule.onNodeWithTestTag("action_buttons").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("playing_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("score_display").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("game_board").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("action_buttons").assertIsDisplayed()
     }
 
     @Test
@@ -52,7 +52,7 @@ class TicTacToeScreenTest {
         }
         // Проверяем все 9 клеток
         for (i in 0..8) {
-            composeTestRule.onNodeWithTestTag("cell_$i").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("cell_$i").assertIsDisplayed()
         }
     }
 
@@ -62,6 +62,6 @@ class TicTacToeScreenTest {
             TicTacToeScreen(viewModel = TicTacToeViewModel(SavedStateHandle()))
         }
         // WinLine не должен отображаться при старте
-        composeTestRule.onNodeWithTestTag("win_line").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("win_line").assertDoesNotExist()
     }
 }
