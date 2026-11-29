@@ -1,18 +1,19 @@
 {
-  "$schema": "https://kilo.ai",
+  "$schema": "https://app.kilo.ai/config.json",
   "default_agent": "delivarable-man",
   "snapshot": false,
   "permission": {
     "edit": "allow",
-    "doom_loop": "ask",
-    "bash": "allow"
+    "bash": "allow",
+    "task": "allow",
+    "external_directory": "allow",
+    "doom_loop": "ask"
   },
   "agent": {
     "delivarable-man": {
       "steps": 30
     },
     "game-analyst": {
-      "model": "zai/glm-4.6v-flash",
       "steps": 15
     },
     "android-dev": {

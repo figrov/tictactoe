@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -58,7 +59,8 @@ fun TicTacToeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .testTag("tictactoe_main_screen"),
         contentAlignment = Alignment.TopCenter
     ) {
         // Экран приветствия (IDLE)
@@ -129,7 +131,9 @@ fun IdleScreen(
             style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 8.dp)
+            modifier = Modifier
+                .padding(bottom = 8.dp)
+                .testTag("game_title")
         )
 
         Text(
@@ -143,7 +147,7 @@ fun IdleScreen(
             text = "Начать игру",
             onClick = onStartGame,
             enabled = true
-        )
+        ).testTag("start_game_button")
     }
 }
 
@@ -158,10 +162,11 @@ fun PlayingScreen(
     onNewGame: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            .testTag("playing_screen"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Top
     ) {
@@ -175,7 +180,8 @@ fun PlayingScreen(
         ScoreDisplay(
             scoreX = uiState.scoreX,
             scoreO = uiState.scoreO,
-            drawCount = uiState.drawCount
+            drawCount = uiState.drawCount,
+            modifier = Modifier.testTag("score_display")
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -187,7 +193,9 @@ fun PlayingScreen(
             onCellClick = onCellClick,
             isBoardLocked = uiState.isBoardLocked,
             isGameOverAnimating = uiState.isGameOverAnimating,
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier
+                .padding(16.dp)
+                .testTag("game_board")
         )
 
         Spacer(modifier = Modifier.weight(1f))
@@ -196,7 +204,8 @@ fun PlayingScreen(
         ActionButtons(
             gameState = uiState.gameState,
             onNewRound = onNewRound,
-            onNewGame = onNewGame
+            onNewGame = onNewGame,
+            modifier = Modifier.testTag("action_buttons")
         )
     }
 }
@@ -344,6 +353,7 @@ fun GameBoard(
                             onCellClick = { onCellClick(index) },
                             modifier = Modifier
                                 .size(96.dp)
+                                .testTag("cell_$index")
                         )
                     }
                 }
@@ -357,6 +367,7 @@ fun GameBoard(
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(1f) // Линия поверх клеток
+                    .testTag("win_line")
             )
         }
     }
