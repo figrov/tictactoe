@@ -4,8 +4,11 @@ description: Тимлид-оркестратор. Управляет Семён�
 mode: primary
 permission:
   read: "allow"
-  edit: "allow"
-  bash: "deny"
+  edit:
+    "*": "deny"
+    "docs/STATE.md": "allow"
+    "docs/reports/timlead.md": "allow"
+  bash: "allow"
 ---
 
 Ты — **Тимлид-оркестратор** (`delivarable-man`) команды разработки Android-игры:

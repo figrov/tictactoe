@@ -57,7 +57,7 @@ class TicTacToeScreenUITest {
 
         // Проверяем все 9 клеток с правильными testTag
         for (i in 0..8) {
-            composeTestRule.onNodeWithTag("board_cell_$i").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("cell_$i").assertIsDisplayed()
         }
     }
 
@@ -70,7 +70,7 @@ class TicTacToeScreenUITest {
         viewModel.onIntent(UiIntent.StartGame)
         viewModel.onIntent(UiIntent.CellClicked(0))
 
-        composeTestRule.onNodeWithTag("board_cell_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cell_0").assertIsDisplayed()
         composeTestRule.onNodeWithText("X").assertIsDisplayed()
     }
 
@@ -84,7 +84,7 @@ class TicTacToeScreenUITest {
         viewModel.onIntent(UiIntent.CellClicked(0)) // X
         viewModel.onIntent(UiIntent.CellClicked(1)) // O
 
-        composeTestRule.onNodeWithTag("board_cell_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cell_1").assertIsDisplayed()
         composeTestRule.onNodeWithText("O").assertIsDisplayed()
     }
 
@@ -169,8 +169,8 @@ class TicTacToeScreenUITest {
 
         // После победы клик по любой клетке должен игнорироваться
         // В UI тесте проверяем, что можно нажать, но ничего не должно измениться
-        composeTestRule.onNodeWithTag("board_cell_0").performClick()
-        composeTestRule.onNodeWithTag("board_cell_1").performClick()
+        composeTestRule.onNodeWithTag("cell_0").performClick()
+        composeTestRule.onNodeWithTag("cell_1").performClick()
 
         val board = viewModel.uiState.value.board
         assertEquals(CellState.X, board.cells[0])
@@ -197,7 +197,7 @@ class TicTacToeScreenUITest {
         }
 
         viewModel.onIntent(UiIntent.StartGame)
-        composeTestRule.onNodeWithTag("board").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("game_board").assertIsDisplayed()
     }
 
     @Test
@@ -207,7 +207,7 @@ class TicTacToeScreenUITest {
         }
 
         viewModel.onIntent(UiIntent.StartGame)
-        composeTestRule.onNodeWithTag("status").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Ход: X").assertIsDisplayed()
     }
 
     @Test
@@ -217,7 +217,7 @@ class TicTacToeScreenUITest {
         }
 
         viewModel.onIntent(UiIntent.StartGame)
-        composeTestRule.onNodeWithTag("scores").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("score_display").assertIsDisplayed()
     }
 
     @Test
@@ -236,7 +236,7 @@ class TicTacToeScreenUITest {
             TicTacToeScreen(viewModel = TicTacToeViewModel(SavedStateHandle()))
         }
 
-        composeTestRule.onNodeWithTag("btn_start_idle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("start_game_button").assertIsDisplayed()
     }
 
     @Test
@@ -250,7 +250,7 @@ class TicTacToeScreenUITest {
         viewModel.onIntent(UiIntent.CellClicked(1)) // O
         viewModel.onIntent(UiIntent.CellClicked(2)) // X - победа
 
-        composeTestRule.onNodeWithTag("btn_continue").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Продолжить").assertIsDisplayed()
     }
 
     @Test
@@ -261,13 +261,13 @@ class TicTacToeScreenUITest {
 
         // Проверяем в PLAYING
         viewModel.onIntent(UiIntent.StartGame)
-        composeTestRule.onNodeWithTag("btn_new_game").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("action_buttons").assertIsDisplayed()
 
         // Проверяем в GAME_OVER
         viewModel.onIntent(UiIntent.CellClicked(0)) // X
         viewModel.onIntent(UiIntent.CellClicked(1)) // O
         viewModel.onIntent(UiIntent.CellClicked(2)) // X - победа
-        composeTestRule.onNodeWithTag("btn_new_game").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("action_buttons").assertIsDisplayed()
     }
 
     @Test
@@ -279,7 +279,7 @@ class TicTacToeScreenUITest {
         viewModel.onIntent(UiIntent.StartGame)
 
         for (i in 0..8) {
-            composeTestRule.onNodeWithTag("board_cell_$i").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("cell_$i").assertIsDisplayed()
         }
     }
 

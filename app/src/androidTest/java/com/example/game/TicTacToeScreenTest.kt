@@ -29,7 +29,7 @@ class TicTacToeScreenTest {
         composeTestRule.setContent {
             TicTacToeScreen(viewModel = TicTacToeViewModel(SavedStateHandle()))
         }
-        composeTestRule.onNodeWithTag("idle_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tictactoe_main_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("game_title").assertIsDisplayed()
         composeTestRule.onNodeWithTag("start_game_button").assertIsDisplayed()
     }
@@ -50,7 +50,7 @@ class TicTacToeScreenTest {
         composeTestRule.setContent {
             TicTacToeScreen(viewModel = TicTacToeViewModel(SavedStateHandle()))
         }
-        // Проверяем все 9 клеток
+// Проверяем все 9 клеток
         for (i in 0..8) {
             composeTestRule.onNodeWithTag("cell_$i").assertIsDisplayed()
         }
