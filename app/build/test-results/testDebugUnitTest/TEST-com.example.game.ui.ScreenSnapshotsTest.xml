@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.example.game.ui.ScreenSnapshotsTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-11-29T15:04:54" hostname="PC" time="103.796">
-  <properties/>
-  <testcase name="captureAllGameScreens" classname="com.example.game.ui.ScreenSnapshotsTest" time="103.796"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[нояб. 29, 2026 6:06:19 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
-INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
-]]></system-err>
-</testsuite>

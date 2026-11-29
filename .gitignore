@@ -19,3 +19,8 @@ local.properties
 *.dex
 *.log
 .DS_Store
+
+build/
+app/build/
+.kilo/worktrees/
+
