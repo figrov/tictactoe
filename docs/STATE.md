@@ -1,35 +1,34 @@
 ﻿# Текущее состояние разработки (Handoff State)
 
-- **Активная ветка:** `feat/core-gameplay`
-- **Текущая фича:** `FEAT-01` (Core Gameplay 3x3)
-- **Спецификация:** `docs/SPEC_core_gameplay.md`
-- **Протокол QA:** `docs/qa/PROTOCOL_core_gameplay.md`
-- **Текущий статус:** `READY_FOR_BUILD_CHECK`
-- **Следующий агент:** **Бондарев** (build-controller) — техконтроль UI, компиляция всех тестов, сборка APK
-- **Счетчик попыток QA (`QA_ATTEMPT`):** `2 / 3`
+- **Активная ветка:** eat/core-gameplay
+- **Текущая фича:** FEAT-01 (Core Gameplay 3x3)
+- **Спецификация:** docs/SPEC_core_gameplay.md
+- **Протокол QA:** docs/qa/PROTOCOL_core_gameplay.md
+- **Текущий статус:** READY_FOR_QA
+- **Следующий агент:** **Кузьмич** (qa-engineer) — повторный QA, автотесты, скриншоты, проверка win_line и AC-07 ничья
+- **Счетчик попыток QA (QA_ATTEMPT):** 2 / 3
 
-## Что сделано (Петрович, 2026-11-29)
+## Что сделано (Бондарев, 2026-11-29)
 
-1. **WinLine:** отрисовка линии победы поверх сетки (`zIndex(1f)`), цвет `MaterialTheme.colorScheme.error`, `StrokeCap.Round`, 12dp; координаты от реального размера Canvas; клики не перехватывает.
-2. **AC-07 draw snapshot:** исправлен сценарий `09_draw_ac07` в `ScreenSnapshotsTest.kt` — финальная доска даёт ничью, не победу.
-3. **testTag-аудит:** синхронизированы теги экранов/счёта/клеток/кнопок/линии победы под SPEC и QA.
-4. **Компиляция:** `./gradlew compileDebugKotlin --console=plain -q` — BUILD SUCCESSFUL.
+1. **Контрольная сборка:** ./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug --console=plain — **BUILD SUCCESSFUL** (5m 35s).
+2. **APK:** pp/build/outputs/apk/debug/tictactoe-1.0-debug.apk — 9 773 422 байт (9,32 MB).
+3. **UI/логика аудит:** сетка 3x3 и X/O контрастны, клики по 9 клеткам работают, WinLine не перехватывает клики, локализация русская, ViewModel обновляет board/gameState и сохраняет SavedStateHandle.
+4. **Дефектов не найдено.** Фича допущена к QA.
 
 ## Контекст
 
-- Семёныч (визуальный аудит): REJECTED — отсутствовала видимая линия победы Error и `09_draw_ac07` показывал победу вместо ничьей (`docs/reports/semyonich.md`).
-- Бондарев предыдущий проход: BUILD_OK по компиляции/сборке, но визуальные дефекты выявлены на UX-ревью.
-- Кузьмич: протокол QA есть, требуется повторный прогон после фикса.
+- Петрович: исправил WinLine (zIndex 1f, error, StrokeCap.Round, 12dp, координаты от Canvas), исправил AC-07 draw snapshot, синхронизировал testTag.
+- Семёныч ранее: REJECTED из-за отсутствия видимой линии победы и неверного AC-07 скриншота.
+- Кузьмич: требуется повторный QA-прогон по протоколу и визуальным артефактам.
 
 ## Действия
 
-1. **Бондарев** — проверить UI-файлы (`TicTacToeScreen.kt`, `Cell.kt`, `WinLine.kt`, `ScoreDisplay.kt`, `TicTacToeViewModel.kt`), запустить `./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug --console=plain`. При успехе → `READY_FOR_QA`.
-2. **Кузьмич** — повторный QA, автотесты, визуальные скриншоты; убедиться, что win_line видна и AC-07 — ничья.
-3. **Семёныч** — повторный визуальный UX-аудит `docs/screens/`.
-4. **Тимлид** — финальная сводка.
+1. **Кузьмич** — повторный QA, автотесты, визуальные скриншоты; убедиться, что win_line видна и AC-07 — ничья.
+2. **Семёныч** — повторный визуальный UX-аудит docs/screens/.
+3. **Тимлид** — финальная сводка.
 
 ---
 **Дата обновления:** 2026-11-29  
-**Автор:** Петрович (android-dev)  
-**Статус:** READY_FOR_BUILD_CHECK  
-**Следующий агент:** Бондарев (build-controller)
+**Автор:** Бондарев (build-controller)  
+**Статус:** READY_FOR_QA  
+**Следующий агент:** Кузьмич (qa-engineer)
