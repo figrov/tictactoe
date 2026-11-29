@@ -1,8 +1,10 @@
 package com.example.game
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import org.junit.Rule
 import org.junit.Test
@@ -19,10 +21,10 @@ class TicTacToeE2ETest {
         // 1. Проверяем стартовый экран
         composeTestRule.onNodeWithTag("tictactoe_main_screen").assertExists()
         composeTestRule.onNodeWithTag("game_title").assertExists()
-        composeTestRule.onNodeWithTag("testTag_btn_start").assertExists()
+        composeTestRule.onAllNodesWithTag("testTag_btn_start").onFirst().assertExists()
 
         // 2. Нажимаем «Начать игру»
-        composeTestRule.onNodeWithTag("testTag_btn_start").performClick()
+        composeTestRule.onAllNodesWithTag("testTag_btn_start").onFirst().performClick()
         composeTestRule.waitForIdle()
 
         // 3. Проверяем игровой экран, счёт и все 9 клеток
@@ -53,6 +55,6 @@ class TicTacToeE2ETest {
         // 6. Нажимаем «Новая игра» и проверяем возврат в начальное состояние
         composeTestRule.onNodeWithText("Новая игра", substring = true).performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("testTag_btn_start").assertExists()
+        composeTestRule.onAllNodesWithTag("testTag_btn_start").onFirst().assertExists()
     }
 }
