@@ -36,7 +36,8 @@ fun ActionButtons(
                 ActionButton(
                     text = "Продолжить",
                     onClick = onNewRound,
-                    enabled = true
+                    enabled = true,
+                    testTag = "testTag_btn_new_round"
                 )
             }
 
@@ -45,7 +46,8 @@ fun ActionButtons(
                 ActionButton(
                     text = "Новая игра",
                     onClick = onNewGame,
-                    enabled = true
+                    enabled = true,
+                    testTag = "testTag_btn_new_game"
                 )
             }
 
@@ -54,7 +56,8 @@ fun ActionButtons(
                 ActionButton(
                     text = "Начать игру",
                     onClick = onNewGame, // В IDLE используем ту же логику
-                    enabled = true
+                    enabled = true,
+                    testTag = "testTag_btn_start"
                 )
             }
         }

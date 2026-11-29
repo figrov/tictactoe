@@ -91,17 +91,18 @@ class ScreenSnapshotsTest {
         }
 
         // 9. Фиксация ничьи - AC-07
+        // Финальное поле: X O X / X O O / O X X — нет победителя, все клетки заполнены.
         viewModel.onIntent(UiIntent.NewGame)
         viewModel.onIntent(UiIntent.StartGame)
         viewModel.onIntent(UiIntent.CellClicked(0)) // X
         viewModel.onIntent(UiIntent.CellClicked(1)) // O
         viewModel.onIntent(UiIntent.CellClicked(2)) // X
         viewModel.onIntent(UiIntent.CellClicked(4)) // O
-        viewModel.onIntent(UiIntent.CellClicked(6)) // X
-        viewModel.onIntent(UiIntent.CellClicked(3)) // O
-        viewModel.onIntent(UiIntent.CellClicked(5)) // X
-        viewModel.onIntent(UiIntent.CellClicked(7)) // O
-        viewModel.onIntent(UiIntent.CellClicked(8)) // Ничья
+        viewModel.onIntent(UiIntent.CellClicked(3)) // X
+        viewModel.onIntent(UiIntent.CellClicked(5)) // O
+        viewModel.onIntent(UiIntent.CellClicked(7)) // X
+        viewModel.onIntent(UiIntent.CellClicked(6)) // O
+        viewModel.onIntent(UiIntent.CellClicked(8)) // X — ничья
         paparazzi.snapshot("09_draw_ac07") {
             TicTacToeScreen(viewModel = viewModel)
         }

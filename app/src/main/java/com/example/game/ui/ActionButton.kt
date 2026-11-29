@@ -2,13 +2,17 @@ package com.example.game.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 
 /**
  * Кнопка действия с анимацией
@@ -20,7 +24,9 @@ import androidx.compose.ui.unit.dp
 fun ActionButton(
     text: String,
     onClick: () -> Unit,
-    enabled: Boolean
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    testTag: String? = null
 ) {
     val scale = remember { Animatable(if (enabled) 1f else 0.8f) }
 
@@ -34,9 +40,10 @@ fun ActionButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .scale(scale.value),
+            .scale(scale.value)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary

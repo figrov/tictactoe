@@ -70,7 +70,9 @@ fun TicTacToeScreen(
             visible = gameState is GameState.Idle,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("testTag_screen_idle")
         ) {
             IdleScreen(
                 onStartGame = { viewModel.onIntent(UiIntent.StartGame) }
@@ -82,7 +84,9 @@ fun TicTacToeScreen(
             visible = gameState is GameState.Playing,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("testTag_screen_playing")
         ) {
             PlayingScreen(
                 uiState = uiState,
@@ -99,7 +103,9 @@ fun TicTacToeScreen(
             visible = gameState is GameState.GameOver,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("testTag_screen_game_over")
         ) {
             GameOverScreen(
                 uiState = uiState,
@@ -145,11 +151,12 @@ fun IdleScreen(
             modifier = Modifier.padding(bottom = 48.dp)
         )
 
-        Box(modifier = Modifier.testTag("start_game_button")) {
+        Box(modifier = Modifier.testTag("testTag_btn_start")) {
             ActionButton(
                 text = "Начать игру",
                 onClick = onStartGame,
-                enabled = true
+                enabled = true,
+                testTag = "testTag_btn_start"
             )
         }
     }
@@ -177,7 +184,9 @@ Column(
         // Заголовок
         StatusMessage(
             message = uiState.message,
-            modifier = Modifier.padding(vertical = 8.dp)
+            modifier = Modifier
+                .padding(vertical = 8.dp)
+                .testTag("testTag_indicator_turn")
         )
 
         // Счет
@@ -185,7 +194,9 @@ Column(
             scoreX = uiState.scoreX,
             scoreO = uiState.scoreO,
             drawCount = uiState.drawCount,
-            modifier = Modifier.testTag("score_display")
+            modifier = Modifier
+                .testTag("score_display")
+                .testTag("testTag_scores")
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -200,6 +211,7 @@ Column(
             modifier = Modifier
                 .padding(16.dp)
                 .testTag("game_board")
+                .testTag("testTag_grid")
         )
 
         Spacer(modifier = Modifier.weight(1f))
@@ -238,12 +250,15 @@ fun GameOverScreen(
             null -> "Ничья!"
         }
 
+        val resultTag = if (uiState.board.winner != null) "testTag_text_winner" else "testTag_text_draw"
         Text(
             text = resultText,
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 32.dp)
+            modifier = Modifier
+                .padding(bottom = 32.dp)
+                .testTag(resultTag)
         )
 
         // Игровое поле с линией победы (показываем поле, чтобы игрок видел победу)
@@ -358,6 +373,7 @@ fun GameBoard(
                             modifier = Modifier
                                 .size(96.dp)
                                 .testTag("cell_$index")
+                                .testTag("testTag_cell_$index")
                         )
                     }
                 }
@@ -370,8 +386,9 @@ fun GameBoard(
                 board = com.example.game.domain.GameBoard(cells = cells, isWinningCells = winningCells),
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(1f) // Линия поверх клеток
+                    .zIndex(1f) // Линия поверх клеток, клики не перехватывает
                     .testTag("win_line")
+                    .testTag("testTag_win_line")
             )
         }
     }
