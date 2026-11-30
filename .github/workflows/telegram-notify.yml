@@ -26,6 +26,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           BRANCH_NAME: ${{ github.ref_name }}
           COMMIT_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           python3 - << 'EOF'
           import os, re, time, subprocess, http.client, json, uuid
@@ -42,6 +43,7 @@ jobs:
 
           branch = os.environ["BRANCH_NAME"]
           sha = os.environ["COMMIT_SHA"][:7]
+          event_name = os.environ.get("EVENT_NAME", "push")
           tg_host = "api." + "telegram.org"
 
           def post_telegram(method, body_bytes, content_type):
@@ -103,22 +105,27 @@ jobs:
 
               post_telegram("sendPhoto", body, f"multipart/form-data; boundary={boundary}")
 
-          def get_changed_files(paths):
+          def get_target_files(paths):
               has_parent = subprocess.run(
                   ["git", "rev-parse", "--verify", "HEAD~1"],
                   stdout=subprocess.DEVNULL,
                   stderr=subprocess.DEVNULL
               ).returncode == 0
 
-              if has_parent:
-                  cmd = ["git", "diff", "--diff-filter=AM", "--name-only", "HEAD~1", "HEAD", "--"] + paths
-              else:
+              # При ручном запуске отправляем все текущие файлы, при push — только изменённые в коммите
+              if event_name == "workflow_dispatch" or not has_parent:
                   cmd = ["git", "ls-files", "--"] + paths
+              else:
+                  cmd = ["git", "diff", "--diff-filter=AM", "--name-only", "HEAD~1", "HEAD", "--"] + paths
 
-              return subprocess.check_output(cmd, text=True).strip().splitlines()
+              files = subprocess.check_output(cmd, text=True).strip().splitlines()
+              print(f"Режим: {event_name}. Найдено файлов для {paths}: {len(files)}")
+              return files
 
-          # 1. Отправляем изменённые текстовые отчёты и протоколы QA
-          for file_path in get_changed_files(["docs/reports/", "docs/qa/"]):
+          sent_count = 0
+
+          # 1. Отправляем текстовые отчёты и протоколы QA
+          for file_path in get_target_files(["docs/reports/", "docs/qa/"]):
               if not os.path.exists(file_path) or not file_path.endswith(".md"):
                   continue
               with open(file_path, "r", encoding="utf-8") as f:
@@ -129,15 +136,22 @@ jobs:
               full_text = header + content
               for i in range(0, len(full_text), 3900):
                   send_tg_text(full_text[i:i+3900])
+              sent_count += 1
               print(f"Отправлен отчёт: {file_path}")
 
-          # 2. Отправляем новые или обновлённые скриншоты из docs/screens/
-          for img_path in get_changed_files(["docs/screens/"]):
+          # 2. Отправляем скриншоты из docs/screens/
+          for img_path in get_target_files(["docs/screens/"]):
               if not os.path.exists(img_path):
                   continue
               if not img_path.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
                   continue
               caption = f"🖼 Скриншот UI: {os.path.basename(img_path)}\n🌿 Ветка: {branch} ({sha})"
               send_tg_photo(img_path, caption)
+              sent_count += 1
               print(f"Отправлен скриншот: {img_path}")
+
+          if sent_count == 0:
+              print("Нет файлов для отправки в Telegram.")
+          else:
+              print(f"Всего успешно отправлено объектов: {sent_count}")
           EOF
