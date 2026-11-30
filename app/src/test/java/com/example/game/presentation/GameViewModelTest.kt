@@ -1,0 +1,246 @@
+﻿package com.example.game.presentation
+
+import androidx.lifecycle.SavedStateHandle
+import com.example.game.domain.engine.BotEngine
+import com.example.game.domain.engine.GameRules
+import com.example.game.domain.model.CellState
+import com.example.game.domain.model.Difficulty
+import com.example.game.domain.model.GameMode
+import com.example.game.domain.model.GameStatus
+import com.example.game.domain.model.Player
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import kotlin.random.Random
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class GameViewModelTest {
+
+    private val dispatcher = StandardTestDispatcher()
+
+    @BeforeEach
+    fun setUp() { Dispatchers.setMain(dispatcher) }
+
+    @AfterEach
+    fun tearDown() { Dispatchers.resetMain() }
+
+    private fun vm(handle: SavedStateHandle = SavedStateHandle(), random: Random = Random(0), delayMs: Long = 300L) =
+        GameViewModel(handle, BotEngine(random), dispatcher, delayMs)
+
+    @Test
+    fun `initial state shows mode selection`() = runTest(dispatcher) {
+        val state = vm().uiState.value
+        assertEquals(GameStatus.Idle, state.status)
+        assertEquals(null, state.gameMode)
+        assertTrue(state.showModeSelection)
+        assertFalse(state.isBoardLocked)
+    }
+
+    @Test
+    fun `select PvP starts game with X`() = runTest(dispatcher) {
+        val vm = vm()
+        vm.onIntent(UiIntent.SelectMode(GameMode.PVP))
+        assertEquals(GameMode.PVP, vm.uiState.value.gameMode)
+        assertEquals(GameStatus.Playing(Player.X), vm.uiState.value.status)
+    }
+
+    @Test
+    fun `select PvE opens difficulty selection`() = runTest(dispatcher) {
+        val vm = vm()
+        vm.onIntent(UiIntent.SelectMode(GameMode.PVE))
+        assertEquals(GameMode.PVE, vm.uiState.value.gameMode)
+        assertTrue(vm.uiState.value.showDifficultySelection)
+        assertEquals(GameStatus.Idle, vm.uiState.value.status)
+    }
+
+    @Test
+    fun `select difficulty starts PvE with player X`() = runTest(dispatcher) {
+        val vm = vm()
+        vm.onIntent(UiIntent.SelectMode(GameMode.PVE))
+        vm.onIntent(UiIntent.SelectDifficulty(Difficulty.EASY))
+        assertEquals(Difficulty.EASY, vm.uiState.value.difficulty)
+        assertEquals(GameStatus.Playing(Player.X), vm.uiState.value.status)
+    }
+
+    @Test
+    fun `bot move is delayed and board locked during bot turn`() = runTest(dispatcher) {
+        val vm = vm(delayMs = 300L)
+        vm.onIntent(UiIntent.SelectMode(GameMode.PVE))
+        vm.onIntent(UiIntent.SelectDifficulty(Difficulty.EASY))
+        vm.onIntent(UiIntent.CellClicked(0))
+
+        assertTrue(vm.uiState.value.isBoardLocked)
+        assertEquals(CellState.X, vm.uiState.value.board[0])
+        advanceTimeBy(299)
+        assertTrue(vm.uiState.value.isBoardLocked)
+        advanceTimeBy(2)
+        advanceUntilIdle()
+
+        val after = vm.uiState.value
+        assertFalse(after.isBoardLocked)
+        assertEquals(1, after.board.count { it == CellState.O })
+        assertEquals(GameStatus.Playing(Player.X), after.status)
+    }
+
+    @Test
+    fun `clicks ignored while board locked`() = runTest(dispatcher) {
+        val vm = vm(delayMs = 300L)
+        vm.onIntent(UiIntent.SelectMode(GameMode.PVE))
+        vm.onIntent(UiIntent.SelectDifficulty(Difficulty.EASY))
+        vm.onIntent(UiIntent.CellClicked(0))
+        assertTrue(vm.uiState.value.isBoardLocked)
+        vm.onIntent(UiIntent.CellClicked(1))
+        assertEquals(CellState.EMPTY, vm.uiState.value.board[1])
+        assertEquals(1, vm.uiState.value.board.count { it == CellState.X })
+    }
+
+    @Test
+    fun `new game resets to mode selection`() = runTest(dispatcher) {
+        val vm = vm()
+        vm.onIntent(UiIntent.SelectMode(GameMode.PVP))
+        vm.onIntent(UiIntent.CellClicked(0))
+        vm.onIntent(UiIntent.NewGame)
+        val state = vm.uiState.value
+        assertTrue(state.showModeSelection)
+        assertEquals(GameStatus.Idle, state.status)
+        assertEquals(null, state.gameMode)
+        assertTrue(state.board.all { it == CellState.EMPTY })
+    }
+
+    @Test
+    fun `unbeatable bot never loses full game simulation`() = runTest(dispatcher) {
+        val engine = BotEngine(Random(0))
+        val losses = mutableListOf<String>()
+        simulateHumanGames(List(9) { CellState.EMPTY }, humanTurn = true, engine = engine, path = emptyList(), losses = losses)
+        assertTrue(losses.isEmpty(), "Unbeatable bot lost: ${losses.firstOrNull()}")
+    }
+
+    private fun simulateHumanGames(board: List<CellState>, humanTurn: Boolean, engine: BotEngine, path: List<Int>, losses: MutableList<String>) {
+        when (val status = GameRules.evaluate(board)) {
+            is GameStatus.Win -> { if (status.winner == Player.X) losses += "Loss path=$path"; return }
+            GameStatus.Draw, GameStatus.Idle -> return
+            is GameStatus.Playing -> Unit
+        }
+        if (humanTurn) {
+            for (i in board.indices) {
+                if (board[i] != CellState.EMPTY) continue
+                val next = board.toMutableList().also { it[i] = CellState.X }
+                simulateHumanGames(next, false, engine, path + i, losses)
+                if (losses.isNotEmpty()) return
+            }
+        } else {
+            val move = engine.chooseMove(board, Difficulty.UNBEATABLE) ?: return
+            val next = board.toMutableList().also { it[move] = CellState.O }
+            simulateHumanGames(next, true, engine, path + (100 + move), losses)
+        }
+    }
+
+    @Test
+    fun `saved state restores mode difficulty and board`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val vm1 = vm(handle = handle)
+        vm1.onIntent(UiIntent.SelectMode(GameMode.PVE))
+        vm1.onIntent(UiIntent.SelectDifficulty(Difficulty.MEDIUM))
+        vm1.onIntent(UiIntent.CellClicked(4))
+        advanceUntilIdle()
+
+        val vm2 = vm(handle = handle)
+        val restored = vm2.uiState.value
+        assertEquals(GameMode.PVE, restored.gameMode)
+        assertEquals(Difficulty.MEDIUM, restored.difficulty)
+        assertEquals(CellState.X, restored.board[4])
+    }
+
+    @Test
+    fun `process death during bot turn restores locked state and reschedules bot move`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val vm1 = vm(handle = handle, delayMs = 300L)
+        vm1.onIntent(UiIntent.SelectMode(GameMode.PVE))
+        vm1.onIntent(UiIntent.SelectDifficulty(Difficulty.EASY))
+        vm1.onIntent(UiIntent.CellClicked(0))
+
+        // Bot turn is pending: X placed, board locked, O not moved yet.
+        assertTrue(vm1.uiState.value.isBoardLocked)
+        assertEquals(GameStatus.Playing(Player.O), vm1.uiState.value.status)
+        assertEquals(0, vm1.uiState.value.board.count { it == CellState.O })
+
+        // Snapshot persisted state as process death would preserve it; vm1 coroutine is abandoned.
+        val snapshot = snapshotHandle(handle)
+        val vm2 = vm(handle = snapshot, delayMs = 300L)
+        val restored = vm2.uiState.value
+        assertEquals(GameMode.PVE, restored.gameMode)
+        assertEquals(Difficulty.EASY, restored.difficulty)
+        assertEquals(GameStatus.Playing(Player.O), restored.status)
+        assertTrue(restored.isBoardLocked, "Restored bot turn must be locked until bot moves")
+
+        // Human clicks must be ignored while bot move is pending after restore.
+        vm2.onIntent(UiIntent.CellClicked(1))
+        assertEquals(CellState.EMPTY, vm2.uiState.value.board[1])
+
+        advanceTimeBy(299)
+        assertTrue(vm2.uiState.value.isBoardLocked)
+        assertEquals(0, vm2.uiState.value.board.count { it == CellState.O })
+
+        advanceTimeBy(2)
+        advanceUntilIdle()
+
+        val after = vm2.uiState.value
+        assertFalse(after.isBoardLocked)
+        assertEquals(1, after.board.count { it == CellState.O })
+        assertTrue(after.status is GameStatus.Playing || after.status is GameStatus.Win || after.status is GameStatus.Draw)
+        if (after.status is GameStatus.Playing) {
+            assertEquals(Player.X, (after.status as GameStatus.Playing).currentPlayer)
+        }
+    }
+
+    private fun snapshotHandle(handle: SavedStateHandle): SavedStateHandle {
+        val copy = SavedStateHandle()
+        for (key in handle.keys()) {
+            copy[key] = handle.get<Any?>(key)
+        }
+        return copy
+    }
+
+    @Test
+    fun `restore from deadlocked saved state reschedules bot move`() = runTest(dispatcher) {
+        // Exact DEF-01 shape: persisted PVE + Playing(O), lock accidentally false after old restore.
+        val handle = SavedStateHandle(
+            mapOf(
+                "game.board" to arrayOf("X", "EMPTY", "EMPTY", "EMPTY", "EMPTY", "EMPTY", "EMPTY", "EMPTY", "EMPTY"),
+                "game.statusType" to "playing",
+                "game.currentPlayer" to "O",
+                "game.winner" to null,
+                "game.winLine" to null,
+                "game.mode" to "PVE",
+                "game.difficulty" to "EASY",
+                "game.locked" to false
+            )
+        )
+
+        val vm = vm(handle = handle, delayMs = 300L)
+        val restored = vm.uiState.value
+        assertEquals(GameMode.PVE, restored.gameMode)
+        assertEquals(GameStatus.Playing(Player.O), restored.status)
+        assertTrue(restored.isBoardLocked, "Deadlocked restore must be normalized to locked bot turn")
+
+        vm.onIntent(UiIntent.CellClicked(1))
+        assertEquals(CellState.EMPTY, vm.uiState.value.board[1], "Human click must be ignored during restored bot turn")
+
+        advanceUntilIdle()
+        val after = vm.uiState.value
+        assertFalse(after.isBoardLocked)
+        assertEquals(1, after.board.count { it == CellState.O })
+        assertEquals(Player.X, (after.status as GameStatus.Playing).currentPlayer)
+    }
+}
