@@ -1,69 +1,74 @@
 ﻿# Архитектура проекта (Single Source of Truth)
 
 ## 1. Стек
-- Kotlin 2.0.21, Jetpack Compose (Material 3), Clean Architecture + MVI (`StateFlow` + `Channel`).
-- Тесты: JUnit 5, MockK, Turbine, `StandardTestDispatcher`, Compose UI Test.
+- Kotlin 2.0.21, Jetpack Compose (Material 3), Clean Architecture + MVI (`StateFlow`).
+- Min SDK 26 / Target SDK 34 / Compile SDK 34.
+- Тесты: JUnit 5, MockK, Turbine, `StandardTestDispatcher` (для JVM), Compose UI Test (`createComposeRule`, `testTag`).
 
 ## 2. Структура пакетов (`com.example.game`)
-- `domain/` — чистая игровая логика и State Machine
-- `presentation/` — ViewModel, UiState, UiIntent, UiEffect
-- `ui/` — Compose-экраны и компоненты
+- `domain/model/` — чистые модели игры: `Player`, `CellState`, `GameMode`, `Difficulty`, `GameStatus`, `GameState`.
+- `domain/engine/` — чистая игровая логика: `WinLines`, `GameRules`, `BotEngine`.
+- `presentation/` — MVI: `GameUiState`, `UiIntent`, `GameViewModel`.
+- `ui/` — Compose UI: `UiTags`, `TicTacToeScreen` (+ `TicTacToeContent`, компоненты выбора режима/сложности, доска, overlay победы).
+- `ui/theme/` — тема Material 3.
 
 ## 3. Реестр ключевых классов
 
-### Domain слой (чистая игровая логика)
-- `Player.kt` — перечисление игроков X/O.
-- `GameState.kt` — sealed interface состояний игры (Idle, Playing, GameOver).
-- `CellState.kt` — состояния клетки (EMPTY, X, O).
-- `GameBoard.kt` — управление игровым полем:
-  - `isValidMove(index: Int): Boolean` — проверка валидности хода
-  - `checkWin(): Pair<Boolean, List<Int>?>` — проверка победы (возвращает Pair<есть_ли_победитель, список_выигравших_клеток>)
-  - `checkDraw(): Boolean` — проверка ничьи (все клетки заполнены, победителя нет)
-  - `getWinningCombinations(): List<List<Int>>` — получение всех выигрышных комбинаций (горизонтали, вертикали, диагонали)
+| Класс | Слой | Ответственность |
+| :--- | :--- | :--- |
+| `MainActivity` | app | Точка входа, `setContent { TicTacToeTheme { TicTacToeScreen() } }`. |
+| `Player` | domain/model | Enum `X`, `O`; `opponent()`. |
+| `CellState` | domain/model | Enum `EMPTY`, `X`, `O`; маппинг из/в `Player`. |
+| `GameMode` | domain/model | Enum `PVP`, `PVE`. |
+| `Difficulty` | domain/model | Enum `EASY`, `MEDIUM`, `UNBEATABLE`. |
+| `GameStatus` | domain/model | Sealed: `Idle`, `Playing(currentPlayer)`, `Win(winner, winningLine)`, `Draw`. |
+| `GameState` | domain/model | Доменное состояние: board(9), status, gameMode, difficulty, isBoardLocked; derived `isGameOver`, `winningLine`. |
+| `WinLines` | domain/engine | 8 выигрышных линий 3x3. |
+| `GameRules` | domain/engine | `evaluate(board)` и `applyMove(board, index, player)` — детерминированные правила. |
+| `BotEngine` | domain/engine | Выбор хода ИИ; принимает `Random` в конструкторе. Easy=random, Medium=win/block/random, Unbeatable=minimax. |
+| `GameUiState` | presentation | UI-состояние: board, status, gameMode, difficulty, isBoardLocked; derived `showModeSelection`, `showDifficultySelection`, `isGameActive`, `statusText`, `difficultyText`, `winningLine`. |
+| `UiIntent` | presentation | `SelectMode`, `SelectDifficulty`, `CellClicked(index)`, `NewGame`. |
+| `GameViewModel` | presentation | MVI-редьюсер на `StateFlow`; сохраняет состояние в `SavedStateHandle` синхронно в `onIntent()`. Ход бота: `isBoardLocked=true`, `delay(botDelayMs)` на инжектируемом `CoroutineDispatcher`, вычисление хода через `BotEngine`, применение хода, `isBoardLocked=false`. |
+| `UiTags` | ui | Константы `testTag` для Compose UI и тестов. |
+| `TicTacToeScreen` | ui | Экран: выбор режима -> выбор сложности (PvE) -> игровое поле 3x3, статус, индикатор сложности, «Новая игра». WinLine overlay рисуется только при победе и не перехватывает клики. |
 
-### Presentation слой (MVI-архитектура)
-- `TicTacToeViewModel.kt` — ViewModel с UiState, UiIntent, UiEffect (исправлены критические баги: порядок проверки победы, обновление board, корректное сохранение состояния).
-- `UiState.kt` — sealed класс состояния UI.
-- `UiIntent.kt` — sealed класс намерений пользователя.
-- `UiEffect.kt` — sealed класс эффектов (звук, вибрация, подтверждение).
+## 4. MVI контракт
 
-### UI слой (Jetpack Compose)
-- `TicTacToeScreen.kt` — главный экран с тремя анимированными состояниями (Idle/Playing/GameOver).
-  - Экран приветствия (Idle) с кнопкой "Начать игру" (testTag: screen_idle, btn_start).
-  - Игровой экран (Playing) с полем, счетом и индикатором хода (testTag: screen_playing, grid, indicator_turn, score_x, score_o, score_draw, board_cell_00..22).
-  - Экран завершения (GameOver) с результатом и кнопками (testTag: screen_game_over, btn_continue, btn_new_game).
-- `Cell.kt` — анимированная клетка с пульсацией (testTag: board_cell_00..22).
-- `XIcon.kt` / `OIcon.kt` — иконки X и O.
-- `WinLine.kt` — анимированная линия победы (testTag: win_line).
-- `StatusMessage.kt` — сообщение о ходе (testTag: indicator_turn).
-- `ScoreDisplay.kt` — счетчик X/O/Draw (testTag: scores, score_x, score_o, score_draw).
-- `ActionButtons.kt` — контейнер кнопок действий (testTag: action_buttons, btn_start, btn_continue, btn_new_game).
-- `ActionButton.kt` — кнопка с анимацией нажатия.
+### UiState (`GameUiState`)
+- `board: List<CellState>` — 9 клеток, индексы 0..8.
+- `status: GameStatus` — Idle / Playing / Win / Draw.
+- `gameMode: GameMode?` — null до выбора.
+- `difficulty: Difficulty?` — только для PvE.
+- `isBoardLocked: Boolean` — блокировка кликов во время хода бота.
 
-### Ключевые исправления в TicTacToeViewModel (последняя версия):
-- **handleCellClicked()**: Исправлен порядок проверки победы (сначала ставим символ, потом проверяем) и обновление board во всех ветках
-- **handleNewRound()/handleNewGame()**: Удалены лишние delay(200) для мгновенного обновления
-- **init**: Удален setupRecomposition() для избежания UncaughtExceptionsBeforeTest
-- **onIntent()**: Добавлен saveState() в конце для корректного сохранения состояния
-- **Состояние**: Все критические баги исправлены, фиче пройдена QA 100% (52/52 тестов)
+### UiIntent
+- `SelectMode(mode)` — выбор PvP/PvE; PvP сразу стартует, PvE открывает выбор сложности.
+- `SelectDifficulty(difficulty)` — старт PvE, игрок X ходит первым.
+- `CellClicked(index)` — ход игрока; игнорируется при lock/неактивной игре/не своём ходе/занятой клетке.
+- `NewGame` — полный сброс в выбор режима.
 
-### Entry point
-- `MainActivity.kt` — точка входа, навигация на TicTacToeScreen.
+### Побочные эффекты
+- Отдельный `UiEffect/Channel` пока не используется; задержка бота реализована корутиной в `viewModelScope` на инжектируемом диспетчере.
 
-## 4. Реестр семантических тегов (`Modifier.testTag`)
+## 5. Реестр семантических тегов (`Modifier.testTag`)
 
-**Экранные контейнеры:**
-- `board` — игровое поле.
-- `status` — сообщение о ходе.
-- `scores` — отображение счета.
-- `action_buttons` — контейнер кнопок действий.
+| Константа | Значение | Назначение |
+| :--- | :--- | :--- |
+| `UiTags.MODE_PVP` | `btn_mode_pvp` | Кнопка режима 2 игрока. |
+| `UiTags.MODE_PVE` | `btn_mode_pve` | Кнопка режима против ИИ. |
+| `UiTags.DIFF_EASY` | `btn_diff_easy` | Сложность «Лёгкий». |
+| `UiTags.DIFF_MEDIUM` | `btn_diff_medium` | Сложность «Средний». |
+| `UiTags.DIFF_UNBEATABLE` | `btn_diff_unbeatable` | Сложность «Непобедимый». |
+| `UiTags.INDICATOR_DIFFICULTY` | `indicator_difficulty` | Индикатор выбранной сложности на игровом экране. |
+| `UiTags.BOARD` | `game_board` | Контейнер поля 3x3. |
+| `UiTags.CELL_PREFIX` | `cell_` | Префикс клетки, итоговый тег `cell_0`..`cell_8`. |
+| `UiTags.STATUS_TEXT` | `status_text` | Текст статуса/хода/результата. |
+| `UiTags.BTN_NEW_GAME` | `btn_new_game` | Кнопка «Новая игра». |
+| `UiTags.MODE_SELECTION` | `mode_selection` | Контейнер выбора режима. |
+| `UiTags.DIFFICULTY_SELECTION` | `difficulty_selection` | Контейнер выбора сложности. |
 
-**Клетки игрового поля:**
-- `board_cell_00`, `board_cell_01`, `board_cell_02`
-- `board_cell_10`, `board_cell_11`, `board_cell_12`
-- `board_cell_20`, `board_cell_21`, `board_cell_22`
-
-**Кнопки:**
-- `btn_start` — кнопка "Начать игру" (Idle).
-- `btn_continue` — кнопка "Продолжить" (GameOver).
-- `btn_new_game` — кнопка "Новая игра" (Playing/GameOver).
+## 6. Тестируемость и DI-точки
+- `BotEngine(random: Random = Random.Default)` — детерминированный рандом в тестах.
+- `GameViewModel(savedStateHandle, botEngine, botDispatcher, botDelayMs)` — `StandardTestDispatcher` и `botDelayMs=0` для мгновенных автотестов.
+- `GameRules` и `BotEngine` — публичные, чистые/детерминированные при фиксированном `Random`.
+- `SavedStateHandle` сохраняет board/status/mode/difficulty/lock синхронно после `onIntent()`.

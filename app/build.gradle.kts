@@ -13,8 +13,15 @@ android {
         applicationId = "com.example.game"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+
+        val buildNum = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+            ?: providers.exec {
+                commandLine("git", "rev-list", "--count", "HEAD")
+            }.standardOutput.asText.get().trim().toIntOrNull()
+            ?: 1
+
+        versionCode = buildNum
+        versionName = "1.0.$buildNum"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -22,6 +29,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -78,7 +86,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.2")
 
     // Unit-тесты (JUnit 5 + JUnit 4 Vintage для Paparazzi @Rule)
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.0")
@@ -88,8 +95,6 @@ dependencies {
     testImplementation("io.mockk:mockk:1.13.12")
     testImplementation("app.cash.turbine:turbine:1.1.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
-    testImplementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
-    testImplementation("androidx.lifecycle:lifecycle-viewmodel:2.8.6")
 
     // Compose UI-тесты (для облачного эмулятора)
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
@@ -99,7 +104,6 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
-// Автоматическая очистка docs/screens и копирование свежих скриншотов (100% совместимо с Configuration Cache)
 abstract class UpdateDocsScreensTask : DefaultTask() {
     @get:InputDirectory
     @get:Optional
@@ -129,8 +133,4 @@ tasks.register<UpdateDocsScreensTask>("updateDocsScreens") {
     dependsOn("recordPaparazziDebug")
     snapshotsDir.set(layout.projectDirectory.dir("src/test/snapshots/images"))
     docsScreensDir.set(rootProject.layout.projectDirectory.dir("docs/screens"))
-}
-
-tasks.matching { it.name == "assembleDebug" }.configureEach {
-    finalizedBy("updateDocsScreens")
 }

@@ -1,395 +1,331 @@
-package com.example.game.ui
+﻿package com.example.game.ui
 
-import androidx.compose.ui.platform.testTag
-
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.*
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-
-import androidx.compose.material3.*
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
-import com.example.game.domain.GameBoard
-import com.example.game.domain.GameState
-import com.example.game.ui.ActionButton
-import com.example.game.ui.ActionButtons
-import com.example.game.domain.CellState
-import com.example.game.domain.Player
-import com.example.game.presentation.TicTacToeViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.game.domain.model.CellState
+import com.example.game.domain.model.Difficulty
+import com.example.game.domain.model.GameMode
+import com.example.game.presentation.GameUiState
+import com.example.game.presentation.GameViewModel
 import com.example.game.presentation.UiIntent
-import com.example.game.presentation.UiState
 
-/**
- * Основной экран игры
- */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TicTacToeScreen(
-    viewModel: TicTacToeViewModel,
-    modifier: Modifier = Modifier
+    viewModel: GameViewModel = viewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    val gameState = uiState.gameState
-
-    // Локальное состояние для отслеживания кликов по клеткам
-    var clickedIndices by remember { mutableStateOf(emptySet<Int>()) }
-
-    LaunchedEffect(clickedIndices) {
-        // Сбрасываем кликнутые индексы через 300мс
-        kotlinx.coroutines.delay(300)
-        clickedIndices = emptySet()
-    }
-
-    // Определяем, какие клетки выигрываем
-    val winningCells = uiState.board.isWinningCells ?: emptyList()
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .testTag("tictactoe_main_screen"),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        // Экран приветствия (IDLE)
-        AnimatedVisibility(
-            visible = gameState is GameState.Idle,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("testTag_screen_idle")
-        ) {
-            IdleScreen(
-                onStartGame = { viewModel.onIntent(UiIntent.StartGame) }
-            )
-        }
-
-        // Игровой экран (PLAYING)
-        AnimatedVisibility(
-            visible = gameState is GameState.Playing,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("testTag_screen_playing")
-        ) {
-            PlayingScreen(
-                uiState = uiState,
-                onCellClick = { index ->
-                    viewModel.onIntent(UiIntent.CellClicked(index))
-                },
-                onNewRound = { viewModel.onIntent(UiIntent.NewRound) },
-                onNewGame = { viewModel.onIntent(UiIntent.NewGame) }
-            )
-        }
-
-        // Экран завершения (GAME_OVER)
-        AnimatedVisibility(
-            visible = gameState is GameState.GameOver,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("testTag_screen_game_over")
-        ) {
-            GameOverScreen(
-                uiState = uiState,
-                onContinue = { viewModel.onIntent(UiIntent.ContinueGame) },
-                onNewGame = { viewModel.onIntent(UiIntent.NewGame) }
-            )
-        }
-    }
-
-    // Основной контейнер экрана
-    // (testTag уже добавлен к Box выше)
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    TicTacToeContent(
+        state = state,
+        onIntent = viewModel::onIntent
+    )
 }
 
-/**
- * Экран приветствия
- */
 @Composable
-fun IdleScreen(
-    onStartGame: () -> Unit,
-    modifier: Modifier = Modifier
+fun TicTacToeContent(
+    state: GameUiState,
+    onIntent: (UiIntent) -> Unit
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = Color(0xFF101820)
     ) {
-        Text(
-            text = "Крестики-нолики",
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold,
+        Column(
             modifier = Modifier
-                .padding(bottom = 8.dp)
-                .testTag("game_title")
-        )
-
-        Text(
-            text = "Классическая игра для двоих",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 48.dp)
-        )
-
-        Box(modifier = Modifier.testTag("testTag_btn_start")) {
-            ActionButton(
-                text = "Начать игру",
-                onClick = onStartGame,
-                enabled = true,
-                testTag = "testTag_btn_start"
-            )
-        }
-    }
-}
-
-/**
- * Игровой экран (PLAYING)
- */
-@Composable
-fun PlayingScreen(
-    uiState: UiState,
-    onCellClick: (Int) -> Unit,
-    onNewRound: () -> Unit,
-    onNewGame: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp)
-            .testTag("playing_screen"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Top
-    ) {
-        // Заголовок
-        StatusMessage(
-            message = uiState.message,
-            modifier = Modifier
-                .padding(vertical = 8.dp)
-                .testTag("testTag_indicator_turn")
-        )
-
-        // Счет
-        ScoreDisplay(
-            scoreX = uiState.scoreX,
-            scoreO = uiState.scoreO,
-            drawCount = uiState.drawCount,
-            modifier = Modifier
-                .testTag("score_display")
-                .testTag("testTag_scores")
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Игровое поле
-        GameBoard(
-            cells = uiState.board.cells,
-            winningCells = uiState.board.isWinningCells ?: emptyList(),
-            onCellClick = onCellClick,
-            isBoardLocked = uiState.isBoardLocked,
-            isGameOverAnimating = uiState.isGameOverAnimating,
-            modifier = Modifier
-                .padding(16.dp)
-                .testTag("game_board")
-                .testTag("testTag_grid")
-        )
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        // Кнопки действий
-        ActionButtons(
-            gameState = uiState.gameState,
-            onNewRound = onNewRound,
-            onNewGame = onNewGame,
-            modifier = Modifier.testTag("action_buttons")
-        )
-    }
-}
-
-/**
-  * Экран завершения (GAME_OVER)
-  */
-@Composable
-fun GameOverScreen(
-    uiState: UiState,
-    onContinue: () -> Unit,
-    onNewGame: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        // Сообщение о результате
-        val resultText = when (uiState.board.winner) {
-            Player.X -> "Победил X!"
-            Player.O -> "Победил O!"
-            null -> "Ничья!"
-        }
-
-        val resultTag = if (uiState.board.winner != null) "testTag_text_winner" else "testTag_text_draw"
-        Text(
-            text = resultText,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier
-                .padding(bottom = 32.dp)
-                .testTag(resultTag)
-        )
-
-        // Игровое поле с линией победы (показываем поле, чтобы игрок видел победу)
-        GameBoard(
-            cells = uiState.board.cells,
-            winningCells = uiState.board.isWinningCells ?: emptyList(),
-            onCellClick = { /* Игнорируем клики в GameOver */ },
-            isBoardLocked = true, // Поле заблокировано
-            isGameOverAnimating = true, // Показываем линию победы
-            modifier = Modifier
-                .size(300.dp)
-                .padding(16.dp)
-        )
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        // Счет в конце игры
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 32.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-            )
+                .fillMaxSize()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Top
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "X: ${uiState.scoreX}",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "O: ${uiState.scoreO}",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                Text(
-                    text = "Ничьи: ${uiState.drawCount}",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface // Темный и контрастный цвет
-                )
+            Text(
+                text = "Крестики-нолики",
+                style = MaterialTheme.typography.headlineMedium,
+                color = Color(0xFFFEE715),
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (state.showModeSelection) {
+                ModeSelection(onIntent = onIntent)
+            } else if (state.showDifficultySelection) {
+                DifficultySelection(onIntent = onIntent)
+            } else {
+                GameBoardSection(state = state, onIntent = onIntent)
             }
         }
-
-        Spacer(modifier = Modifier.height(48.dp))
-
-        // Кнопки
-        ActionButton(
-            text = "Продолжить",
-            onClick = onContinue,
-            enabled = true
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        ActionButton(
-            text = "Новая игра",
-            onClick = onNewGame,
-            enabled = true
-        )
     }
 }
 
-/**
- * Игровое поле с сеткой и клетками
- */
 @Composable
-fun GameBoard(
-    cells: List<CellState>,
-    winningCells: List<Int>,
-    onCellClick: (Int) -> Unit,
-    isBoardLocked: Boolean,
-    isGameOverAnimating: Boolean,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .size(300.dp)
-            .background(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(16.dp)
-            ),
-        contentAlignment = Alignment.Center
+private fun ModeSelection(onIntent: (UiIntent) -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(UiTags.MODE_SELECTION),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2733))
     ) {
-        // Явная сетка 3×3 с видимыми границами
         Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier.padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            for (row in 0..2) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    for (col in 0..2) {
+            Text(
+                text = "Выберите режим игры",
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            Button(
+                onClick = { onIntent(UiIntent.SelectMode(GameMode.PVP)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(UiTags.MODE_PVP),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFEE715), contentColor = Color(0xFF101820))
+            ) {
+                Text("2 игрока", fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(
+                onClick = { onIntent(UiIntent.SelectMode(GameMode.PVE)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(UiTags.MODE_PVE),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4FC3F7), contentColor = Color(0xFF101820))
+            ) {
+                Text("Против ИИ", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DifficultySelection(onIntent: (UiIntent) -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(UiTags.DIFFICULTY_SELECTION),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2733))
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "Выберите сложность",
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            DifficultyButton(
+                text = "Лёгкий",
+                tag = UiTags.DIFF_EASY,
+                color = Color(0xFF81C784),
+                onClick = { onIntent(UiIntent.SelectDifficulty(Difficulty.EASY)) }
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            DifficultyButton(
+                text = "Средний",
+                tag = UiTags.DIFF_MEDIUM,
+                color = Color(0xFFFFB74D),
+                onClick = { onIntent(UiIntent.SelectDifficulty(Difficulty.MEDIUM)) }
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            DifficultyButton(
+                text = "Непобедимый",
+                tag = UiTags.DIFF_UNBEATABLE,
+                color = Color(0xFFE57373),
+                onClick = { onIntent(UiIntent.SelectDifficulty(Difficulty.UNBEATABLE)) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DifficultyButton(
+    text: String,
+    tag: String,
+    color: Color,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(tag),
+        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color(0xFF101820))
+    ) {
+        Text(text, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun GameBoardSection(
+    state: GameUiState,
+    onIntent: (UiIntent) -> Unit
+) {
+    state.difficultyText?.let { diff ->
+        Text(
+            text = diff,
+            modifier = Modifier.testTag(UiTags.INDICATOR_DIFFICULTY),
+            color = Color(0xFFB0BEC5),
+            fontSize = 16.sp
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    Text(
+        text = state.statusText,
+        modifier = Modifier.testTag(UiTags.STATUS_TEXT),
+        color = Color.White,
+        fontSize = 24.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center
+    )
+    Spacer(modifier = Modifier.height(20.dp))
+
+    BoardGrid(
+        board = state.board,
+        winningLine = state.winningLine,
+        isLocked = state.isBoardLocked || !state.isGameActive || state.status is com.example.game.domain.model.GameStatus.Win || state.status is com.example.game.domain.model.GameStatus.Draw,
+        onCellClick = { onIntent(UiIntent.CellClicked(it)) }
+    )
+
+    Spacer(modifier = Modifier.height(24.dp))
+    OutlinedButton(
+        onClick = { onIntent(UiIntent.NewGame) },
+        modifier = Modifier.testTag(UiTags.BTN_NEW_GAME)
+    ) {
+        Text("Новая игра", color = Color(0xFFFEE715))
+    }
+}
+
+@Composable
+private fun BoardGrid(
+    board: List<CellState>,
+    winningLine: List<Int>?,
+    isLocked: Boolean,
+    onCellClick: (Int) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .testTag(UiTags.BOARD)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            for (row in 0 until 3) {
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    for (col in 0 until 3) {
                         val index = row * 3 + col
-                        
-                        Cell(
+                        BoardCell(
                             index = index,
-                            cellState = cells[index],
-                            isWinningCell = winningCells.contains(index),
-                            isBoardLocked = isBoardLocked,
-                            onCellClick = { onCellClick(index) },
-                            modifier = Modifier
-                                .size(96.dp)
-                                .testTag("cell_$index")
-                                .testTag("testTag_cell_$index")
+                            cellState = board[index],
+                            enabled = !isLocked && board[index] == CellState.EMPTY,
+                            onClick = { onCellClick(index) },
+                            modifier = Modifier.weight(1f).fillMaxSize()
                         )
                     }
                 }
             }
         }
 
-        // Линия победы (отдельно от клеток для правильного z-index)
-        if (winningCells.isNotEmpty()) {
-            WinLine(
-                board = com.example.game.domain.GameBoard(cells = cells, isWinningCells = winningCells),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(1f) // Линия поверх клеток, клики не перехватывает
-                    .testTag("win_line")
-                    .testTag("testTag_win_line")
+        if (winningLine != null) {
+            WinLineOverlay(winningLine = winningLine)
+        }
+    }
+}
+
+@Composable
+private fun BoardCell(
+    index: Int,
+    cellState: CellState,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val symbolColor = when (cellState) {
+        CellState.X -> Color(0xFFFEE715)
+        CellState.O -> Color(0xFF4FC3F7)
+        CellState.EMPTY -> Color.Transparent
+    }
+    Box(
+        modifier = modifier
+            .testTag(UiTags.CELL_PREFIX + index)
+            .padding(4.dp)
+            .background(Color(0xFF243447), RoundedCornerShape(12.dp))
+            .border(2.dp, Color(0xFF90A4AE), RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (cellState != CellState.EMPTY) {
+            Text(
+                text = cellState.name,
+                color = symbolColor,
+                fontSize = 48.sp,
+                fontWeight = FontWeight.ExtraBold
             )
         }
+    }
+}
+
+@Composable
+private fun WinLineOverlay(winningLine: List<Int>) {
+    // Non-interactive overlay; no clickable modifiers.
+    androidx.compose.foundation.Canvas(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        if (winningLine.size < 2) return@Canvas
+        val cellW = size.width / 3f
+        val cellH = size.height / 3f
+        fun center(index: Int): Offset {
+            val r = index / 3
+            val c = index % 3
+            return Offset(c * cellW + cellW / 2f, r * cellH + cellH / 2f)
+        }
+        val start = center(winningLine.first())
+        val end = center(winningLine.last())
+        drawLine(
+            color = Color(0xFFFF5252),
+            start = start,
+            end = end,
+            strokeWidth = 12f,
+            cap = StrokeCap.Round
+        )
     }
 }

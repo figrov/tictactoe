@@ -15,14 +15,13 @@ on:
       - '.kilo/**'
   workflow_dispatch:
 
-# Отменяет старую сборку в ветке, если запушен новый коммит
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-and-unit-test:
-    name: Unit Tests & Debug APK
+    name: Unit Tests & Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -42,24 +41,22 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # Объединяем юнит-тесты и сборку APK в один проход Gradle
-      - name: Run Unit Tests & Build Debug APK
-        run: ./gradlew testDebugUnitTest assembleDebug --console=plain
+      - name: Run Unit Tests & Build Release APK
+        run: ./gradlew testDebugUnitTest assembleRelease --console=plain
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: tictactoe-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/release/*.apk
           retention-days: 7
 
   ui-tests:
     name: Compose UI Tests (Cloud Emulator)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Запускаем эмулятор ТОЛЬКО в Pull Request или вручную (не дублируем при мерже в main)
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-    needs: build-and-unit-test # Не тратим минуты на эмулятор, если упали Unit-тесты или сборка
+    needs: build-and-unit-test
 
     steps:
       - name: Checkout repository
@@ -83,7 +80,6 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # Кэшируем созданный образ эмулятора
       - name: Cache AVD
         id: avd-cache
         uses: actions/cache@v4

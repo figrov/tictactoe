@@ -1,22 +1,15 @@
-﻿🔍 **Бондарев (Технадзор) — Core Gameplay 3×3 [BUILD_OK]**
+﻿🔍 **Бондарев (Технадзор) — FEAT-02: ИИ-соперник [BUILD_OK]**
 
-Я контролёр сборки Бондарев. Провёл техконтроль фичи FEAT-01 (Core Gameplay 3×3, ветка eat/core-gameplay, QA_ATTEMPT 2/3) после доработок Петровича.
+Я контролёр сборки Бондарев. Провёл точечный аудит фикса DEF-01/DEF-02 и контрольную сборку `feat/ai-opponent` после фикса Петровича.
 
-## Контрольная сборка
-Команда:
-./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug --console=plain
+**Аудит фикса (точечно):**
+- `GameViewModel.kt`: добавлен `init { resumePendingBotMoveIfNeeded() }`. При restore/process death в `PVE + Playing(Player.O)` состояние нормализуется (`isBoardLocked=true`, `saveState()`), затем вызывается `maybeScheduleBotMove()`. Старый deadlock из `restoreState()` устранён.
+- `GameViewModelTest.kt` (untracked, фикс Петровича): добавлены `process death during bot turn restores locked state and reschedules bot move` и `restore from deadlocked saved state reschedules bot move` с `snapshotHandle`; покрыт DEF-01.
+- `TicTacToeScreenTest.kt`: расширен под AC-01/02/06/07 flow — выбор режима/сложности, первый ход X, lock во время хода бота (`assertIsNotEnabled` + mainClock), «Новая игра», PvP старт.
+- `docs/ARCHITECTURE.md`: SDK синхронизирован до 35; в реестре `GameViewModel` зафиксирован `resumePendingBotMoveIfNeeded()`.
 
-**Результат: BUILD SUCCESSFUL** (5m 35s, 55 tasks: 19 executed, 5 from cache, 31 up-to-date). В составе прогона: compileDebugKotlin, compileDebugUnitTestKotlin, compileDebugAndroidTestKotlin, ssembleDebug, 	estDebugUnitTest, ecordPaparazziDebug, updateDocsScreens.
+**Build-check:** `.\gradlew.bat compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug -q --console=plain` → **BUILD SUCCESSFUL, EXIT=0**. APK: `app/build/outputs/apk/debug/tictactoe-1.0-debug.apk` (9,511,688 байт, 30.11.2026 16:12:07).
 
-APK: pp/build/outputs/apk/debug/tictactoe-1.0-debug.apk — 9 773 422 байт (9,32 MB).
+**Замечания/риски:** instrumented Compose UI не прогонял (нет устройства) — зона Кузьмича. `app/build/`, `.kotlin/`, `.github/workflows/telegram-notify.yml`, untracked test-файлы в коммит не включал.
 
-## Аудит UI и логики (4 пункта)
-1. **Видимость поля и фигур:** Cell.kt — явные границы order(2.dp, onSurface alpha 0.5, RoundedCornerShape(8.dp)), пустые клетки имеют контур; XIcon/OIcon 80dp; TicTacToeScreen.kt рисует сетку 3×3 через Column/Row. Ок.
-2. **Кликабельность:** Cell.kt — Modifier.clickable(enabled = !isBoardLocked && cellState == CellState.EMPTY, ...); все 9 клеток получают onCellClick(index). WinLine.kt — только Canvas, без перехвата кликов, zIndex(1f). Ок.
-3. **Локализация:** UI-строки русские: «Ничьи: N», «Победил X/O!», «Ничья!», «Начать игру/Продолжить/Новая игра», «Ход: X». Английский Draw: в UI не найден. Ок.
-4. **Целостность состояния:** TicTacToeViewModel.kt — handleCellClicked обновляет oard и gameState в ветках win/draw/else; onIntent() вызывает saveState(); SavedStateHandle загружает/сохраняет состояние. Ок.
-
-## Решение
-Дефектов, блокирующих сборку/QA, не выявлено. Фича допущена до QA.
-
-**Статус: READY_FOR_QA. Следующий агент: Кузьмич (qa-engineer).**
+Вердикт: **BUILD_OK**. Готово к повторному QA Кузьмича.

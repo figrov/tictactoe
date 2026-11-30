@@ -1,15 +1,11 @@
-package com.example.game.presentation
+﻿package com.example.game.presentation
 
-/**
- * События от UI (Intents)
- */
-sealed class UiIntent {
-    // Действия пользователя
-    object StartGame : UiIntent()
-    data class CellClicked(val index: Int) : UiIntent()
-    object NewRound : UiIntent()
-    object NewGame : UiIntent()
+import com.example.game.domain.model.Difficulty
+import com.example.game.domain.model.GameMode
 
-    // Кнопки в Game Over
-    object ContinueGame : UiIntent()
+sealed interface UiIntent {
+    data class SelectMode(val mode: GameMode) : UiIntent
+    data class SelectDifficulty(val difficulty: Difficulty) : UiIntent
+    data class CellClicked(val index: Int) : UiIntent
+    data object NewGame : UiIntent
 }
