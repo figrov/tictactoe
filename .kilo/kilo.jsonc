@@ -1,26 +1,29 @@
 {
-  "$schema": "https://kilo.ai",
+  "$schema": "https://app.kilo.ai/config.json",
+  "default_agent": "delivarable-man",
+  "snapshot": false,
   "permission": {
+    "edit": "allow",
+    "bash": "allow",
+    "task": "allow",
+    "external_directory": "allow",
     "doom_loop": "ask"
   },
   "agent": {
-    "code": {
-      "steps": 12
-    },
-    "plan": {
-      "steps": 8
-    },
-    "orchestrator": {
-      "steps": 10
+    "delivarable-man": {
+      "steps": 30
     },
     "game-analyst": {
-      "steps": 8
-    },
-    "android-dev": {
       "steps": 15
     },
+    "android-dev": {
+      "steps": 30
+    },
+    "build-controller": {
+      "steps": 20
+    },
     "qa-engineer": {
-      "steps": 12
+      "steps": 25
     }
   }
 }
