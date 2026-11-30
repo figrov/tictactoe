@@ -30,6 +30,10 @@ class GameViewModel(
     private val _uiState = MutableStateFlow(restoreState())
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
+    init {
+        resumePendingBotMoveIfNeeded()
+    }
+
     fun onIntent(intent: UiIntent) {
         when (intent) {
             is UiIntent.SelectMode -> handleSelectMode(intent.mode)
@@ -160,17 +164,26 @@ class GameViewModel(
         val mode = savedStateHandle.get<String>(KEY_MODE)?.let { runCatching { GameMode.valueOf(it) }.getOrNull() }
         val difficulty = savedStateHandle.get<String>(KEY_DIFFICULTY)?.let { runCatching { Difficulty.valueOf(it) }.getOrNull() }
         val locked = savedStateHandle.get<Boolean>(KEY_LOCKED) ?: false
-        val restored = GameUiState(
+        return GameUiState(
             board = board,
             status = status,
             gameMode = mode,
             difficulty = difficulty,
             isBoardLocked = if (status is GameStatus.Playing) locked else false
         )
-        // Avoid deadlock after process death: bot coroutine is not restored.
-        return if (restored.gameMode == GameMode.PVE && restored.status is GameStatus.Playing && (restored.status as GameStatus.Playing).currentPlayer == Player.O) {
-            restored.copy(isBoardLocked = false)
-        } else restored
+    }
+
+    private fun resumePendingBotMoveIfNeeded() {
+        val current = _uiState.value
+        val playing = current.status as? GameStatus.Playing ?: return
+        if (current.gameMode != GameMode.PVE) return
+        if (playing.currentPlayer != Player.O) return
+        if (current.difficulty == null) return
+        if (!current.isBoardLocked) {
+            _uiState.value = current.copy(isBoardLocked = true)
+            saveState()
+        }
+        maybeScheduleBotMove()
     }
 
     private fun restoreStatus(handle: SavedStateHandle, board: List<CellState>): GameStatus {
