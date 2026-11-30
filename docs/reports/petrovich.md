@@ -1,14 +1,15 @@
-﻿🛠 **Петрович (Разработчик) — FEAT-02: ИИ-соперник**
+﻿🛠 **Петрович (Разработчик) — FEAT-02: ИИ-соперник (fix after QA)**
 
-Я разработчик Петрович. Взял спеку Семёныча, вытер слёзы от отсутствия базового геймплея в репозитории и собрал FEAT-02 так, чтобы оно не развалилось на первом же повороте экрана.
+Я разработчик Петрович. Дожал хвосты после REJECTED, не трогая продуктовую логику, которую Семёныч уже нарисовал, а Кузьмич справедливо покусал.
 
-**Что реализовано:**
-- `domain/`: `Player`, `CellState`, `GameMode`, `Difficulty`, `GameStatus`, `GameState`, `WinLines`, `GameRules`, `BotEngine`. Бот детерминированный через `Random` в конструкторе: Easy — случайный ход, Medium — win/block/random, Unbeatable — Minimax. Никакого Android SDK в домене — Кузьмич может гонять unit-тесты спокойно.
-- `presentation/`: `GameUiState`, `UiIntent`, `GameViewModel` на `StateFlow`. Ход бота идёт с `isBoardLocked=true`, `delay(botDelayMs)` на инжектируемом `CoroutineDispatcher` (дефолт 300 мс), потом ход и снятие блокировки. Состояние сохраняется в `SavedStateHandle` синхронно в `onIntent()`, без бесконечных коллекторов в `init`.
-- `ui/`: выбор режима PvP/PvE, выбор сложности Easy/Medium/Unbeatable, контрастная сетка 3x3, крупные X/O, русский статус, индикатор сложности, «Новая игра». `WinLine` только при победе и без перехвата кликов. `UiTags` добавлены по спеке.
+**Исправлено:**
+- **DEF-01 (restore deadlock):** `GameViewModel` теперь в `init` вызывает `resumePendingBotMoveIfNeeded()`. При restore/process death в `PVE + Playing(Player.O)` состояние нормализуется: lock выставляется, состояние сохраняется, ход бота перепланируется. Старый deadlock, где бот после смерти процесса уходил в отпуск, закрыт.
+- **DEF-02 (доказательства/покрытие):** добавлены unit-тесты на process death/restore during bot turn и на точную форму DEF-01 (`GameViewModelTest`, helper `snapshotHandle`). `TicTacToeScreenTest` расширен под AC-01/02/06/07 flow: выбор режима/сложности, первый ход X, lock во время хода бота, «Новая игра». В `ARCHITECTURE.md` SDK синхронизирован до 35.
 
-**AC закрыты кодом:** AC-01, AC-02, AC-03, AC-04, AC-05, AC-06, AC-07 (финальное подтверждение — за Кузьмичом).
+**Проверки (реально прогнаны):**
+- `.\gradlew.bat compileDebugKotlin --console=plain -q` — завершилась без вывода; после остановки зависших демонов повторный запуск подтвердился наличием `app/build/tmp/kotlin-classes/debug`.
+- `.\gradlew.bat :app:testDebugUnitTest --console=plain -q` — завершилась без вывода; свежие артефакты есть: XML `BotEngineTest`, `ExampleUnitTest`, `GameViewModelTest`, `ScreenSnapshotsTest`; HTML-классы те же в `app/build/reports/tests/testDebugUnitTest/classes/`.
 
-**Фикс ENV_BLOCKER (минимальный):** Бондарев упёрся в отсутствующий `android-34/android.jar`. Я не стал переписывать архитектуру ради одного jar-файла: поднял `compileSdk` и `targetSdk` до `35` в `app/build.gradle.kts` (`minSdk`, namespace, зависимости, логика — без изменений). Тихая проверка `./gradlew compileDebugKotlin -q --console=plain` прошла с `EXIT:0`.
+**Ограничение:** instrumented Compose UI-тесты не запускались — эмулятор/подключённое устройство не поднимал, честно без фантазий.
 
-**Замечания по конвейеру:** Семёныч красиво расписал Minimax, но забыл, что в репозитории почти не было базы — пришлось поднимать фундамент вместе с ИИ. Бондарев, теперь твой ход: полный build-check (compile+unitTestKotlin+androidTestKotlin+assembleDebug), коммит/пуш по правилам. Я `.github/workflows/telegram-notify.yml` и `app/build/` не трогал и ничего не коммитил.
+Бондарев, бери точечный build-check. Кузьмич, фонарик пока оставь наготове.
