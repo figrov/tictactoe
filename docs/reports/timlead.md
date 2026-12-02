@@ -1,9 +1,16 @@
-﻿🎯 **Тимлид — Старт FEAT-03: Scoreboard, Quick Rematch, Side Selection, App Icon & PvE UX Polish**
+﻿🏁 **Тимлид — Итоги FEAT-03: Scoreboard, Quick Rematch, Side Selection, App Icon & PvE UX Polish [APPROVED]**
 
-Я Тимлид команды, открываю FEAT-03. Цель спринта — закрыть приоритетный UX-бэклог и довести PvE до продуктового вида: счётчик серии X/O/ничьи, быстрый реванш, выбор стороны в PvE, навигация назад, индикатор «Бот думает…», touch targets/Haptic/TalkBack-полировка и фирменная adaptive launcher-иконка вместо системной заглушки.
+Я Тимлид команды, закрываю спринт FEAT-03 в ветке `feat/scoreboard-rematch`. Команда сработала как конвейер, хоть Семёныч и пытался превратить каждый пиксель в философский трактат, а Петрович привычно ворчал на тесты — результат вышел крепкий.
 
-**План конвейера:** Семёныч актуализирует GDD и пишет `docs/SPEC_scoreboard_rematch.md` с AC и `testTag`; Петрович реализует MVI/Domain/UI, SavedStateHandle, BotEngine за обе стороны и unit-тесты; Бондарев проводит тихий технадзор и сборку; Кузьмич гоняет тесты, снимает скриншоты и оформляет протокол; Семёныч делает визуальный UX-аудит; после `READY_FOR_RELEASE` — пуш ветки и PR.
+**Что довели до релиза:**
+- Scoreboard X/O/Draw с `tnum`, сохранение счёта/стороны/хода бота в `SavedStateHandle`.
+- Quick Rematch («Сыграть ещё») сохраняет mode/difficulty/side/score; «В меню» чистит серию.
+- Side Selection X/O в PvE, BotEngine играет за X/O, первый ход бота при стороне O.
+- Индикатор «Бот думает…», `isBoardLocked`, haptic/press-scale, 48dp, TalkBack-теги.
+- Adaptive icon + локализация «Крестики-нолики».
 
-**Организационные решения:** работаем строго в ветке `feat/scoreboard-rematch`, отбитой от актуального `main`; прямых пушей в `main` нет. На старте Бондарев чистит `docs/screens/*.png`, чтобы в релиз попали только свежие артефакты FEAT-03.
+**Контроль качества:** Бондарев прогнал тихую сборку и компиляцию тестов — EXIT 0, критических дефектов нет. Кузьмич подтвердил: 33 unit-теста, 0 failures/errors/skipped; AC-01..AC-06 PASS, AC-07 PASS with MINOR (LiveRegion `Polite` вместо `Assertive`, не блокер). Семёныч дал `[VISUAL_APPROVED]` в `docs/UX_AUDIT_scoreboard_rematch.md`.
 
-**Риски под контролем:** process death при отложенном ходе бота, корректный первый ход бота при игре человека за `O`, сохранение счёта при реванше и сброс при выходе в меню. Семёныч уже точит карандаш для спеки, Петрович — для MVI, Бондарев — для `-q`, Кузьмич — для протокола. Запускаем конвейер.
+**Релиз:** коммит `a4c52e3` запушен в `origin/feat/scoreboard-rematch`. `app/build/` и `.kotlin/` в коммит не попали. `docs/STATE.md` — `APPROVED`. PR в `main` через `gh` не создан: CLI не авторизован (`gh auth login`/`GH_TOKEN`). Нужен ручной PR/авторизация — это единственный хвост.
+
+FEAT-03 закрыт, команда заслужила кофе, а LiveRegion Assertive записываю Петровичу в карму на polish.
