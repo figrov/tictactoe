@@ -1,18 +1,18 @@
-﻿# Архитектура проекта (Single Source of Truth)
+# Архитектура проекта (Single Source of Truth)
 
-## 1. Стек
+## 1. ����
 - Kotlin 2.0.21, Jetpack Compose (Material 3), Clean Architecture + MVI (`StateFlow`).
 - Min SDK 26 / Target SDK 34 / Compile SDK 34.
 - Тесты: JUnit 5, MockK, Turbine, `StandardTestDispatcher` (для JVM), Compose UI Test (`createComposeRule`, `testTag`).
 
-## 2. Структура пакетов (`com.example.game`)
+## 2. ��������� ������� (`com.example.game`)
 - `domain/model/` — чистые модели игры: `Player`, `CellState`, `GameMode`, `Difficulty`, `GameStatus`, `GameState`.
 - `domain/engine/` — чистая игровая логика: `WinLines`, `GameRules`, `BotEngine`.
 - `presentation/` — MVI: `GameUiState`, `UiIntent`, `GameViewModel`.
 - `ui/` — Compose UI: `UiTags`, `TicTacToeScreen` (+ `TicTacToeContent`, компоненты выбора режима/сложности, доска, overlay победы).
 - `ui/theme/` — тема Material 3.
 
-## 3. Реестр ключевых классов
+## 3. ������ �������� �������
 
 | Класс | Слой | Ответственность |
 | :--- | :--- | :--- |
@@ -50,14 +50,14 @@
 ### Побочные эффекты
 - Отдельный `UiEffect/Channel` пока не используется; задержка бота реализована корутиной в `viewModelScope` на инжектируемом диспетчере.
 
-## 5. Реестр семантических тегов (`Modifier.testTag`)
+## 5. ������ ������������� ����� (`Modifier.testTag`)
 
 | Константа | Значение | Назначение |
 | :--- | :--- | :--- |
 | `UiTags.MODE_PVP` | `btn_mode_pvp` | Кнопка режима 2 игрока. |
 | `UiTags.MODE_PVE` | `btn_mode_pve` | Кнопка режима против ИИ. |
 | `UiTags.DIFF_EASY` | `btn_diff_easy` | Сложность «Лёгкий». |
-| `UiTags.DIFF_MEDIUM` | `btn_diff_medium` | Сложность «Средний». |
+| `UiTags.DIFF_MEDIUM` | `btn_diff_medium` | ��������� ��������. |
 | `UiTags.DIFF_UNBEATABLE` | `btn_diff_unbeatable` | Сложность «Непобедимый». |
 | `UiTags.INDICATOR_DIFFICULTY` | `indicator_difficulty` | Индикатор выбранной сложности на игровом экране. |
 | `UiTags.BOARD` | `game_board` | Контейнер поля 3x3. |

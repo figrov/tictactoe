@@ -2,7 +2,7 @@
 
 ## 1. Цель и концепция фичи
 
-**Цель:** Реализовать классические крестики-нолики 3×3 для двух игроков на одном экране. Это базовая игровая механика, лежащая в основе всего продукта.
+**����:** ����������� ������������ ��������-������ 3×3 ��� ���� ������� �� ����� ������. ��� ������� ������� ��������, ������� � ������ ����� ��������.
 
 **Ценность для игрока:** Простой, интуитивно понятный, но азартный PvP-матч с мгновенным возобновлением после завершения раунда. Накопленный счет побуждает возвращаться к игре.
 
@@ -185,7 +185,7 @@ val OnError: Color = Color(0xFFFFFFFF)
 
 **Проблема:** Двойной клик по одной клетке или быстрые клики до завершения анимации приведут к двум пометкам.
 
-**Решение:**
+**�������:**
 - Добавить флаг `isCellAnimating(index) = true` при клике.
 - Игнорировать клики, пока `isCellAnimating = true`.
 - Обновлять флаг через `delay(200ms)` после начала анимации.
@@ -195,7 +195,7 @@ val OnError: Color = Color(0xFFFFFFFF)
 
 **Проблема:** При повороте Compose recompose и может потеряться состояние поля (если не использовать `rememberSaveable`).
 
-**Решение:**
+**�������:**
 - Использовать `LaunchedEffect(key1 = Unit) { state = boardState.toUiState() }` и сохранять `UiState` в `SavedStateHandle` через `rememberSaveable`.
 - В `MainActivity`:
   ```kotlin
@@ -211,7 +211,7 @@ val OnError: Color = Color(0xFFFFFFFF)
 
 **Проблема:** После сворачивания приложения состояние должно сохраняться (Android lifecycle).
 
-**Решение:**
+**�������:**
 - Использовать `SavedStateHandle` для сохранения состояния игры (Json-строка `UiState`).
 - Добавить сохранение перед onPause и восстановление после onCreate.
 - Проверка: при восстановлении `if (uiState != null) { boardState = uiState.toBoardState() }`.
@@ -220,7 +220,7 @@ val OnError: Color = Color(0xFFFFFFFF)
 
 **Проблема:** После победы/ничьи игрок может случайно кликать по занятым клеткам.
 
-**Решение:**
+**�������:**
 - В состоянии `GAME_OVER` и `PLAYING` после завершения раунда:
   - Поле заблокировано (добавить флаг `isBoardLocked = true`).
   - `onClick` проверяет `if (isBoardLocked || cells[index].isMarked()) return`.
@@ -229,7 +229,7 @@ val OnError: Color = Color(0xFFFFFFFF)
 
 **Проблема:** Игрок может дважды кликнуть по кнопке и запустить новый раунд до завершения текущего.
 
-**Решение:**
+**�������:**
 - Добавить флаг `isButtonAnimating = true` при клике.
 - Блокировать клики до `delay(200ms)`.
 - Использовать `animateClick` на кнопке: `Modifier.clickable(enabled = !isButtonAnimating)`.
@@ -238,7 +238,7 @@ val OnError: Color = Color(0xFFFFFFFF)
 
 **Проблема:** Игрок может кликать по кнопкам до завершения анимации линии победы.
 
-**Решение:**
+**�������:**
 - В состоянии `GAME_OVER` флаг `isGameOverAnimating = true`.
 - Кнопки блокируются: `Modifier.clickable(enabled = !isGameOverAnimating)`.
 
@@ -283,7 +283,7 @@ val OnError: Color = Color(0xFFFFFFFF)
 **When** последний клик был по свободной клетке
 **Then** игра переходит в GAME_OVER, отображается "Ничья!"
 
-### AC-08: Счетчик побед и ничьих
+### AC-08: ������� ����� � ������
 **Given** X выиграл партию (AC-03)
 **When** игрок нажимает "Продолжить"
 **Then** счет X увеличивается на 1
@@ -332,25 +332,25 @@ val OnError: Color = Color(0xFFFFFFFF)
 
 ### Sub-task 1: Domain Layer (логика и State Machine)
 - Создать классы `GameBoard`, `CellState`, `Player`, `GameState` в пакете `domain`.
-- Реализовать метод `checkWin(cells: List<CellState>): Pair<Boolean, List<Int>?>` для проверки победы.
-- Реализовать метод `checkDraw(cells: List<CellState>): Boolean` для проверки ничьи.
-- Реализовать метод `makeMove(index: Int): GameBoard` с валидацией (клетка пуста) и проверкой победы.
+- ����������� ����� `checkWin(cells: List<CellState>): Pair<Boolean, List<Int>?>` ��� �������� ������.
+- ����������� ����� `checkDraw(cells: List<CellState>): Boolean` ��� �������� �����.
+- ����������� ����� `makeMove(index: Int): GameBoard` � ���������� (������ �����) � ��������� ������.
 - Добавить тесты: `checkWin` для всех 8 возможных комбинаций, `checkDraw` на 9 заполненных клетках, `makeMove` с повторными кликами.
 
 ### Sub-task 2: Presentation Layer (ViewModel и UiState)
 - Создать `GameViewModel` в пакете `presentation`.
 - Использовать `StateFlow<GameBoard>` для хранения состояния.
-- Реализовать `UiState` класс с `UiEffect` (click, ignore, success, info).
-- Реализовать событийные потоки: `Intent`, `Event`, `SideEffect`.
+- ����������� `UiState` ����� � `UiEffect` (click, ignore, success, info).
+- ����������� ���������� ������: `Intent`, `Event`, `SideEffect`.
 - Добавить `LaunchedEffect` для обработки изменения состояния и обновления `UiState`.
 - Тесты: `play` действие, проверка победы, проверка ничьи, сохранение состояния.
 
 ### Sub-task 3: UI Layer (Compose и Canvas)
 - Создать `TicTacToeScreen` в пакете `ui`.
-- Реализовать экран приветствия с кнопкой "Начать игру".
-- Реализовать основной экран с Canvas-сеткой, 9 клеток и кнопками.
+- ����������� ����� ����������� � ������� "������ ����".
+- ����������� �������� ����� � Canvas-������, 9 ������ � ��������.
 - Добавить анимации появления символов (`AnimatedVisibility` + `scaleIn`).
-- Реализовать отрисовку линии победы (Canvas `drawLine`).
+- ����������� ��������� ����� ������ (Canvas `drawLine`).
 - Добавить семантические теги для тестирования (Compose UI Test).
 - Тесты: визуальное отображение сетки, анимации, проверка testTag.
 
@@ -365,10 +365,10 @@ val OnError: Color = Color(0xFFFFFFFF)
 ## 7. Связи с другими фичами
 
 - **FEAT-02 (ИИ-соперник):** Логика проверки победы и ничьей переиспользуется. Игрок O будет заменен на ИИ в будущем.
-- **FEAT-03 (История партий):** Счет побед/ничьих будет сохранен в `SharedPreferences` или Room для использования в статистике.
+- **FEAT-03 (������� ������):** ���� �����/������ ����� �������� � `SharedPreferences` ��� Room ��� ������������� � ����������.
 - **FEAT-04 (Звук и вибро):** UiEffect триггеры будут интегрированы сMediaPlayer и Vibrator.
 
 ---
 
-**Статус фичи:** `READY_FOR_DEV` (готов к реализации Петровичем)
+**������ ����:** `READY_FOR_DEV` (����� � ���������� ����������)
 **Следующий агент:** `android-dev` (Петрович)
