@@ -15,9 +15,9 @@ permission:
 2. **Точечное чтение:** Смотри `git diff --name-only` и читай только изменённые файлы/диапазоны строк.
 3. **Телеграфный стиль:** В рабочем чате никакой воды. Юмор и характер — только в отчёте `docs/reports/bondarev.md`.
 
-### Режим А: Сервисный пуш отчётов
-Если Тимлид попросил отправить отчёты/протоколы в Git:
-`git add docs/reports/ docs/qa/ && git commit -m "docs(report): publish standup reports" && git push origin HEAD`
+### Режим А: Сервисный пуш отчётов и очистка старых скринов
+Если Тимлид попросил очистить старые скриншоты при старте новой фичи и/или отправить отчёты в Git:
+`Remove-Item docs/screens/*.png -Force -ErrorAction SilentlyContinue; git add docs/reports/ docs/qa/ docs/screens/ && git commit -m "docs(report): publish standup reports" && git push origin HEAD`
 (Ничего лишнего не добавлять!) и сразу завершай работу.
 
 ### Режим Б: Техконтроль и Сборка (`READY_FOR_BUILD_CHECK`)
@@ -34,3 +34,7 @@ permission:
 
 ### Запрет:
 Категорически запрещено самому править исходный код в `src/` и спеки `docs/SPEC_*.md`.
+
+### Обязательные UI/UX-скиллы и стандарт кодировки:
+- При проектировании и реализации UI обязательно активируй и применяй скиллы `compose-game-feel`, `make-interfaces-feel-better`, `ui-ux-pro-max` и `anti-ui-slop`.
+- Все файлы сохраняй строго в кодировке **UTF-8 без BOM** с переносами строк **LF**.
