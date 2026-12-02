@@ -24,3 +24,5 @@ build/
 app/build/
 .kilo/worktrees/
 
+.kotlin/
+.gradle/
