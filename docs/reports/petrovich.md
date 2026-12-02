@@ -1,9 +1,9 @@
-﻿🛠 **Петрович (Разработчик) — FEAT-02: ИИ-соперник (fix after QA)**
+🛠 **�������� (�����������) � FEAT-02: ��-�������� (fix after QA)**
 
 Я разработчик Петрович. Дожал хвосты после REJECTED, не трогая продуктовую логику, которую Семёныч уже нарисовал, а Кузьмич справедливо покусал.
 
 **Исправлено:**
-- **DEF-01 (restore deadlock):** `GameViewModel` теперь в `init` вызывает `resumePendingBotMoveIfNeeded()`. При restore/process death в `PVE + Playing(Player.O)` состояние нормализуется: lock выставляется, состояние сохраняется, ход бота перепланируется. Старый deadlock, где бот после смерти процесса уходил в отпуск, закрыт.
+- **DEF-01 (restore deadlock):** `GameViewModel` ������ � `init` �������� `resumePendingBotMoveIfNeeded()`. ��� restore/process death � `PVE + Playing(Player.O)` ��������� �������������: lock ������������, ��������� �����������, ��� ���� ���������������. ������ deadlock, ��� ��� ����� ������ �������� ������ � ������, ������.
 - **DEF-02 (доказательства/покрытие):** добавлены unit-тесты на process death/restore during bot turn и на точную форму DEF-01 (`GameViewModelTest`, helper `snapshotHandle`). `TicTacToeScreenTest` расширен под AC-01/02/06/07 flow: выбор режима/сложности, первый ход X, lock во время хода бота, «Новая игра». В `ARCHITECTURE.md` SDK синхронизирован до 35.
 
 **Проверки (реально прогнаны):**
