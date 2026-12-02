@@ -1,9 +1,9 @@
-🔍 **Бондарев (Технадзор) — FEAT-02: ИИ-соперник [BUILD_OK]**
+﻿🔍 **Бондарев (Технадзор) — FEAT-02: ИИ-соперник [BUILD_OK]**
 
 Я контролёр сборки Бондарев. Провёл точечный аудит фикса DEF-01/DEF-02 и контрольную сборку `feat/ai-opponent` после фикса Петровича.
 
 **Аудит фикса (точечно):**
-- `GameViewModel.kt`: �������� `init { resumePendingBotMoveIfNeeded() }`. ��� restore/process death � `PVE + Playing(Player.O)` ��������� ������������� (`isBoardLocked=true`, `saveState()`), ����� ���������� `maybeScheduleBotMove()`. ������ deadlock �� `restoreState()` ��������.
+- `GameViewModel.kt`: добавлен `init { resumePendingBotMoveIfNeeded() }`. При restore/process death в `PVE + Playing(Player.O)` состояние нормализуется (`isBoardLocked=true`, `saveState()`), затем вызывается `maybeScheduleBotMove()`. Старый deadlock из `restoreState()` устранён.
 - `GameViewModelTest.kt` (untracked, фикс Петровича): добавлены `process death during bot turn restores locked state and reschedules bot move` и `restore from deadlocked saved state reschedules bot move` с `snapshotHandle`; покрыт DEF-01.
 - `TicTacToeScreenTest.kt`: расширен под AC-01/02/06/07 flow — выбор режима/сложности, первый ход X, lock во время хода бота (`assertIsNotEnabled` + mainClock), «Новая игра», PvP старт.
 - `docs/ARCHITECTURE.md`: SDK синхронизирован до 35; в реестре `GameViewModel` зафиксирован `resumePendingBotMoveIfNeeded()`.
