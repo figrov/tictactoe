@@ -14,18 +14,18 @@
 - Для агентов без доступа к `bash` (**Тимлид `delivarable-man`** и **Семёныч**): после записи своего отчёта Тимлид вызывает **Бондарева (`build-controller`)** с короткой сервисной задачей: *«Отправь в Git только обновлённые отчёты из `docs/reports/` и `docs/qa/` (ничего лишнего не добавлять)»*.
 
 ## 3. Конвейер одной фичи (Handoff Loop)
-1. **����� � ������ (`delivarable-man`):**
+1. **Старт — Тимлид (`delivarable-man`):**
    - Записывает вводный отчёт в `docs/reports/timlead.md`, просит **Бондарева** запушить его в Git (`docs/reports/`), затем передаёт задачу **Семёнычу**.
 2. **Этап 1 — Аналитика (`game-analyst` / Семёныч):**
    - Читает `GDD.md`, `ARCHITECTURE.md`, `STATE.md`.
    - Создает `docs/SPEC_<feature>.md` (с четкими `AC-*` и едиными `testTag`), обновляет `GDD.md`, перезаписывает `docs/reports/semyonich.md`.
-   - ������ � `STATE.md` ������: `READY_FOR_DEV` (���������: **��������**).
+   - Ставит в `STATE.md` статус: `READY_FOR_DEV` (следующий: **Петрович**).
    - Тимлид просит **Бондарева** запушить `docs/reports/semyonich.md` в Git.
-3. **���� 2 � ���������� (`android-dev` / ��������):**
+3. **Этап 2 — Разработка (`android-dev` / Петрович):**
    - Читает `STATE.md`, `ARCHITECTURE.md`, `SPEC_<feature>.md` (и разбор от Бондарева или протокол Кузьмича при возврате).
    - Пишет код в `app/src/main/`, гарантируя контрастную сетку 3×3, кликабельность всех клеток, отсутствие перекрытия кликов слоем `WinLine`, русскую локализацию UI и обновление `board` и `gameState` в `ViewModel` + `SavedStateHandle`.
    - Проверяет компиляцию `./gradlew compileDebugKotlin --console=plain -q`, обновляет `ARCHITECTURE.md`, перезаписывает `docs/reports/petrovich.md`.
-   - ������ � `STATE.md` ������: `READY_FOR_BUILD_CHECK` (���������: **��������**).
+   - Ставит в `STATE.md` статус: `READY_FOR_BUILD_CHECK` (следующий: **Бондарев**).
    - Сам пушит в Git **только свой отчёт**: `git add docs/reports/petrovich.md && git commit -m "docs(report): Petrovich status update" && git push origin HEAD`.
 4. **Этап 3 — Технический контроль и Сборка (`build-controller` / Бондарев):**
    - Читает `STATE.md`, `SPEC_<feature>.md`, `ARCHITECTURE.md` и проверяет ключевые UI-файлы (`TicTacToeScreen.kt`, `Cell.kt`, `WinLine.kt`, `ScoreDisplay.kt`, `TicTacToeViewModel.kt`).
@@ -56,5 +56,5 @@
    - При повторных проверках сначала смотри `git status --short` или `git diff --name-only`.
    - Читай файлы точечно по нужным диапазонам строк (`offset` / `limit`), а не целиком по 500 строк.
 3. **Телеграфный стиль в рабочих шагах (Zero Fluff):**
-   - � ������������� ����� ��������� �����������, �������� ����� �������� � ����������� ����� ��������, ������ � �������� ����...�. ����� ������� ����� ������������.
+   - В промежуточных шагах запрещены приветствия, пересказ плана действий и комментарии вроде «Отлично, теперь я прочитаю файл...». Сразу вызывай пакет инструментов.
    - Весь фирменный юмор, характер и детали пиши **только** в итоговый отчёт `docs/reports/<agent>.md` (строго 800–1300 символов).
