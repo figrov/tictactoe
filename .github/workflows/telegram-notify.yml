@@ -140,7 +140,20 @@ jobs:
               print(f"Отправлен отчёт: {file_path}")
 
           # 2. Отправляем скриншоты из docs/screens/
-          for img_path in get_target_files(["docs/screens/"]):
+          changed_reports = get_target_files(["docs/reports/"])
+          is_final_approved = False
+          if "docs/reports/timlead.md" in changed_reports and os.path.exists("docs/reports/timlead.md"):
+              with open("docs/reports/timlead.md", "r", encoding="utf-8") as tf:
+                  if "[APPROVED]" in tf.read():
+                      is_final_approved = True
+
+          if is_final_approved:
+              screen_files = subprocess.check_output(["git", "ls-files", "--", "docs/screens/"], text=True).strip().splitlines()
+              print(f"Финальный отчёт [APPROVED]: прикрепляем все актуальные скриншоты ({len(screen_files)} шт.)")
+          else:
+              screen_files = get_target_files(["docs/screens/"])
+
+          for img_path in screen_files:
               if not os.path.exists(img_path):
                   continue
               if not img_path.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
