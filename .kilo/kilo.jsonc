@@ -11,19 +11,19 @@
   },
   "agent": {
     "delivarable-man": {
-      "steps": 30
+      "steps": 60
     },
     "game-analyst": {
       "steps": 15
     },
     "android-dev": {
-      "steps": 30
+      "steps": 60
     },
     "build-controller": {
-      "steps": 20
+      "steps": 35
     },
     "qa-engineer": {
-      "steps": 25
+      "steps": 45
     }
   }
 }
