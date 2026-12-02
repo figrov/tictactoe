@@ -6,6 +6,7 @@ import app.cash.paparazzi.Paparazzi
 import com.example.game.domain.engine.BotEngine
 import com.example.game.domain.model.Difficulty
 import com.example.game.domain.model.GameMode
+import com.example.game.domain.model.Player
 import com.example.game.presentation.GameViewModel
 import com.example.game.presentation.UiIntent
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -83,6 +85,11 @@ class ScreenSnapshotsTest {
         }
 
         viewModel.onIntent(UiIntent.SelectDifficulty(Difficulty.MEDIUM))
+        paparazzi.snapshot("06b_pve_side_selection") {
+            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
+        }
+
+        viewModel.onIntent(UiIntent.SelectSide(Player.X))
         viewModel.onIntent(UiIntent.CellClicked(4))
         advanceUntilIdle()
         paparazzi.snapshot("07_pve_bot_move") {
@@ -96,6 +103,7 @@ class ScreenSnapshotsTest {
 
         viewModel.onIntent(UiIntent.SelectMode(GameMode.PVE))
         viewModel.onIntent(UiIntent.SelectDifficulty(Difficulty.MEDIUM))
+        viewModel.onIntent(UiIntent.SelectSide(Player.X))
         viewModel.onIntent(UiIntent.CellClicked(4))
 
         assertTrue(
@@ -108,5 +116,48 @@ class ScreenSnapshotsTest {
         }
 
         advanceUntilIdle()
+    }
+
+    @Test
+    fun captureFeat03ScoreboardRematchAndSideSelection() = runTest(dispatcher) {
+        val viewModel = vm(botDelayMs = 500L)
+
+        viewModel.onIntent(UiIntent.SelectMode(GameMode.PVE))
+        viewModel.onIntent(UiIntent.SelectDifficulty(Difficulty.EASY))
+        viewModel.onIntent(UiIntent.SelectSide(Player.O))
+
+        assertTrue(viewModel.uiState.value.isBoardLocked)
+        assertEquals(Player.O, viewModel.uiState.value.playerSide)
+        paparazzi.snapshot("09_pve_side_o_bot_thinking_first_move") {
+            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
+        }
+
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.board.count { it == com.example.game.domain.model.CellState.X })
+        paparazzi.snapshot("10_pve_side_o_bot_made_first_x_move") {
+            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
+        }
+
+        val pvp = vm()
+        pvp.onIntent(UiIntent.SelectMode(GameMode.PVP))
+        pvp.onIntent(UiIntent.CellClicked(0))
+        pvp.onIntent(UiIntent.CellClicked(3))
+        pvp.onIntent(UiIntent.CellClicked(1))
+        pvp.onIntent(UiIntent.CellClicked(4))
+        pvp.onIntent(UiIntent.CellClicked(2))
+        assertEquals(1, pvp.uiState.value.xWins)
+        paparazzi.snapshot("11_game_over_scoreboard_rematch_menu") {
+            TicTacToeContent(state = pvp.uiState.value, onIntent = pvp::onIntent)
+        }
+
+        pvp.onIntent(UiIntent.Rematch)
+        paparazzi.snapshot("12_rematch_score_kept") {
+            TicTacToeContent(state = pvp.uiState.value, onIntent = pvp::onIntent)
+        }
+
+        pvp.onIntent(UiIntent.BackToMenu)
+        paparazzi.snapshot("13_back_to_menu_score_reset") {
+            TicTacToeContent(state = pvp.uiState.value, onIntent = pvp::onIntent)
+        }
     }
 }

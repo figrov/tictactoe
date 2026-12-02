@@ -14,4 +14,15 @@ object UiTags {
     const val BTN_NEW_GAME = "btn_new_game"
     const val MODE_SELECTION = "mode_selection"
     const val DIFFICULTY_SELECTION = "difficulty_selection"
+
+    const val SCORE_X = "score_x"
+    const val SCORE_O = "score_o"
+    const val SCORE_DRAW = "score_draw"
+    const val BOT_THINKING_INDICATOR = "bot_thinking_indicator"
+    const val BTN_REMATCH = "btn_rematch"
+    const val BTN_MENU = "btn_menu"
+    const val BTN_BACK = "btn_back"
+    const val PVE_SIDE_X = "pve_side_x"
+    const val PVE_SIDE_O = "pve_side_o"
+    const val SIDE_SELECTION = "side_selection"
 }

@@ -65,11 +65,14 @@ class GameViewModelTest {
     }
 
     @Test
-    fun `select difficulty starts PvE with player X`() = runTest(dispatcher) {
+    fun `select difficulty then side starts PvE with player X`() = runTest(dispatcher) {
         val vm = vm()
         vm.onIntent(UiIntent.SelectMode(GameMode.PVE))
         vm.onIntent(UiIntent.SelectDifficulty(Difficulty.EASY))
+        assertTrue(vm.uiState.value.showSideSelection)
+        vm.onIntent(UiIntent.SelectSide(Player.X))
         assertEquals(Difficulty.EASY, vm.uiState.value.difficulty)
+        assertEquals(Player.X, vm.uiState.value.playerSide)
         assertEquals(GameStatus.Playing(Player.X), vm.uiState.value.status)
     }
 
@@ -78,6 +81,7 @@ class GameViewModelTest {
         val vm = vm(delayMs = 300L)
         vm.onIntent(UiIntent.SelectMode(GameMode.PVE))
         vm.onIntent(UiIntent.SelectDifficulty(Difficulty.EASY))
+        vm.onIntent(UiIntent.SelectSide(Player.X))
         vm.onIntent(UiIntent.CellClicked(0))
 
         assertTrue(vm.uiState.value.isBoardLocked)
@@ -98,6 +102,7 @@ class GameViewModelTest {
         val vm = vm(delayMs = 300L)
         vm.onIntent(UiIntent.SelectMode(GameMode.PVE))
         vm.onIntent(UiIntent.SelectDifficulty(Difficulty.EASY))
+        vm.onIntent(UiIntent.SelectSide(Player.X))
         vm.onIntent(UiIntent.CellClicked(0))
         assertTrue(vm.uiState.value.isBoardLocked)
         vm.onIntent(UiIntent.CellClicked(1))
@@ -152,6 +157,7 @@ class GameViewModelTest {
         val vm1 = vm(handle = handle)
         vm1.onIntent(UiIntent.SelectMode(GameMode.PVE))
         vm1.onIntent(UiIntent.SelectDifficulty(Difficulty.MEDIUM))
+        vm1.onIntent(UiIntent.SelectSide(Player.X))
         vm1.onIntent(UiIntent.CellClicked(4))
         advanceUntilIdle()
 
@@ -168,6 +174,7 @@ class GameViewModelTest {
         val vm1 = vm(handle = handle, delayMs = 300L)
         vm1.onIntent(UiIntent.SelectMode(GameMode.PVE))
         vm1.onIntent(UiIntent.SelectDifficulty(Difficulty.EASY))
+        vm1.onIntent(UiIntent.SelectSide(Player.X))
         vm1.onIntent(UiIntent.CellClicked(0))
 
         // Bot turn is pending: X placed, board locked, O not moved yet.
@@ -242,5 +249,117 @@ class GameViewModelTest {
         assertFalse(after.isBoardLocked)
         assertEquals(1, after.board.count { it == CellState.O })
         assertEquals(Player.X, (after.status as GameStatus.Playing).currentPlayer)
+    }
+
+    @Test
+    fun `selecting side O makes bot play as X and move first`() = runTest(dispatcher) {
+        val vm = vm(delayMs = 300L)
+        vm.onIntent(UiIntent.SelectMode(GameMode.PVE))
+        vm.onIntent(UiIntent.SelectDifficulty(Difficulty.EASY))
+        vm.onIntent(UiIntent.SelectSide(Player.O))
+
+        assertEquals(Player.O, vm.uiState.value.playerSide)
+        assertEquals(GameStatus.Playing(Player.X), vm.uiState.value.status)
+        assertTrue(vm.uiState.value.isBoardLocked)
+
+        advanceUntilIdle()
+
+        val after = vm.uiState.value
+        assertFalse(after.isBoardLocked)
+        assertEquals(1, after.board.count { it == CellState.X })
+        assertEquals(0, after.board.count { it == CellState.O })
+        assertEquals(GameStatus.Playing(Player.O), after.status)
+    }
+
+    @Test
+    fun `rematch keeps score mode difficulty and side and bot moves first when playing as O`() = runTest(dispatcher) {
+        val vm = vm(delayMs = 0L)
+        vm.onIntent(UiIntent.SelectMode(GameMode.PVP))
+        vm.onIntent(UiIntent.CellClicked(0))
+        vm.onIntent(UiIntent.CellClicked(3))
+        vm.onIntent(UiIntent.CellClicked(1))
+        vm.onIntent(UiIntent.CellClicked(4))
+        vm.onIntent(UiIntent.CellClicked(2)) // X wins
+
+        assertEquals(1, vm.uiState.value.xWins)
+        vm.onIntent(UiIntent.Rematch)
+        val rematch = vm.uiState.value
+        assertEquals(GameMode.PVP, rematch.gameMode)
+        assertEquals(GameStatus.Playing(Player.X), rematch.status)
+        assertEquals(1, rematch.xWins)
+        assertTrue(rematch.board.all { it == CellState.EMPTY })
+
+        val vmPve = vm(delayMs = 0L)
+        vmPve.onIntent(UiIntent.SelectMode(GameMode.PVE))
+        vmPve.onIntent(UiIntent.SelectDifficulty(Difficulty.EASY))
+        vmPve.onIntent(UiIntent.SelectSide(Player.O))
+        advanceUntilIdle()
+        vmPve.onIntent(UiIntent.Rematch)
+        advanceUntilIdle()
+        val afterRematch = vmPve.uiState.value
+        assertEquals(Player.O, afterRematch.playerSide)
+        assertEquals(Difficulty.EASY, afterRematch.difficulty)
+        assertEquals(1, afterRematch.board.count { it == CellState.X })
+        assertEquals(GameStatus.Playing(Player.O), afterRematch.status)
+    }
+
+    @Test
+    fun `back to menu resets score and returns to mode selection`() = runTest(dispatcher) {
+        val vm = vm()
+        vm.onIntent(UiIntent.SelectMode(GameMode.PVP))
+        vm.onIntent(UiIntent.CellClicked(0))
+        vm.onIntent(UiIntent.CellClicked(3))
+        vm.onIntent(UiIntent.CellClicked(1))
+        vm.onIntent(UiIntent.CellClicked(4))
+        vm.onIntent(UiIntent.CellClicked(2))
+        assertEquals(1, vm.uiState.value.xWins)
+
+        vm.onIntent(UiIntent.BackToMenu)
+        val state = vm.uiState.value
+        assertTrue(state.showModeSelection)
+        assertEquals(0, state.xWins)
+        assertEquals(0, state.oWins)
+        assertEquals(0, state.draws)
+        assertEquals(GameStatus.Idle, state.status)
+    }
+
+    @Test
+    fun `saved state restores score and player side`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val vm1 = vm(handle = handle, delayMs = 0L)
+        vm1.onIntent(UiIntent.SelectMode(GameMode.PVP))
+        vm1.onIntent(UiIntent.CellClicked(0))
+        vm1.onIntent(UiIntent.CellClicked(3))
+        vm1.onIntent(UiIntent.CellClicked(1))
+        vm1.onIntent(UiIntent.CellClicked(4))
+        vm1.onIntent(UiIntent.CellClicked(2))
+        assertEquals(1, vm1.uiState.value.xWins)
+
+        val vm2 = vm(handle = handle)
+        val restored = vm2.uiState.value
+        assertEquals(1, restored.xWins)
+        assertEquals(0, restored.oWins)
+        assertEquals(0, restored.draws)
+        assertEquals(Player.X, restored.playerSide)
+    }
+
+    @Test
+    fun `process death while bot is first move as X restores and completes move`() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val vm1 = vm(handle = handle, delayMs = 300L)
+        vm1.onIntent(UiIntent.SelectMode(GameMode.PVE))
+        vm1.onIntent(UiIntent.SelectDifficulty(Difficulty.EASY))
+        vm1.onIntent(UiIntent.SelectSide(Player.O))
+        assertTrue(vm1.uiState.value.isBoardLocked)
+        assertEquals(GameStatus.Playing(Player.X), vm1.uiState.value.status)
+
+        val snapshot = snapshotHandle(handle)
+        val vm2 = vm(handle = snapshot, delayMs = 300L)
+        assertTrue(vm2.uiState.value.isBoardLocked)
+        assertEquals(Player.O, vm2.uiState.value.playerSide)
+        advanceUntilIdle()
+        assertFalse(vm2.uiState.value.isBoardLocked)
+        assertEquals(1, vm2.uiState.value.board.count { it == CellState.X })
+        assertEquals(GameStatus.Playing(Player.O), vm2.uiState.value.status)
     }
 }

@@ -1,15 +1,10 @@
-﻿🔍 **Бондарев (Технадзор) — FEAT-02: ИИ-соперник [BUILD_OK]**
+﻿Я контролёр сборки Бондарев. FEAT-03 «Scoreboard, Quick Rematch, Side Selection, App Icon & PvE UX Polish» принял на технадзор по ветке `feat/scoreboard-rematch`. Сервисный пуш Петровича выполнен первым: `docs/reports/petrovich.md` закоммичен отдельно (`a49e963`, `docs(report): Petrovich status update`) и отправлен в `origin/feat/scoreboard-rematch`. Код/скриншоты/иконки/.kilo в этот коммит не входили.
 
-Я контролёр сборки Бондарев. Провёл точечный аудит фикса DEF-01/DEF-02 и контрольную сборку `feat/ai-opponent` после фикса Петровича.
+**Статус сборки: OK**
 
-**Аудит фикса (точечно):**
-- `GameViewModel.kt`: добавлен `init { resumePendingBotMoveIfNeeded() }`. При restore/process death в `PVE + Playing(Player.O)` состояние нормализуется (`isBoardLocked=true`, `saveState()`), затем вызывается `maybeScheduleBotMove()`. Старый deadlock из `restoreState()` устранён.
-- `GameViewModelTest.kt` (untracked, фикс Петровича): добавлены `process death during bot turn restores locked state and reschedules bot move` и `restore from deadlocked saved state reschedules bot move` с `snapshotHandle`; покрыт DEF-01.
-- `TicTacToeScreenTest.kt`: расширен под AC-01/02/06/07 flow — выбор режима/сложности, первый ход X, lock во время хода бота (`assertIsNotEnabled` + mainClock), «Новая игра», PvP старт.
-- `docs/ARCHITECTURE.md`: SDK синхронизирован до 35; в реестре `GameViewModel` зафиксирован `resumePendingBotMoveIfNeeded()`.
+Проверено: `docs/STATE.md`, `docs/SPEC_scoreboard_rematch.md`, `docs/ARCHITECTURE.md`; ключевые файлы `TicTacToeScreen.kt`, `GameUiState.kt`, `UiIntent.kt`, `GameViewModel.kt`, `BotEngine.kt`, `UiTags.kt`; ресурсы иконки `AndroidManifest.xml` (`@mipmap/ic_launcher`, `@mipmap/ic_launcher_round`, `@string/app_name`), `strings.xml` = «Крестики-нолики», `drawable/ic_launcher_background.xml` (#101820), `drawable/ic_launcher_foreground.xml` (#FEE715/#4FC3F7), `mipmap-anydpi-v26/ic_launcher*.xml`. `UiTags`: старые теги сохранены, новые из спеки добавлены. Контрольная сборка: `./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug -q --console=plain` — EXIT 0.
 
-**Build-check:** `.\gradlew.bat compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug -q --console=plain` → **BUILD SUCCESSFUL, EXIT=0**. APK: `app/build/outputs/apk/debug/tictactoe-1.0-debug.apk` (9,511,688 байт, 30.11.2026 16:12:07).
+1. [MINOR] `TicTacToeScreen.kt:365` — `status_text` использует `LiveRegionMode.Polite`, а AC-07/SPEC 3.2 требует `Politeness.Assertive`. / Что сделать: заменить на `LiveRegionMode.Assertive` для немедленного озвучивания хода/победы TalkBack.
+2. [MINOR] `docs/STATE.md:16` — формулировка «Unit-тесты зелёные по XML: 32/0/0» опирается на отчёт Петровича; на build-check запускал только compile/assemble, фактический прогон тестов — зона Кузьмича. / Что сделать: Кузьмичу подтвердить `testDebugUnitTest` и UI-тесты по спеке.
 
-**Замечания/риски:** instrumented Compose UI не прогонял (нет устройства) — зона Кузьмича. `app/build/`, `.kotlin/`, `.github/workflows/telegram-notify.yml`, untracked test-файлы в коммит не включал.
-
-Вердикт: **BUILD_OK**. Готово к повторному QA Кузьмича.
+Критических/MAJOR дефектов, блокирующих QA, не выявлено. Передаю Кузьмичу.

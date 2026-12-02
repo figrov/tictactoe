@@ -101,6 +101,14 @@ class BotEngineTest {
         assertTrue(losses.isEmpty(), "Minimax bot lost in ${losses.size} terminal states")
     }
 
+    @Test
+    fun `unbeatable never loses as X when playing first - exhaustive`() {
+        val engine = BotEngine(Random(0))
+        val losses = mutableListOf<List<CellState>>()
+        playAllGames(List(9) { CellState.EMPTY }, Player.X, botTurn = true, engine = engine, losses = losses)
+        assertTrue(losses.isEmpty(), "Minimax bot as X lost in ${losses.size} terminal states")
+    }
+
     private fun playAllGames(
         board: List<CellState>,
         botPlayer: Player,
@@ -114,7 +122,7 @@ class BotEngineTest {
             is GameStatus.Playing -> Unit
         }
         if (botTurn) {
-            val move = engine.chooseMove(board, Difficulty.UNBEATABLE)
+            val move = engine.chooseMove(board, Difficulty.UNBEATABLE, botPlayer)
             assertNotNull(move)
             val next = board.toMutableList().also { it[move!!] = CellState.fromPlayer(botPlayer) }
             playAllGames(next, botPlayer, false, engine, losses)
@@ -141,5 +149,25 @@ class BotEngineTest {
             assertNotNull(move)
             assertEquals(CellState.EMPTY, board[move!!], "Illegal move for $difficulty")
         }
+    }
+
+    @Test
+    fun `bot plays as X and completes winning line`() {
+        val board = listOf(
+            CellState.X, CellState.X, CellState.EMPTY,
+            CellState.O, CellState.O, CellState.EMPTY,
+            CellState.EMPTY, CellState.EMPTY, CellState.EMPTY
+        )
+        assertEquals(2, BotEngine(Random(0)).chooseMove(board, Difficulty.MEDIUM, Player.X))
+    }
+
+    @Test
+    fun `bot plays as X and blocks O winning threat`() {
+        val board = listOf(
+            CellState.O, CellState.O, CellState.EMPTY,
+            CellState.X, CellState.EMPTY, CellState.EMPTY,
+            CellState.EMPTY, CellState.EMPTY, CellState.EMPTY
+        )
+        assertEquals(2, BotEngine(Random(0)).chooseMove(board, Difficulty.MEDIUM, Player.X))
     }
 }

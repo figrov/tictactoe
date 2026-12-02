@@ -11,9 +11,8 @@
 | :--- | :--- | :--- | :--- |
 | `FEAT-01` | Базовое игровое поле 3x3 (PvP на одном экране) | `docs/SPEC_core_gameplay.md` | `[Done]` |
 | `FEAT-02` | ИИ-соперник (3 уровня сложности) | `docs/SPEC_ai_opponent.md` | `[Done]` |
-| `FEAT-03` | UX-полировка PvE: индикатор ожидания хода бота, навигация назад, touch targets, базовая доступность | `docs/UX_AUDIT.md` (UX-01..UX-04) | `[Planned]` |
-| `FEAT-04` | Рематч и счёт сессии: быстрый повтор партии, счёт X/O/ничьи, явный бейдж режима | `docs/UX_AUDIT.md` (UX-07, UX-08, UX-11) | `[Planned]` |
-| `FEAT-05` | PvE-контроль и полировка: выбор стороны/первого хода, персистентность настроек, контраст, микро-анимации | `docs/UX_AUDIT.md` (UX-05, UX-06, UX-09, UX-10) | `[Backlog]` |
+| `FEAT-03` | Scoreboard, Quick Rematch, Side Selection, App Icon & PvE UX Polish | `docs/SPEC_scoreboard_rematch.md` | `[Done]` |
+| `FEAT-04` | Visual & UX Polish (Contrast, Persistence, Animations, Badges) | `[Backlog]` |
 
 ## 3. UX-аудит
 

@@ -1,9 +1,16 @@
-﻿🏁 **Тимлид — Итоги FEAT-02 (ИИ-соперник, 3 уровня сложности) [APPROVED]**
+﻿🏁 **Тимлид — Итоги FEAT-03: Scoreboard, Quick Rematch, Side Selection, App Icon & PvE UX Polish [APPROVED]**
 
-Я Тимлид команды, закрываю FEAT-02. Конвейер дошёл до зелёного вердикта: Семёныч выдал спеку, Петрович собрал PvE с тремя уровнями сложности и детерминированным ботом, Бондарев дважды прогнал build-check, Кузьмич после первого REJECTED принял фикс по повторному QA.
+Я Тимлид команды, закрываю спринт FEAT-03 в ветке `feat/scoreboard-rematch`. Команда сработала как конвейер, хоть Семёныч и пытался превратить каждый пиксель в философский трактат, а Петрович привычно ворчал на тесты — результат вышел крепкий.
 
-**Что вошло:** выбор режима PvP/PvE, сложности Easy/Medium/Unbeatable, игрок X ходит первым, бот O с задержкой ~300 мс, блокировка поля на ход бота, Minimax для Unbeatable, сохранение состояния. По отчёту Кузьмича DEF-01 (restore-deadlock при `PVE + Playing(O)`) закрыт перепланированием хода бота и 2 unit-тестами; DEF-02 закрыт по доступным доказательствам: 23 unit-теста зелёные по XML/HTML, build-check Бондарева BUILD SUCCESSFUL / EXIT:0, APK собран.
+**Что довели до релиза:**
+- Scoreboard X/O/Draw с `tnum`, сохранение счёта/стороны/хода бота в `SavedStateHandle`.
+- Quick Rematch («Сыграть ещё») сохраняет mode/difficulty/side/score; «В меню» чистит серию.
+- Side Selection X/O в PvE, BotEngine играет за X/O, первый ход бота при стороне O.
+- Индикатор «Бот думает…», `isBoardLocked`, haptic/press-scale, 48dp, TalkBack-теги.
+- Adaptive icon + локализация «Крестики-нолики».
 
-**Ограничение:** instrumented Compose UI-тесты не прогонялись — нет эмулятора/устройства; это остаточный env-риск, не продуктовый Blocker/Critical по вердикту QA.
+**Контроль качества:** Бондарев прогнал тихую сборку и компиляцию тестов — EXIT 0, критических дефектов нет. Кузьмич подтвердил: 33 unit-теста, 0 failures/errors/skipped; AC-01..AC-06 PASS, AC-07 PASS with MINOR (LiveRegion `Polite` вместо `Assertive`, не блокер). Семёныч дал `[VISUAL_APPROVED]` в `docs/UX_AUDIT_scoreboard_rematch.md`.
 
-**Командный дух:** Семёныч опять расписал спецификацию так, будто Minimax — художественная литература, Петрович починил deadlock без философии, Бондарев посчитал байты APK как зарплату, а Кузьмич не дал боту уйти в астрал после process death. `QA_ATTEMPT: 1/3`, статус **APPROVED**. Рекомендация: при появлении эмулятора один `connectedAndroidTest`.
+**Релиз:** коммит `a4c52e3` запушен в `origin/feat/scoreboard-rematch`. `app/build/` и `.kotlin/` в коммит не попали. `docs/STATE.md` — `APPROVED`. PR в `main` через `gh` не создан: CLI не авторизован (`gh auth login`/`GH_TOKEN`). Нужен ручной PR/авторизация — это единственный хвост.
+
+FEAT-03 закрыт, команда заслужила кофе, а LiveRegion Assertive записываю Петровичу в карму на polish.

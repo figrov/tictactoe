@@ -38,8 +38,12 @@ class GameViewModel(
         when (intent) {
             is UiIntent.SelectMode -> handleSelectMode(intent.mode)
             is UiIntent.SelectDifficulty -> handleSelectDifficulty(intent.difficulty)
+            is UiIntent.SelectSide -> handleSelectSide(intent.side)
             is UiIntent.CellClicked -> handleCellClick(intent.index)
             UiIntent.NewGame -> handleNewGame()
+            UiIntent.Rematch -> handleRematch()
+            UiIntent.BackToMenu -> handleBackToMenu()
+            UiIntent.BackToModeSelection -> handleBackToModeSelection()
         }
         saveState()
     }
@@ -50,6 +54,7 @@ class GameViewModel(
             _uiState.value = current.copy(
                 gameMode = GameMode.PVP,
                 difficulty = null,
+                playerSide = Player.X,
                 board = emptyBoard(),
                 status = GameStatus.Playing(Player.X),
                 isBoardLocked = false
@@ -58,6 +63,7 @@ class GameViewModel(
             _uiState.value = current.copy(
                 gameMode = GameMode.PVE,
                 difficulty = null,
+                playerSide = Player.X,
                 board = emptyBoard(),
                 status = GameStatus.Idle,
                 isBoardLocked = false
@@ -70,14 +76,55 @@ class GameViewModel(
         if (current.gameMode != GameMode.PVE) return
         _uiState.value = current.copy(
             difficulty = difficulty,
+            playerSide = Player.X,
             board = emptyBoard(),
-            status = GameStatus.Playing(Player.X),
+            status = GameStatus.Idle,
             isBoardLocked = false
         )
     }
 
+    private fun handleSelectSide(side: Player) {
+        val current = _uiState.value
+        if (current.gameMode != GameMode.PVE || current.difficulty == null) return
+        _uiState.value = current.copy(
+            playerSide = side,
+            board = emptyBoard(),
+            status = GameStatus.Playing(Player.X),
+            isBoardLocked = false
+        )
+        maybeScheduleBotMove()
+    }
+
     private fun handleNewGame() {
         _uiState.value = GameUiState()
+    }
+
+    private fun handleRematch() {
+        val current = _uiState.value
+        if (current.gameMode == null) return
+        if (current.gameMode == GameMode.PVE && current.difficulty == null) return
+        _uiState.value = current.copy(
+            board = emptyBoard(),
+            status = GameStatus.Playing(Player.X),
+            isBoardLocked = false
+        )
+        maybeScheduleBotMove()
+    }
+
+    private fun handleBackToMenu() {
+        _uiState.value = GameUiState()
+    }
+
+    private fun handleBackToModeSelection() {
+        val current = _uiState.value
+        _uiState.value = current.copy(
+            gameMode = null,
+            difficulty = null,
+            playerSide = Player.X,
+            board = emptyBoard(),
+            status = GameStatus.Idle,
+            isBoardLocked = false
+        )
     }
 
     private fun handleCellClick(index: Int) {
@@ -85,13 +132,25 @@ class GameViewModel(
         if (current.isBoardLocked) return
         if (!current.isGameActive) return
         val playing = current.status as? GameStatus.Playing ?: return
-        if (current.gameMode == GameMode.PVE && playing.currentPlayer != Player.X) return
+        if (current.gameMode == GameMode.PVE && playing.currentPlayer != current.playerSide) return
 
         val nextBoard = GameRules.applyMove(current.board, index, playing.currentPlayer) ?: return
         val nextStatus = GameRules.evaluate(nextBoard)
-        _uiState.value = current.copy(board = nextBoard, status = nextStatus)
+        _uiState.value = applyScore(current.copy(board = nextBoard, status = nextStatus, isBoardLocked = false), current.status)
 
         maybeScheduleBotMove()
+    }
+
+    private fun applyScore(next: GameUiState, previousStatus: GameStatus): GameUiState {
+        if (previousStatus is GameStatus.Win || previousStatus is GameStatus.Draw) return next
+        return when (val status = next.status) {
+            is GameStatus.Win -> when (status.winner) {
+                Player.X -> next.copy(xWins = next.xWins + 1)
+                Player.O -> next.copy(oWins = next.oWins + 1)
+            }
+            GameStatus.Draw -> next.copy(draws = next.draws + 1)
+            else -> next
+        }
     }
 
     private fun maybeScheduleBotMove() {
@@ -99,7 +158,7 @@ class GameViewModel(
         val playing = current.status as? GameStatus.Playing ?: return
         val difficulty = current.difficulty ?: return
         if (current.gameMode != GameMode.PVE) return
-        if (playing.currentPlayer != Player.O) return
+        if (playing.currentPlayer != current.botPlayer) return
 
         _uiState.value = current.copy(isBoardLocked = true)
         viewModelScope.launch {
@@ -107,18 +166,19 @@ class GameViewModel(
             val afterDelay = _uiState.value
             val stillPlaying = afterDelay.status as? GameStatus.Playing
             val activeDifficulty = afterDelay.difficulty
-            if (afterDelay.gameMode != GameMode.PVE || stillPlaying?.currentPlayer != Player.O || activeDifficulty == null) {
+            if (afterDelay.gameMode != GameMode.PVE || stillPlaying?.currentPlayer != afterDelay.botPlayer || activeDifficulty == null) {
                 _uiState.value = _uiState.value.copy(isBoardLocked = false)
                 saveState()
                 return@launch
             }
 
+            val botPlayer = afterDelay.botPlayer
             val move = withContext(botDispatcher) {
-                botEngine.chooseMove(afterDelay.board, activeDifficulty)
+                botEngine.chooseMove(afterDelay.board, activeDifficulty, botPlayer)
             }
             val latest = _uiState.value
             val latestPlaying = latest.status as? GameStatus.Playing
-            if (latest.gameMode != GameMode.PVE || latestPlaying?.currentPlayer != Player.O) {
+            if (latest.gameMode != GameMode.PVE || latestPlaying?.currentPlayer != latest.botPlayer) {
                 _uiState.value = latest.copy(isBoardLocked = false)
                 saveState()
                 return@launch
@@ -128,17 +188,16 @@ class GameViewModel(
                 saveState()
                 return@launch
             }
-            val nextBoard = GameRules.applyMove(latest.board, move, Player.O)
+            val nextBoard = GameRules.applyMove(latest.board, move, latest.botPlayer)
             if (nextBoard == null) {
                 _uiState.value = latest.copy(isBoardLocked = false)
                 saveState()
                 return@launch
             }
             val nextStatus = GameRules.evaluate(nextBoard)
-            _uiState.value = latest.copy(
-                board = nextBoard,
-                status = nextStatus,
-                isBoardLocked = false
+            _uiState.value = applyScore(
+                latest.copy(board = nextBoard, status = nextStatus, isBoardLocked = false),
+                latest.status
             )
             saveState()
         }
@@ -154,6 +213,10 @@ class GameViewModel(
         savedStateHandle[KEY_MODE] = state.gameMode?.name
         savedStateHandle[KEY_DIFFICULTY] = state.difficulty?.name
         savedStateHandle[KEY_LOCKED] = state.isBoardLocked
+        savedStateHandle[KEY_PLAYER_SIDE] = state.playerSide.name
+        savedStateHandle[KEY_SCORE_X] = state.xWins
+        savedStateHandle[KEY_SCORE_O] = state.oWins
+        savedStateHandle[KEY_SCORE_DRAW] = state.draws
     }
 
     private fun restoreState(): GameUiState {
@@ -164,12 +227,19 @@ class GameViewModel(
         val mode = savedStateHandle.get<String>(KEY_MODE)?.let { runCatching { GameMode.valueOf(it) }.getOrNull() }
         val difficulty = savedStateHandle.get<String>(KEY_DIFFICULTY)?.let { runCatching { Difficulty.valueOf(it) }.getOrNull() }
         val locked = savedStateHandle.get<Boolean>(KEY_LOCKED) ?: false
+        val playerSide = savedStateHandle.get<String>(KEY_PLAYER_SIDE)
+            ?.let { runCatching { Player.valueOf(it) }.getOrNull() }
+            ?: Player.X
         return GameUiState(
             board = board,
             status = status,
             gameMode = mode,
             difficulty = difficulty,
-            isBoardLocked = if (status is GameStatus.Playing) locked else false
+            isBoardLocked = if (status is GameStatus.Playing) locked else false,
+            playerSide = playerSide,
+            xWins = savedStateHandle.get<Int>(KEY_SCORE_X) ?: 0,
+            oWins = savedStateHandle.get<Int>(KEY_SCORE_O) ?: 0,
+            draws = savedStateHandle.get<Int>(KEY_SCORE_DRAW) ?: 0
         )
     }
 
@@ -177,7 +247,7 @@ class GameViewModel(
         val current = _uiState.value
         val playing = current.status as? GameStatus.Playing ?: return
         if (current.gameMode != GameMode.PVE) return
-        if (playing.currentPlayer != Player.O) return
+        if (playing.currentPlayer != current.botPlayer) return
         if (current.difficulty == null) return
         if (!current.isBoardLocked) {
             _uiState.value = current.copy(isBoardLocked = true)
@@ -227,6 +297,10 @@ class GameViewModel(
         private const val KEY_MODE = "game.mode"
         private const val KEY_DIFFICULTY = "game.difficulty"
         private const val KEY_LOCKED = "game.locked"
+        private const val KEY_PLAYER_SIDE = "game.playerSide"
+        private const val KEY_SCORE_X = "game.scoreX"
+        private const val KEY_SCORE_O = "game.scoreO"
+        private const val KEY_SCORE_DRAW = "game.scoreDraw"
 
         private const val STATUS_IDLE = "idle"
         private const val STATUS_PLAYING = "playing"
