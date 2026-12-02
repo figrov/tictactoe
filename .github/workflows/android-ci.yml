@@ -9,10 +9,6 @@ on:
       - '.kilo/**'
   pull_request:
     branches: [ main ]
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
-      - '.kilo/**'
   workflow_dispatch:
 
 concurrency:
