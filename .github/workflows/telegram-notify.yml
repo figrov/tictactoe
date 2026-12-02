@@ -119,7 +119,7 @@ jobs:
                   cmd = ["git", "diff", "--diff-filter=AM", "--name-only", "HEAD~1", "HEAD", "--"] + paths
 
               files = subprocess.check_output(cmd, text=True).strip().splitlines()
-              print(f"�����: {event_name}. ������� ������ ��� {paths}: {len(files)}")
+              print(f"Режим: {event_name}. Найдено файлов для {paths}: {len(files)}")
               return files
 
           sent_count = 0
