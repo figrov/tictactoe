@@ -1,12 +1,12 @@
 # Текущее состояние разработки (Handoff State)
 
-- **Активная ветка:** `main`
-- **Текущая фича:** IDLE (ожидание старта FEAT-03: UX-полировка PvE)
-- **Спецификация:** `docs/SPEC_ux_polish.md` (ожидается от Семёныча)
-- **Протокол QA:** `docs/qa/PROTOCOL_ai_opponent.md`, `docs/qa/PROTOCOL_ux_audit.md`
-- **UX-аудит:** `docs/UX_AUDIT.md`
-- **Текущий статус:** IDLE
-- **Следующий агент:** **Тимлид (`delivarable-man`) -> Семёныч (`game-analyst`)**
+- **Активная ветка:** `feat/scoreboard-rematch` (создаётся от актуального `main` на Этапе 0)
+- **Текущая фича:** FEAT-03 — Scoreboard, Quick Rematch, Side Selection, App Icon & PvE UX Polish
+- **Спецификация:** `docs/SPEC_scoreboard_rematch.md` (ожидается от Семёныча)
+- **Протокол QA:** `docs/qa/PROTOCOL_scoreboard_rematch.md` (ожидается от Кузьмича)
+- **UX-аудит:** `docs/UX_AUDIT_scoreboard_rematch.md` (ожидается от Семёныча на Этапе 5)
+- **Текущий статус:** STARTING
+- **Следующий агент:** **Бондарев (`build-controller`) — сервисный старт ветки/очистка screens/пуш, затем Семёныч (`game-analyst`)**
 - **Счётчик попыток QA (QA_ATTEMPT):** 0 / 3
 
 ## Что сделано
