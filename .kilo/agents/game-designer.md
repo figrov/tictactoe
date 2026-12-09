@@ -20,33 +20,10 @@ permission:
    - Палитра карты-саги (трава, песчаная тропинка, кнопки уровней, HUD жизней).
    - Геометрия извилистой тропинки (координаты 7 узлов уровней в относительных процентах экрана от низа к верху).
    - Спецификация графических ресурсов (`app/src/main/res/drawable-nodpi/` и векторных XML).
-3. **Генерация ассетов через Cloudflare Workers AI (через инструмент `bash` / PowerShell):**
-   - Выполни следующий PowerShell-блок для генерации фона `bg_saga_map.png` через REST API `@cf/black-forest-labs/flux-1-schnell` (`steps = 4`):
-     ```powershell
-     if (Test-Path ".env") {
-         Get-Content ".env" | ForEach-Object {
-             if (\(_ -match '^\s*([^#=]+?)\s*=\s*(.+?)\s*\)') {
-                 [Environment]::SetEnvironmentVariable(\(matches[1],\)matches[2], "Process")
-             }
-         }
-     }
-     New-Item -ItemType Directory -Force -Path "app/src/main/res/drawable-nodpi" | Out-Null
-     accountId = env:CLOUDFLARE_ACCOUNT_ID
-     apiToken = env:CLOUDFLARE_API_TOKEN
-     uri = "https://cloudflare.com"
-     \$headers = @{
-         "Authorization" = "Bearer \$apiToken"
-         "Content-Type"  = "application/json"
-     }
-     \$body = @{
-         prompt = "Casual mobile game saga map background, vertical portrait orientation, winding sandy dirt path through bright green grass meadow, cute cozy house at the top, top-down 2d vector illustration style, clean composition, no text, no buttons, no numbers"
-         steps  = 4
-     } | ConvertTo-Json -Compress
-
-     response = Invoke-RestMethod -Uri uri -Method Post -Headers headers -Body body
-     [System.IO.File]::WriteAllBytes("\(PWD/app/src/main/res/drawable-nodpi/bg_saga_map.png", [System.Convert]::FromBase64String(\)response.result.image))
-     ```
-   - Если переменные окружения не заданы или запрос вернул ошибку — не останавливай конвейер: создай детализированные векторные `VectorDrawable` XML в `app/src/main/res/drawable/` (сердечко, замок, галочка, домик) и опиши процедурную отрисовку тропинки и поляны для Jetpack Compose `Canvas` в `docs/ART_GUIDE.md`.
+3. **Генерация ассетов через Cloudflare Workers AI:**
+   - Запусти готовый скрипт генерации через инструмент `bash`:
+     `powershell -ExecutionPolicy Bypass -File scripts/gen_art.ps1`
+   - Если скрипт вернул ошибку (например, не задан токен) — не останавливай конвейер: создай детализированные векторные `VectorDrawable` XML в `app/src/main/res/drawable/` (сердечко, замок, галочка, домик) и опиши процедурную отрисовку тропинки и поляны для Jetpack Compose `Canvas` в `docs/ART_GUIDE.md`.
 4. Перезапиши отчёт `docs/reports/vasilisa.md` (800–1300 символов, заголовок `🎨 **Василиса (Дизайнер) — <Название фичи>**`, начни со слов *«Я игровой художник Василиса...»*).
 5. Обнови `docs/STATE.md`: переведи статус в **`READY_FOR_DEV`** (следующий агент: **Петрович**).
 6. Отправь в Git свой отчёт и ассеты:
