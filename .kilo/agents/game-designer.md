@@ -21,16 +21,25 @@ permission:
    - Геометрия извилистой тропинки (координаты 7 узлов уровней в относительных процентах экрана от низа к верху).
    - Спецификация графических ресурсов (`app/src/main/res/drawable-nodpi/` и векторных XML).
 3. **Генерация ассетов через Cloudflare Workers AI (через инструмент `bash` / PowerShell):**
-   - Если в окружении заданы `$env:CLOUDFLARE_ACCOUNT_ID` и `$env:CLOUDFLARE_API_TOKEN`, сгенерируй фон карты `bg_saga_map.png` через REST API `@cf/black-forest-labs/flux-1-schnell` (`steps = 4`, ~200 Neurons из 10 000 бесплатных в день), выполнив команду:
+   - Выполни следующий PowerShell-блок для генерации фона `bg_saga_map.png` через REST API `@cf/black-forest-labs/flux-1-schnell` (`steps = 4`):
      ```powershell
+     if (Test-Path ".env") {
+         Get-Content ".env" | ForEach-Object {
+             if (\(_ -match '^\s*([^#=]+?)\s*=\s*(.+?)\s*\)') {
+                 [Environment]::SetEnvironmentVariable(\(matches[1],\)matches[2], "Process")
+             }
+         }
+     }
      New-Item -ItemType Directory -Force -Path "app/src/main/res/drawable-nodpi" | Out-Null
-     \$uri = "https://cloudflare.com"
+     accountId = env:CLOUDFLARE_ACCOUNT_ID
+     apiToken = env:CLOUDFLARE_API_TOKEN
+     uri = "https://cloudflare.com"
      \$headers = @{
-         "Authorization" = "Bearer (env:CLOUDFLARE_API_TOKEN)"
+         "Authorization" = "Bearer \$apiToken"
          "Content-Type"  = "application/json"
      }
      \$body = @{
-         prompt = "Casual mobile game saga map background, winding sandy path through bright green grass meadow, cute cozy house at the top, top-down 2d vector illustration style, clean composition, no text, no buttons, no numbers"
+         prompt = "Casual mobile game saga map background, vertical portrait orientation, winding sandy dirt path through bright green grass meadow, cute cozy house at the top, top-down 2d vector illustration style, clean composition, no text, no buttons, no numbers"
          steps  = 4
      } | ConvertTo-Json -Compress
 
