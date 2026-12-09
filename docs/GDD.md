@@ -12,7 +12,10 @@
 | `FEAT-01` | Базовое игровое поле 3x3 (PvP на одном экране) | `docs/SPEC_core_gameplay.md` | `[Done]` |
 | `FEAT-02` | ИИ-соперник (3 уровня сложности) | `docs/SPEC_ai_opponent.md` | `[Done]` |
 | `FEAT-03` | Scoreboard, Quick Rematch, Side Selection, App Icon & PvE UX Polish | `docs/SPEC_scoreboard_rematch.md` | `[Done]` |
-| `FEAT-04` | Карта-сага, система жизней и 7 уровней (3x3, исчезающие, 5x5, 9x9, Гомоку) | `docs/SPEC_saga_campaign.md` | `[In Progress]` |
+| `FEAT-04` | Карта-сага, система жизней и Уровни 1–2 (3×3) | `docs/SPEC_saga_campaign.md` | `[In Progress]` |
+| `FEAT-05` | Уровни 3–4 (5×5, 4 в ряд) | `docs/SPEC_feat05_5x5.md` | `[Backlog]` |
+| `FEAT-06` | Уровни 5–6 (9×9, 5 в ряд) | `docs/SPEC_feat06_9x9.md` | `[Backlog]` |
+| `FEAT-07` | Уровень 7 (Гомоку) | `docs/SPEC_feat07_gomoku.md` | `[Backlog]` |
 
 ## 3. UX-аудит
 
