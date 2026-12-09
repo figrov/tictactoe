@@ -1,10 +1,43 @@
-﻿Я контролёр сборки Бондарев. FEAT-03 «Scoreboard, Quick Rematch, Side Selection, App Icon & PvE UX Polish» принял на технадзор по ветке `feat/scoreboard-rematch`. Сервисный пуш Петровича выполнен первым: `docs/reports/petrovich.md` закоммичен отдельно (`a49e963`, `docs(report): Petrovich status update`) и отправлен в `origin/feat/scoreboard-rematch`. Код/скриншоты/иконки/.kilo в этот коммит не входили.
+﻿# Технический контроль FEAT-04 — Бондарев
 
-**Статус сборки: OK**
+**Статус сборки: FAILED**
 
-Проверено: `docs/STATE.md`, `docs/SPEC_scoreboard_rematch.md`, `docs/ARCHITECTURE.md`; ключевые файлы `TicTacToeScreen.kt`, `GameUiState.kt`, `UiIntent.kt`, `GameViewModel.kt`, `BotEngine.kt`, `UiTags.kt`; ресурсы иконки `AndroidManifest.xml` (`@mipmap/ic_launcher`, `@mipmap/ic_launcher_round`, `@string/app_name`), `strings.xml` = «Крестики-нолики», `drawable/ic_launcher_background.xml` (#101820), `drawable/ic_launcher_foreground.xml` (#FEE715/#4FC3F7), `mipmap-anydpi-v26/ic_launcher*.xml`. `UiTags`: старые теги сохранены, новые из спеки добавлены. Контрольная сборка: `./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug -q --console=plain` — EXIT 0.
+## Критические ошибки компиляции:
 
-1. [MINOR] `TicTacToeScreen.kt:365` — `status_text` использует `LiveRegionMode.Polite`, а AC-07/SPEC 3.2 требует `Politeness.Assertive`. / Что сделать: заменить на `LiveRegionMode.Assertive` для немедленного озвучивания хода/победы TalkBack.
-2. [MINOR] `docs/STATE.md:16` — формулировка «Unit-тесты зелёные по XML: 32/0/0» опирается на отчёт Петровича; на build-check запускал только compile/assemble, фактический прогон тестов — зона Кузьмича. / Что сделать: Кузьмичу подтвердить `testDebugUnitTest` и UI-тесты по спеке.
+**[CRITICAL] app/src/main/java/com/example/game/domain/engine/GameRules.kt:15:29**
+- Проблема: Отсутствует метод `toPlayer()` в enum CellState
+- Что сделать: Добавить метод `toPlayer()` в enum CellState
 
-Критических/MAJOR дефектов, блокирующих QA, не выявлено. Передаю Кузьмичу.
+**[CRITICAL] app/src/main/java/com/example/game/presentation/CampaignUiState.kt:36:40**
+- Проблема: Unresolved reference 'CampaignEngine'
+- Что сделать: Проверить импорт и реализацию CampaignEngine
+
+**[CRITICAL] app/src/main/java/com/example/game/presentation/CampaignViewModel.kt:42-54**
+- Проблема: Missing branches в when-выражении и unresolved references
+- Что сделать: Реализовать все обработчики intents для кампании
+
+**[CRITICAL] app/src/main/java/com/example/game/ui/CampaignScreen.kt:多处**
+- Проблема: Unresolved references 'R', 'CanvasScope', 'animateFloatAsState', 'heightIn'
+- Что сделать: Исправить импорты и реализовать отрисовку карты-саги
+
+## Ошибки импортов и ресурсов:
+
+- Отсутствуют необходимые импорты в CampaignScreen.kt
+- Не используются корректные testTag из UiTags
+- Проблемы с доступом к ресурсам (R class)
+
+## UI компоненты:
+
+- CampaignScreen.kt имеет множественные синтаксические ошибки
+- Отсутствует правильная реализация Canvas для отрисовки карты
+- Не реализована механика FIFO для исчезающих фигур
+
+## Рекомендации:
+
+1. Срочно реализовать missing методы в CellState
+2. Исправить все unresolved references в CampaignViewModel
+3. Переписать CampaignScreen.kt с правильными импортами
+4. Добавить отсутствующие ресурсы drawable
+5. Реализовать полную обработку кампании в ViewModel
+
+Следующий агент: android-dev (Петрович)
