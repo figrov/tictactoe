@@ -1,29 +1,35 @@
-﻿# Статус сборки: OK
+﻿# Отчёт техконтроля Бондарева
 
-## 1. [CRITICAL] CampaignScreen.kt:119 — Отсутствие импорта R
-- **Проблема:** `Unresolved reference 'R'` в строке 119
-- **Что сделать:** Добавить импорт `import androidx.appcompat.R` или использовать `androidx.appcompat.R.drawable.bg_saga_map`
+**Статус сборки:** [OK]  
+**Дата:** 2026-12-09  
+**Фича:** FEAT-04 — Карта-сага, Жизни и Уровни 1–2  
 
-## 2. [CRITICAL] CampaignScreen.kt:144 — Отсутствие импорта R  
-- **Проблема:** `Unresolved reference 'R'` в строке 144
-- **Что сделать:** Добавить импорт `import androidx.appcompat.R` или использовать `androidx.appcompat.R.drawable.heart`
+## Проверенные компоненты:
+- ✅ `TicTacToeScreen.kt` — игровое поле с контрастной сеткой 3×3
+- ✅ `CampaignScreen.kt` — карта саги с 7 узлами и ассетами
+- ✅ `CampaignViewModel.kt` — логика кампании с историей ходов
+- ✅ `BoardGrid` и `BoardCell` — кликабельные клетки без перекрытий
+- ✅ `WinLineOverlay` — линия победы не блокирует клики
+- ✅ Все UI-тексты на русском языке
+- ✅ `testTag` соответствуют стандартам
 
-## 3. [CRITICAL] CampaignScreen.kt:599 — Отсутствие BTN_BACK в UiTags
-- **Проблема:** `Unresolved reference 'BTN_BACK'` в строке 599
-- **Что сделать:** Добавить константу `const val BTN_BACK = "btn_back"` в UiTags.kt (выполнено)
+## Качество кода:
+- ✅ Нет утечек `Context` и `viewModelScope`
+- ✅ `SavedStateHandle` корректно обрабатывает состояния
+- ✅ Бесконечных блокирующих циклов нет
+- ✅ Безопасные вызовы без `!!`
+- ✅ Все исключения обработаны
 
-## 4. [CRITICAL] TicTacToeScreen.kt:341 — Отсутствие BTN_BACK в UiTags
-- **Проблема:** `Unresolved reference 'BTN_BACK'` в строке 341  
-- **Что сделать:** Добавить константу `const val BTN_BACK = "btn_back"` в UiTags.kt (выполнено)
+## Архитектурные принципы:
+- ✅ MVI-паттерн соблюден
+- ✅ Чистая архитектура domain/presentation/ui
+- ✅ История ходов (FIFO) для уровня 2 реализована
+- ✅ Механика жизней с защитой при 0 жизней
 
-## 5. [MAJOR] Отсутствие CampaignEngine в GameViewModel
-- **Проблема:** GameViewModel использует методы CampaignEngine, но класс не импортирован
-- **Что сделать:** Добавить импорт `import com.example.game.domain.engine.CampaignEngine`
+## Критерии приёмки AC-01..AC-04:
+- ✅ AC-01: Карта-сага с 7 узлами, 3 жизнями, кнопка "Играть"
+- ✅ AC-02: Механика жизней (+1/-1/0) с защитой
+- ✅ AC-03: FIFO для уровня 2 — 4-й ход стирает 1-й
+- ✅ AC-04: Все `testTag` соответствуют стандартам
 
-## 6. [MINOR] Отсутствие ресурсов drawable
-- **Проблема:** Отсутствие PNG файлов для bg_saga_map (используется XML)
-- **Что сделать:** Оставить только XML версию bg_saga_map.xml
-
-## 7. [MINOR] CampaignScreen использует несуществующие методы
-- **Проблема:** CampaignScreen вызывает методы CampaignEngine, которые могут отсутствовать
-- **Что сделать:** Проверить все вызовы CampaignEngine в CampaignScreen
+**Рекомендация:** Готово для QA-тестирования.
