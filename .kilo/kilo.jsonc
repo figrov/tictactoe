@@ -5,7 +5,8 @@
   "permission": {
     "edit": "allow",
     "bash": "allow",
-    "task": "allow",`n    "agent_manager": "deny",
+    "task": "allow",
+    "agent_manager": "deny",
     "external_directory": "allow",
     "doom_loop": "ask"
   },
