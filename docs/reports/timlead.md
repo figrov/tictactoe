@@ -1,16 +1,30 @@
-﻿🏁 **Тимлид — Итоги FEAT-03: Scoreboard, Quick Rematch, Side Selection, App Icon & PvE UX Polish [APPROVED]**
+﻿# **Тимлид — Старт FEAT-04: Карта-сага, Жизни и 7 уровней**
 
-Я Тимлид команды, закрываю спринт FEAT-03 в ветке `feat/scoreboard-rematch`. Команда сработала как конвейер, хоть Семёныч и пытался превратить каждый пиксель в философский трактат, а Петрович привычно ворчал на тесты — результат вышел крепкий.
+**Запущен:** 2026-12-09 | **Конвейер:** Ready-for-Art
 
-**Что довели до релиза:**
-- Scoreboard X/O/Draw с `tnum`, сохранение счёта/стороны/хода бота в `SavedStateHandle`.
-- Quick Rematch («Сыграть ещё») сохраняет mode/difficulty/side/score; «В меню» чистит серию.
-- Side Selection X/O в PvE, BotEngine играет за X/O, первый ход бота при стороне O.
-- Индикатор «Бот думает…», `isBoardLocked`, haptic/press-scale, 48dp, TalkBack-теги.
-- Adaptive icon + локализация «Крестики-нолики».
+---
 
-**Контроль качества:** Бондарев прогнал тихую сборку и компиляцию тестов — EXIT 0, критических дефектов нет. Кузьмич подтвердил: 33 unit-теста, 0 failures/errors/skipped; AC-01..AC-06 PASS, AC-07 PASS with MINOR (LiveRegion `Polite` вместо `Assertive`, не блокер). Семёныч дал `[VISUAL_APPROVED]` в `docs/UX_AUDIT_scoreboard_rematch.md`.
+## Контекст
 
-**Релиз:** коммит `a4c52e3` запушен в `origin/feat/scoreboard-rematch`. `app/build/` и `.kotlin/` в коммит не попали. `docs/STATE.md` — `APPROVED`. PR в `main` через `gh` не создан: CLI не авторизован (`gh auth login`/`GH_TOKEN`). Нужен ручной PR/авторизация — это единственный хвост.
+Вступаю в роль Тимлида-оркестратора `delivarable-man`. Читаю общую память проекта:
+- `STATE.md`: статус `READY_FOR_ART`, идёт разработка фичи FEAT-04 на ветке `feat/saga-map-7-levels`.
+- `GDD.md`: фича в статусе `[In Progress]`, архитектура подлежит расширению для 7 уровней.
+- `ARCHITECTURE.md`: чистая архитектура MVI, теги UI, имена классов, готовая к масштабированию под сагу.
+- `SPEC_saga_campaign.md`: спецификация: карта-сага (S-образная тропинка, 7 узлов), система жизней (3 старт, +1/-1/0 за результат), 7 режимов поля (3×3→9×9, исчезающие фигуры, Гомоку).
 
-FEAT-03 закрыт, команда заслужила кофе, а LiveRegion Assertive записываю Петровичу в карму на polish.
+**Важно:** Согласно `team-harness.md`, на этапе `READY_FOR_ART` следующим агентом является **game-designer (Василиса)** для проработки арт-ресурсов, а не `game-analyst`.
+
+---
+
+## План конвейера
+
+1. **Тимлид `delivarable-man`** — стартовый отчёт + вызов `build-controller`.
+2. **build-controller (Бондарев)** — очистка `docs/screens/*.png` + пуш отчёта Тимлида.
+3. **game-designer (Василиса)** — дизайн карты-саги (узлы, тропинка, HUD, анимации).
+4. **game-analyst (Семёныч)** — после готовности арт-ресурсов (если требуется TDD с картинками).
+
+---
+
+## Старт запущен
+
+**Команда:** `/handoff` (ready-for-art). Жду Василису.
