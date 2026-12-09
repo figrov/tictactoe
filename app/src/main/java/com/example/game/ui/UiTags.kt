@@ -21,8 +21,23 @@ object UiTags {
     const val BOT_THINKING_INDICATOR = "bot_thinking_indicator"
     const val BTN_REMATCH = "btn_rematch"
     const val BTN_MENU = "btn_menu"
-    const val BTN_BACK = "btn_back"
     const val PVE_SIDE_X = "pve_side_x"
     const val PVE_SIDE_O = "pve_side_o"
     const val SIDE_SELECTION = "side_selection"
+    const val BTN_BACK = "btn_back"
+    
+    // Campaign/FEAT-04 tags
+    const val CAMPAIGN_SCREEN = "campaign_screen"
+    const val HEARTS_COUNT = "hearts_count"
+    const val LEVELS_PROGRESS = "levels_progress"
+    const val LEVEL_NODE_1 = "level_node_1"
+    const val LEVEL_NODE_2 = "level_node_2"
+    const val LEVEL_NODE_3 = "level_node_3"
+    const val LEVEL_NODE_4 = "level_node_4"
+    const val LEVEL_NODE_5 = "level_node_5"
+    const val LEVEL_NODE_6 = "level_node_6"
+    const val LEVEL_NODE_7 = "level_node_7"
+    const val BTN_PLAY_CURRENT = "btn_play_current"
+    
+    
 }

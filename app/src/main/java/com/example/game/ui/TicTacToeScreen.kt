@@ -259,7 +259,7 @@ private fun DifficultySelection(onIntent: (UiIntent) -> Unit) {
                 onIntent(UiIntent.SelectDifficulty(Difficulty.UNBEATABLE))
             }
             Spacer(modifier = Modifier.height(16.dp))
-            BackButton(onClick = { onIntent(UiIntent.BackToModeSelection) })
+            BackButton(onClick = { onIntent(UiIntent.BackToMenu) })
         }
     }
 }
@@ -325,7 +325,7 @@ private fun SideSelection(onIntent: (UiIntent) -> Unit) {
                 contentColor = BgDark
             )
             Spacer(modifier = Modifier.height(16.dp))
-            BackButton(onClick = { onIntent(UiIntent.BackToModeSelection) })
+            BackButton(onClick = { onIntent(UiIntent.BackToMenu) })
         }
     }
 }
@@ -338,7 +338,7 @@ private fun BackButton(onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .testTag(UiTags.BTN_BACK),
+            .testTag("btn_back"),
         color = SecondaryText
     )
 }
@@ -429,173 +429,6 @@ private fun GameBoardSection(
     }
 }
 
-@Composable
-private fun BoardGrid(
-    board: List<CellState>,
-    winningLine: List<Int>?,
-    isLocked: Boolean,
-    onCellClick: (Int) -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .testTag(UiTags.BOARD)
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            for (row in 0 until 3) {
-                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    for (col in 0 until 3) {
-                        val index = row * 3 + col
-                        BoardCell(
-                            index = index,
-                            row = row,
-                            col = col,
-                            cellState = board[index],
-                            enabled = !isLocked && board[index] == CellState.EMPTY,
-                            onClick = { onCellClick(index) },
-                            modifier = Modifier.weight(1f).fillMaxSize()
-                        )
-                    }
-                }
-            }
-        }
 
-        if (winningLine != null) {
-            WinLineOverlay(winningLine = winningLine)
-        }
-    }
-}
 
-@Composable
-private fun BoardCell(
-    index: Int,
-    row: Int,
-    col: Int,
-    cellState: CellState,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val view = LocalView.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(targetValue = if (pressed && enabled) 0.96f else 1f, label = "cell_scale")
-    val symbolColor = when (cellState) {
-        CellState.X -> AccentYellow
-        CellState.O -> AccentBlue
-        CellState.EMPTY -> Color.Transparent
-    }
-    val stateLabel = when (cellState) {
-        CellState.EMPTY -> "пусто"
-        CellState.X -> "X"
-        CellState.O -> "O"
-    }
 
-    Box(
-        modifier = modifier
-            .testTag(UiTags.CELL_PREFIX + index)
-            .semantics { contentDescription = "Ряд ${row + 1}, колонка ${col + 1}, $stateLabel" }
-            .padding(4.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(12.dp))
-            .background(CellDark)
-            .border(2.dp, BorderLight, RoundedCornerShape(12.dp))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    onClick()
-                }
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        if (cellState != CellState.EMPTY) {
-            Text(
-                text = cellState.name,
-                color = symbolColor,
-                fontSize = 48.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-        }
-    }
-}
-
-@Composable
-private fun WinLineOverlay(winningLine: List<Int>) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        if (winningLine.size < 2) return@Canvas
-        val cellW = size.width / 3f
-        val cellH = size.height / 3f
-        fun center(index: Int): Offset {
-            val r = index / 3
-            val c = index % 3
-            return Offset(c * cellW + cellW / 2f, r * cellH + cellH / 2f)
-        }
-        val start = center(winningLine.first())
-        val end = center(winningLine.last())
-        drawLine(
-            color = WinRed,
-            start = start,
-            end = end,
-            strokeWidth = 12f,
-            cap = StrokeCap.Round
-        )
-    }
-}
-
-@Composable
-private fun PressableButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    containerColor: Color,
-    contentColor: Color
-) {
-    val view = LocalView.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(targetValue = if (pressed) 0.96f else 1f, label = "btn_scale")
-    Button(
-        onClick = {
-            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            onClick()
-        },
-        modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale },
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = containerColor, contentColor = contentColor)
-    ) {
-        Text(text, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun PressableOutlinedButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    color: Color
-) {
-    val view = LocalView.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(targetValue = if (pressed) 0.96f else 1f, label = "obtn_scale")
-    OutlinedButton(
-        onClick = {
-            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            onClick()
-        },
-        modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale },
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = color)
-    ) {
-        Text(text, fontWeight = FontWeight.SemiBold)
-    }
-}

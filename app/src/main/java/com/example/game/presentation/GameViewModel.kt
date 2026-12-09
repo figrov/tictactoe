@@ -35,7 +35,7 @@ class GameViewModel(
     }
 
     fun onIntent(intent: UiIntent) {
-        when (intent) {
+when (intent) {
             is UiIntent.SelectMode -> handleSelectMode(intent.mode)
             is UiIntent.SelectDifficulty -> handleSelectDifficulty(intent.difficulty)
             is UiIntent.SelectSide -> handleSelectSide(intent.side)
@@ -44,6 +44,13 @@ class GameViewModel(
             UiIntent.Rematch -> handleRematch()
             UiIntent.BackToMenu -> handleBackToMenu()
             UiIntent.BackToModeSelection -> handleBackToModeSelection()
+            UiIntent.CampaignBackToMap -> handleCampaignBackToMap()
+            is UiIntent.CampaignLevelSelect -> handleCampaignLevelSelect(intent.levelNumber)
+            UiIntent.CampaignPlayCurrent -> handleCampaignPlayCurrent()
+            UiIntent.PlayCurrentLevel -> handlePlayCurrentLevel()
+            UiIntent.ResetCampaign -> handleResetCampaign()
+            UiIntent.StartCampaign -> handleStartCampaign()
+            else -> Unit
         }
         saveState()
     }
@@ -125,6 +132,36 @@ class GameViewModel(
             status = GameStatus.Idle,
             isBoardLocked = false
         )
+    }
+    
+    private fun handleCampaignBackToMap() {
+        // Для GameViewModel это просто возврат в меню
+        handleBackToMenu()
+    }
+    
+    private fun handleCampaignLevelSelect(levelNumber: Int) {
+        // Для GameViewModel это просто новая игра
+        handleNewGame()
+    }
+    
+    private fun handleCampaignPlayCurrent() {
+        // Для GameViewModel это просто новая игра
+        handleNewGame()
+    }
+    
+    private fun handlePlayCurrentLevel() {
+        // Для GameViewModel это просто новая игра
+        handleNewGame()
+    }
+    
+    private fun handleResetCampaign() {
+        // Для GameViewModel это просто новая игра
+        handleNewGame()
+    }
+    
+    private fun handleStartCampaign() {
+        // Для GameViewModel это просто новая игра
+        handleNewGame()
     }
 
     private fun handleCellClick(index: Int) {

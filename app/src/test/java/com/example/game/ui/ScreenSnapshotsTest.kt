@@ -160,4 +160,65 @@ class ScreenSnapshotsTest {
             TicTacToeContent(state = pvp.uiState.value, onIntent = pvp::onIntent)
         }
     }
+
+    @Test
+    fun captureSagaMapScreens() = runTest(dispatcher) {
+        val campaignViewModel = com.example.game.presentation.CampaignViewModel(
+            savedStateHandle = SavedStateHandle()
+        )
+
+        paparazzi.snapshot("01_saga_map_idle") {
+            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+        }
+
+        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.PlayCurrentLevel)
+        paparazzi.snapshot("02_saga_map_level_starting") {
+            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+        }
+    }
+
+    @Test
+    fun captureLevel2Screens() = runTest(dispatcher) {
+        val campaignViewModel = com.example.game.presentation.CampaignViewModel(
+            savedStateHandle = SavedStateHandle()
+        )
+
+        // Запускаем уровень 2 с механикой FIFO
+        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CampaignLevelSelect(2))
+        advanceUntilIdle()
+        paparazzi.snapshot("level2_start") {
+            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+        }
+
+        // Делаем ходы, чтобы активировать FIFO (4-й ход должен стереть 1-й)
+        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(0)) // X на 0
+        advanceUntilIdle()
+        paparazzi.snapshot("level2_x_move_1") {
+            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+        }
+
+        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(1)) // O на 1
+        advanceUntilIdle()
+        paparazzi.snapshot("level2_o_move_1") {
+            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+        }
+
+        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(2)) // X на 2
+        advanceUntilIdle()
+        paparazzi.snapshot("level2_x_move_2") {
+            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+        }
+
+        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(3)) // O на 3
+        advanceUntilIdle()
+        paparazzi.snapshot("level2_o_move_2") {
+            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+        }
+
+        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(4)) // X на 4 (4-й ход X, должен стереть 1-й X)
+        advanceUntilIdle()
+        paparazzi.snapshot("level2_x_fifo_activated") {
+            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+        }
+    }
 }

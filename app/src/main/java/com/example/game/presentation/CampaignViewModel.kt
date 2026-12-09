@@ -1,0 +1,502 @@
+package com.example.game.presentation
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.game.domain.engine.BotEngine
+import com.example.game.domain.engine.CampaignEngine
+import com.example.game.domain.engine.GameRules
+import com.example.game.domain.model.CampaignState
+import com.example.game.domain.model.CellState
+import com.example.game.domain.model.Difficulty
+import com.example.game.domain.model.GameMode
+import com.example.game.domain.model.GameStatus
+import com.example.game.domain.model.LevelResult
+import com.example.game.domain.model.LevelType
+import com.example.game.domain.model.Player
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.random.Random
+
+class CampaignViewModel(
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    private val botEngine: BotEngine = BotEngine(Random(0)),
+    private val botDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val botDelayMs: Long = BOT_DELAY_MS
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(restoreState())
+    val uiState: StateFlow<CampaignUiState> = _uiState.asStateFlow()
+
+    init {
+        resumePendingBotMoveIfNeeded()
+    }
+
+    fun onIntent(intent: UiIntent) {
+when (intent) {
+            is UiIntent.SelectMode -> handleSelectMode(intent.mode)
+            is UiIntent.SelectDifficulty -> handleSelectDifficulty(intent.difficulty)
+            is UiIntent.SelectSide -> handleSelectSide(intent.side)
+            is UiIntent.CellClicked -> handleCellClick(intent.index)
+            UiIntent.NewGame -> handleNewGame()
+            UiIntent.Rematch -> handleRematch()
+            UiIntent.BackToMenu -> handleBackToMenu()
+            UiIntent.BackToModeSelection -> handleBackToModeSelection()
+            UiIntent.StartCampaign -> handleStartCampaign()
+            UiIntent.PlayCurrentLevel -> handlePlayCurrentLevel()
+            UiIntent.BackToCampaignMap -> handleBackToCampaignMap()
+            UiIntent.ResetCampaign -> handleResetCampaign()
+            is UiIntent.CampaignBackToMap -> handleCampaignBackToMap()
+            is UiIntent.CampaignLevelSelect -> handleCampaignLevelSelect(intent.levelNumber)
+            UiIntent.CampaignPlayCurrent -> handleCampaignPlayCurrent()
+        }
+        saveState()
+    }
+
+    private fun handleSelectMode(mode: GameMode) {
+        val current = _uiState.value
+        if (mode == GameMode.PVP) {
+            _uiState.value = current.copy(
+                gameMode = GameMode.PVP,
+                difficulty = null,
+                playerSide = Player.X,
+                board = emptyBoard(),
+                status = GameStatus.Playing(Player.X),
+                isBoardLocked = false,
+                currentScreen = GameScreen.ModeSelection
+            )
+        } else {
+            _uiState.value = current.copy(
+                gameMode = GameMode.PVE,
+                difficulty = null,
+                playerSide = Player.X,
+                board = emptyBoard(),
+                status = GameStatus.Idle,
+                isBoardLocked = false,
+                currentScreen = GameScreen.DifficultySelection
+            )
+        }
+    }
+
+    private fun handleSelectDifficulty(difficulty: Difficulty) {
+        val current = _uiState.value
+        if (current.gameMode != GameMode.PVE) return
+        _uiState.value = current.copy(
+            difficulty = difficulty,
+            playerSide = Player.X,
+            board = emptyBoard(),
+            status = GameStatus.Idle,
+            isBoardLocked = false,
+            currentScreen = GameScreen.SideSelection
+        )
+    }
+
+    private fun handleSelectSide(side: Player) {
+        val current = _uiState.value
+        if (current.gameMode != GameMode.PVE || current.difficulty == null) return
+        _uiState.value = current.copy(
+            playerSide = side,
+            board = emptyBoard(),
+            status = GameStatus.Playing(Player.X),
+            isBoardLocked = false,
+            currentScreen = GameScreen.GameBoard
+        )
+        maybeScheduleBotMove()
+    }
+
+    private fun handleNewGame() {
+        _uiState.value = CampaignUiState()
+    }
+
+    private fun handleRematch() {
+        val current = _uiState.value
+        if (current.gameMode == null) return
+        if (current.gameMode == GameMode.PVE && current.difficulty == null) return
+        _uiState.value = current.copy(
+            board = emptyBoard(),
+            status = GameStatus.Playing(Player.X),
+            isBoardLocked = false,
+            currentScreen = GameScreen.GameBoard
+        )
+        maybeScheduleBotMove()
+    }
+
+    private fun handleBackToMenu() {
+        _uiState.value = CampaignUiState()
+    }
+
+    private fun handleCampaignPlayCurrent() {
+        val current = _uiState.value
+        if (!current.campaignState.canPlayCurrent) return
+        
+        _uiState.value = current.copy(
+            currentScreen = GameScreen.GameBoard,
+            board = emptyBoard(),
+            status = GameStatus.Playing(Player.X),
+            isBoardLocked = false,
+            gameMode = GameMode.PVE,
+            difficulty = Difficulty.MEDIUM,
+            xMoves = emptyList(),
+            oMoves = emptyList()
+        )
+        maybeScheduleBotMove()
+    }
+
+    private fun handleBackToModeSelection() {
+        _uiState.value = CampaignUiState()
+    }
+
+    private fun handleCampaignBackToMap() {
+        _uiState.value = _uiState.value.copy(
+            currentScreen = GameScreen.CampaignMap
+        )
+    }
+    
+    private fun handleStartCampaign() {
+        _uiState.value = _uiState.value.copy(
+            currentScreen = GameScreen.CampaignMap
+        )
+    }
+    
+    private fun handlePlayCurrentLevel() {
+        handleCampaignPlayCurrent()
+    }
+    
+    private fun handleBackToCampaignMap() {
+        handleCampaignBackToMap()
+    }
+    
+    private fun handleResetCampaign() {
+        _uiState.value = _uiState.value.copy(
+            campaignState = CampaignEngine.createInitialCampaignState()
+        )
+    }
+
+    private fun handleCampaignLevelSelect(levelNumber: Int) {
+        val current = _uiState.value
+        val levelInfo = CampaignEngine.getLevelInfo(levelNumber)
+        
+        _uiState.value = current.copy(
+            currentScreen = GameScreen.GameBoard,
+            board = emptyBoard(),
+            status = GameStatus.Playing(Player.X),
+            isBoardLocked = false,
+            selectedLevel = levelInfo,
+            gameMode = GameMode.PVE,
+            difficulty = Difficulty.MEDIUM,
+            xMoves = emptyList(),
+            oMoves = emptyList()
+        )
+        maybeScheduleBotMove()
+    }
+
+    private fun handleCellClick(index: Int) {
+        val current = _uiState.value
+        if (current.isBoardLocked) return
+        if (!current.isGameActive) return
+        val playing = current.status as? GameStatus.Playing ?: return
+        if (current.gameMode == GameMode.PVE && playing.currentPlayer != current.playerSide) return
+
+        val nextBoard = when (current.selectedLevel?.type) {
+            LevelType.VANISHING_3X3, LevelType.VANISHING_5X5, LevelType.VANISHING_9X9 -> {
+                val moveHistory = if (playing.currentPlayer == Player.X) current.xMoves else current.oMoves
+                CampaignEngine.evaluateVanishingBoard(
+                    current.board, 
+                    playing.currentPlayer, 
+                    index, 
+                    current.selectedLevel.type,
+                    moveHistory
+                )
+            }
+            else -> GameRules.applyMove(current.board, index, playing.currentPlayer)
+        } ?: return
+        
+        val nextStatus = GameRules.evaluate(nextBoard)
+        
+        // Обновляем историю ходов
+        val (xMoves, oMoves) = if (playing.currentPlayer == Player.X) {
+            Pair(current.xMoves + index, current.oMoves)
+        } else {
+            Pair(current.xMoves, current.oMoves + index)
+        }
+        
+        _uiState.value = applyScore(
+            current.copy(
+                board = nextBoard, 
+                status = nextStatus, 
+                isBoardLocked = false,
+                xMoves = xMoves,
+                oMoves = oMoves
+            ), 
+            current.status
+        )
+
+        maybeScheduleBotMove()
+    }
+
+    private fun applyScore(next: CampaignUiState, previousStatus: GameStatus): CampaignUiState {
+        if (previousStatus is GameStatus.Win || previousStatus is GameStatus.Draw) return next
+        return when (val status = next.status) {
+            is GameStatus.Win -> {
+                val levelResult = if (status.winner == Player.X) LevelResult.WIN else LevelResult.LOSS
+                val newCampaignState = CampaignEngine.applyLevelResult(
+                    next.campaignState, 
+                    levelResult, 
+                    next.selectedLevel?.number ?: next.campaignState.currentLevel
+                )
+                next.copy(
+                    campaignState = newCampaignState,
+                    xWins = next.xWins + 1,
+                    oWins = if (status.winner == Player.O) next.oWins + 1 else next.oWins
+                )
+            }
+            GameStatus.Draw -> {
+                val levelResult = LevelResult.DRAW
+                val newCampaignState = CampaignEngine.applyLevelResult(
+                    next.campaignState, 
+                    levelResult, 
+                    next.selectedLevel?.number ?: next.campaignState.currentLevel
+                )
+                next.copy(
+                    campaignState = newCampaignState,
+                    draws = next.draws + 1
+                )
+            }
+            else -> next
+        }
+    }
+
+    private fun maybeScheduleBotMove() {
+        val current = _uiState.value
+        val playing = current.status as? GameStatus.Playing ?: return
+        val difficulty = current.difficulty ?: return
+        if (current.gameMode != GameMode.PVE) return
+        if (playing.currentPlayer != current.botPlayer) return
+
+        _uiState.value = current.copy(isBoardLocked = true)
+        viewModelScope.launch {
+            delay(botDelayMs)
+            val afterDelay = _uiState.value
+            val stillPlaying = afterDelay.status as? GameStatus.Playing
+            val activeDifficulty = afterDelay.difficulty
+            if (afterDelay.gameMode != GameMode.PVE || stillPlaying?.currentPlayer != afterDelay.botPlayer || activeDifficulty == null) {
+                _uiState.value = _uiState.value.copy(isBoardLocked = false)
+                saveState()
+                return@launch
+            }
+
+            val botPlayer = afterDelay.botPlayer
+            val move = withContext(botDispatcher) {
+                botEngine.chooseMove(afterDelay.board, activeDifficulty, botPlayer)
+            }
+            val latest = _uiState.value
+            val latestPlaying = latest.status as? GameStatus.Playing
+            if (latest.gameMode != GameMode.PVE || latestPlaying?.currentPlayer != latest.botPlayer) {
+                _uiState.value = latest.copy(isBoardLocked = false)
+                saveState()
+                return@launch
+            }
+            if (move == null) {
+                _uiState.value = latest.copy(isBoardLocked = false)
+                saveState()
+                return@launch
+            }
+            
+            val nextBoard = when (latest.selectedLevel?.type) {
+                LevelType.VANISHING_3X3, LevelType.VANISHING_5X5, LevelType.VANISHING_9X9 -> {
+                    val moveHistory = if (botPlayer == Player.X) latest.xMoves else latest.oMoves
+                    CampaignEngine.evaluateVanishingBoard(
+                        latest.board, 
+                        botPlayer, 
+                        move, 
+                        latest.selectedLevel.type,
+                        moveHistory
+                    )
+                }
+                else -> GameRules.applyMove(latest.board, move, botPlayer)
+            } ?: return@launch
+            
+            val nextStatus = GameRules.evaluate(nextBoard)
+            
+            // Обновляем историю ходов
+            val (xMoves, oMoves) = if (botPlayer == Player.X) {
+                Pair(latest.xMoves + move, latest.oMoves)
+            } else {
+                Pair(latest.xMoves, latest.oMoves + move)
+            }
+            
+            _uiState.value = applyScore(
+                latest.copy(
+                    board = nextBoard, 
+                    status = nextStatus, 
+                    isBoardLocked = false,
+                    xMoves = xMoves,
+                    oMoves = oMoves
+                ),
+                latest.status
+            )
+            saveState()
+        }
+    }
+
+    private fun saveState() {
+        val state = _uiState.value
+        // Сохраняем поля CampaignState как примитивные типы
+        savedStateHandle[KEY_LIVES] = state.campaignState.lives
+        savedStateHandle[KEY_CURRENT_LEVEL] = state.campaignState.currentLevel
+        savedStateHandle[KEY_COMPLETED_LEVELS] = state.campaignState.completedLevels.toIntArray()
+        savedStateHandle[KEY_LEVEL_SCORES] = state.campaignState.levelScores.mapValues { it.value.name }.toMap()
+        
+        savedStateHandle[KEY_BOARD] = state.board.map { it.name }.toTypedArray()
+        savedStateHandle[KEY_STATUS_TYPE] = statusType(state.status)
+        savedStateHandle[KEY_CURRENT_PLAYER] = (state.status as? GameStatus.Playing)?.currentPlayer?.name
+        savedStateHandle[KEY_WINNER] = (state.status as? GameStatus.Win)?.winner?.name
+        savedStateHandle[KEY_WIN_LINE] = (state.status as? GameStatus.Win)?.winningLine?.toIntArray()
+        savedStateHandle[KEY_MODE] = state.gameMode?.name
+        savedStateHandle[KEY_DIFFICULTY] = state.difficulty?.name
+        savedStateHandle[KEY_LOCKED] = state.isBoardLocked
+        savedStateHandle[KEY_PLAYER_SIDE] = state.playerSide.name
+        savedStateHandle[KEY_SCORE_X] = state.xWins
+        savedStateHandle[KEY_SCORE_O] = state.oWins
+        savedStateHandle[KEY_SCORE_DRAW] = state.draws
+        savedStateHandle[KEY_CURRENT_SCREEN] = state.currentScreen.name
+        savedStateHandle[KEY_SELECTED_LEVEL] = state.selectedLevel?.number
+        savedStateHandle[KEY_X_MOVES] = state.xMoves.toIntArray()
+        savedStateHandle[KEY_O_MOVES] = state.oMoves.toIntArray()
+    }
+
+    private fun restoreState(): CampaignUiState {
+        // Восстанавливаем CampaignState из примитивных типов
+        val lives = savedStateHandle.get<Int>(KEY_LIVES) ?: 3
+        val currentLevel = savedStateHandle.get<Int>(KEY_CURRENT_LEVEL) ?: 1
+        val completedLevelsArray = savedStateHandle.get<IntArray>(KEY_COMPLETED_LEVELS) ?: intArrayOf()
+        val completedLevels = completedLevelsArray.toSet()
+        val levelScoresMap = savedStateHandle.get<Map<String, String>>(KEY_LEVEL_SCORES) ?: emptyMap()
+        val levelScores = levelScoresMap.mapValues { 
+            runCatching { LevelResult.valueOf(it.value) }.getOrNull() ?: LevelResult.DRAW 
+        }.mapKeys { 
+            runCatching { it.key.toInt() }.getOrNull() ?: 0 
+        }
+        
+        val campaignState = CampaignState(
+            lives = lives,
+            currentLevel = currentLevel,
+            completedLevels = completedLevels,
+            levelScores = levelScores
+        )
+        
+        val boardNames = savedStateHandle.get<Array<String>>(KEY_BOARD) ?: return CampaignUiState(campaignState = campaignState)
+        val board = boardNames.map { runCatching { CellState.valueOf(it) }.getOrDefault(CellState.EMPTY) }
+            .let { if (it.size == 9) it else emptyBoard() }
+        val status = restoreStatus(savedStateHandle, board)
+        val mode = savedStateHandle.get<String>(KEY_MODE)?.let { runCatching { GameMode.valueOf(it) }.getOrNull() }
+        val difficulty = savedStateHandle.get<String>(KEY_DIFFICULTY)?.let { runCatching { Difficulty.valueOf(it) }.getOrNull() }
+        val locked = savedStateHandle.get<Boolean>(KEY_LOCKED) ?: false
+        val playerSide = savedStateHandle.get<String>(KEY_PLAYER_SIDE)
+            ?.let { runCatching { Player.valueOf(it) }.getOrNull() }
+            ?: Player.X
+        val currentScreen = savedStateHandle.get<String>(KEY_CURRENT_SCREEN)
+            ?.let { runCatching { GameScreen.valueOf(it) }.getOrNull() }
+            ?: GameScreen.CampaignMap
+        val selectedLevelNumber = savedStateHandle.get<Int>(KEY_SELECTED_LEVEL)
+        val selectedLevel = selectedLevelNumber?.let { CampaignEngine.getLevelInfo(it) }
+        val xMoves = savedStateHandle.get<IntArray>(KEY_X_MOVES)?.toList() ?: emptyList()
+        val oMoves = savedStateHandle.get<IntArray>(KEY_O_MOVES)?.toList() ?: emptyList()
+        
+        return CampaignUiState(
+            campaignState = campaignState,
+            board = board,
+            status = status,
+            gameMode = mode,
+            difficulty = difficulty,
+            isBoardLocked = if (status is GameStatus.Playing) locked else false,
+            playerSide = playerSide,
+            xWins = savedStateHandle.get<Int>(KEY_SCORE_X) ?: 0,
+            oWins = savedStateHandle.get<Int>(KEY_SCORE_O) ?: 0,
+            draws = savedStateHandle.get<Int>(KEY_SCORE_DRAW) ?: 0,
+            currentScreen = currentScreen,
+            selectedLevel = selectedLevel,
+            xMoves = xMoves,
+            oMoves = oMoves
+        )
+    }
+
+    private fun resumePendingBotMoveIfNeeded() {
+        val current = _uiState.value
+        val playing = current.status as? GameStatus.Playing ?: return
+        if (current.gameMode != GameMode.PVE) return
+        if (playing.currentPlayer != current.botPlayer) return
+        if (current.difficulty == null) return
+        if (!current.isBoardLocked) {
+            _uiState.value = current.copy(isBoardLocked = true)
+            saveState()
+        }
+        maybeScheduleBotMove()
+    }
+
+    private fun restoreStatus(handle: SavedStateHandle, board: List<CellState>): GameStatus {
+        return when (handle.get<String>(KEY_STATUS_TYPE)) {
+            STATUS_IDLE -> GameStatus.Idle
+            STATUS_PLAYING -> {
+                val player = handle.get<String>(KEY_CURRENT_PLAYER)
+                    ?.let { runCatching { Player.valueOf(it) }.getOrNull() }
+                    ?: Player.X
+                GameStatus.Playing(player)
+            }
+            STATUS_WIN -> {
+                val winner = handle.get<String>(KEY_WINNER)
+                    ?.let { runCatching { Player.valueOf(it) }.getOrNull() }
+                    ?: return GameRules.evaluate(board)
+                val line = handle.get<IntArray>(KEY_WIN_LINE)?.toList() ?: emptyList()
+                GameStatus.Win(winner, line)
+            }
+            STATUS_DRAW -> GameStatus.Draw
+            else -> GameRules.evaluate(board)
+        }
+    }
+
+    private fun statusType(status: GameStatus): String = when (status) {
+        GameStatus.Idle -> STATUS_IDLE
+        is GameStatus.Playing -> STATUS_PLAYING
+        is GameStatus.Win -> STATUS_WIN
+        GameStatus.Draw -> STATUS_DRAW
+    }
+
+    private fun emptyBoard(): List<CellState> = List(9) { CellState.EMPTY }
+
+    companion object {
+        const val BOT_DELAY_MS = 300L
+
+        private const val KEY_LIVES = "campaign.lives"
+        private const val KEY_CURRENT_LEVEL = "campaign.currentLevel"
+        private const val KEY_COMPLETED_LEVELS = "campaign.completedLevels"
+        private const val KEY_LEVEL_SCORES = "campaign.levelScores"
+        private const val KEY_BOARD = "game.board"
+        private const val KEY_STATUS_TYPE = "game.statusType"
+        private const val KEY_CURRENT_PLAYER = "game.currentPlayer"
+        private const val KEY_WINNER = "game.winner"
+        private const val KEY_WIN_LINE = "game.winLine"
+        private const val KEY_MODE = "game.mode"
+        private const val KEY_DIFFICULTY = "game.difficulty"
+        private const val KEY_LOCKED = "game.locked"
+        private const val KEY_PLAYER_SIDE = "game.playerSide"
+        private const val KEY_SCORE_X = "game.scoreX"
+        private const val KEY_SCORE_O = "game.scoreO"
+        private const val KEY_SCORE_DRAW = "game.scoreDraw"
+        private const val KEY_CURRENT_SCREEN = "game.currentScreen"
+        private const val KEY_SELECTED_LEVEL = "game.selectedLevel"
+        private const val KEY_X_MOVES = "game.xMoves"
+        private const val KEY_O_MOVES = "game.oMoves"
+
+        private const val STATUS_IDLE = "idle"
+        private const val STATUS_PLAYING = "playing"
+        private const val STATUS_WIN = "win"
+        private const val STATUS_DRAW = "draw"
+    }
+}
