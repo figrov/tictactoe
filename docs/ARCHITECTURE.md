@@ -10,8 +10,11 @@
 - `ui/` — Compose-экраны и компоненты
 
 ## 3. Реестр ключевых классов
-- `MainActivity.kt` — точка входа.
-- `CampaignEngine.kt` — логика кампании и уровней.
+- `MainActivity.kt` — точка входа (CampaignScreen).
+- `CampaignEngine.kt` — логика кампании и уровней с защитой при 0 жизней.
+- `CampaignViewModel.kt` — управление состоянием кампании с историей ходов.
+- `CampaignUiState.kt` — состояние UI с историей ходов (xMoves, oMoves).
+- `CampaignScreen.kt` — экран карты-саги с фонами и иконками.
 - `GameRules.kt` — базовые правила игры.
 - `BotEngine.kt` — ИИ-оппонент.
 
@@ -24,3 +27,5 @@
 - `game_board` — игровое поле
 - `status_text` — текст состояния игры
 - `btn_back` — кнопка возврата
+- `x_moves` — история ходов игрока X
+- `o_moves` — история ходов игрока O
