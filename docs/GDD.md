@@ -1,4 +1,4 @@
-﻿# Game Design Document (GDD) — TicTacToe
+# Game Design Document (GDD) — TicTacToe
 
 ## 1. Концепт и Core Loop
 - **Жанр:** Казуальная настольная головоломка (Tabletop / Puzzle).
