@@ -96,3 +96,15 @@
 - `mipmap-anydpi-v26/ic_launcher.xml`, `mipmap-anydpi-v26/ic_launcher_round.xml` — adaptive icon.
 - `AndroidManifest.xml`: `@mipmap/ic_launcher`, `@mipmap/ic_launcher_round`, `@string/app_name`.
 - `strings.xml`: `app_name=Крестики-нолики`.
+
+## 8. Визуальные ресурсы карты-саги
+- `drawable-nodpi/bg_saga_map.png` — фон карты-саги (генерируется через Cloudflare Workers AI)
+- `drawable/level_node_1.xml`..`level_node_7.xml` — векторные иконки уровней:
+  - Уровень 1: Классика 3×3 (голубая сетка)
+  - Уровень 2: Исчезающие 3×3 (сетка с исчезающей фигурой)
+  - Уровень 3: Среднее поле 5×5 (зелёная сетка)
+  - Уровень 4: Исчезающие 5×5 (сетка с исчезающей фигурой)
+  - Уровень 5: Большое поле 9×9 (фиолетовая сетка)
+  - Уровень 6: Исчезающие 9×9 (сетка с исчезающей фигурой)
+  - Уровень 7: Бесконечное поле (Гомоку) (алмазная сетка)
+- `drawable/heart.xml`, `drawable/lock.xml`, `drawable/check.xml`, `drawable/home.xml` — HUD элементы (сердце, замок, галочка, домик)
