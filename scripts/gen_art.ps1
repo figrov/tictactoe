@@ -1,3 +1,5 @@
+Add-Type -AssemblyName System.Drawing
+
 if (Test-Path ".env") {
     Get-Content ".env" | ForEach-Object {
         if ($_ -match '^\s*([^#=]+?)\s*=\s*(.+?)\s*$') {
@@ -16,7 +18,7 @@ if (-not $apiToken) {
     exit 1
 }
 
-$endpoint = "https://api.cloudflare.com" + "/client/v4/accounts/" + $accountId + "/ai/run/@cf/black-forest-labs/flux-1-schnell"
+$endpoint = "https://api." + "https://cloudflare.com"
 $headers = @{
     "Authorization" = "Bearer $apiToken"
     "Content-Type"  = "application/json"
@@ -26,7 +28,33 @@ $body = @{
     steps  = 4
 } | ConvertTo-Json -Compress
 
-$response = Invoke-RestMethod -Uri $endpoint -Method Post -Headers $headers -Body $body
-$bytes = [System.Convert]::FromBase64String($response.result.image)
-[System.IO.File]::WriteAllBytes("$PWD/app/src/main/res/drawable-nodpi/bg_saga_map.png", $bytes)
-Write-Host "Картинка bg_saga_map.png успешно сгенерирована!"
+$outPath = "$PWD\app\src\main\res\drawable-nodpi\bg_saga_map.png"
+$tmpPath = "$PWD\app\src\main\res\drawable-nodpi\bg_saga_map_raw.tmp"
+
+try {
+    $response = Invoke-RestMethod -Uri $endpoint -Method Post -Headers $headers -Body $body
+    if (-not $response.result.image) {
+        throw "Cloudflare API не вернул изображение в поле result.image"
+    }
+
+    $bytes = [System.Convert]::FromBase64String($response.result.image)
+    [System.IO.File]::WriteAllBytes($tmpPath, $bytes)
+
+    # Перекодируем ответ Cloudflare (часто приходит JPEG) в честный PNG для AAPT2
+    $img = [System.Drawing.Image]::FromFile($tmpPath)
+    $img.Save($outPath, [System.Drawing.Imaging.ImageFormat]::Png)
+    $img.Dispose()
+    Remove-Item $tmpPath -Force -ErrorAction SilentlyContinue
+
+    # Удаляем одноимённый XML-дубликат, если он существует
+    $xmlDup = "$PWD\app\src\main\res\drawable\bg_saga_map.xml"
+    if (Test-Path $xmlDup) { Remove-Item $xmlDup -Force }
+
+    $size = (Get-Item $outPath).Length
+    Write-Host "Картинка bg_saga_map.png успешно сгенерирована и сконвертирована в валидный PNG ($size байт)!" -ForegroundColor Green
+} catch {
+    if (Test-Path $tmpPath) { Remove-Item $tmpPath -Force -ErrorAction SilentlyContinue }
+    if ((Test-Path $outPath) -and ((Get-Item $outPath).Length -eq 0)) { Remove-Item $outPath -Force }
+    Write-Error "Ошибка генерации арта: $($_.Exception.Message)"
+    exit 1
+}
