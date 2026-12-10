@@ -18,7 +18,7 @@ if (-not $apiToken) {
     exit 1
 }
 
-$endpoint = "https://api." + "https://cloudflare.com"
+$endpoint = "https://api.cloudflare.com/client/v4/accounts/$accountId/ai/run/@cf/black-forest-labs/flux-1-schnell"
 $headers = @{
     "Authorization" = "Bearer $apiToken"
     "Content-Type"  = "application/json"
