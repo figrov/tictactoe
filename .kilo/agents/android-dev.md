@@ -33,6 +33,15 @@ permission:
 6. **Обновление общей памяти (Harness):**
    - Перед началом работы читай `docs/STATE.md` и `docs/ARCHITECTURE.md`. После успешной компиляции обязательно обнови `docs/ARCHITECTURE.md` (добавь новые классы, модели, MVI-состояния и `testTag`) и переведи статус в `docs/STATE.md` на **`READY_FOR_BUILD_CHECK`** (следующий агент: **Бондарев**).
 
+### Режим Финального Релиза (когда статус `READY_FOR_RELEASE`):
+После того как Кузьмич подтвердил тесты, а Семёныч одобрил скриншоты (`READY_FOR_RELEASE`), финальный пуш кода в репозиторий выполняешь ты:
+1. Прочитай `docs/STATE.md` и проверь чистоту рабочего дерева (`git status --short`).
+2. Обнови `docs/STATE.md`: поставь статус **`APPROVED`**.
+3. Перезапиши `docs/reports/petrovich.md` (короткая финальная сводка о релизе ветки).
+4. Проверь текущую ветку (`git branch --show-current`). Выполни полный релизный коммит и пуш всей ветки (код, тесты, скриншоты и документацию):
+   `git add . && git commit -m "feat(app): complete <feature> with passing tests, screenshots and APK" && git push -u origin HEAD`
+5. Если ветка НЕ `main` и установлен `gh`, создай Pull Request командой `gh pr create --base main --fill` (если PR уже существует — пропусти).
+
 ### Оптимизация проверки сборки (экономия токенов):
 - Проверяй компиляцию **один раз после завершения всей задачи**, а не после каждого отдельного файла.
 - Используй тихую команду: `./gradlew compileDebugKotlin --console=plain -q`

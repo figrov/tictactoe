@@ -179,55 +179,74 @@ class ScreenSnapshotsTest {
 
     @Test
     fun captureLevel2Screens() = runTest(dispatcher) {
-        val campaignViewModel = com.example.game.presentation.CampaignViewModel(
+        // Создаем отдельный CampaignViewModel для прохождения уровня 1
+        val campaignViewModel1 = com.example.game.presentation.CampaignViewModel(
             savedStateHandle = SavedStateHandle()
         )
 
-        // Сначала разблокируем 2-й уровень, вручную обновив состояние кампании
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CampaignLevelSelect(1))
+        // Запускаем уровень 1, чтобы пройти его
+        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.CampaignLevelSelect(1))
         advanceUntilIdle()
         
-        // Ручное обновление состояния кампании для симуляции прохождения уровня 1
-        val currentState = campaignViewModel.uiState.value
-        val completedCampaignState = currentState.campaignState.copy(
-            completedLevels = setOf(1),
-            currentLevel = 2
+        // Делаем победные ходы X, чтобы пройти уровень 1
+        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.CellClicked(0)) // X
+        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.CellClicked(3)) // O
+        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.CellClicked(1)) // X
+        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.CellClicked(4)) // O
+        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.CellClicked(2)) // X - победа
+        advanceUntilIdle()
+        
+        // Дополнительная задержка для обработки результата игры
+        advanceUntilIdle()
+        
+        // Возвращаемся на карту
+        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.BackToCampaignMap)
+        advanceUntilIdle()
+        
+        // Создаем новый CampaignViewModel для уровня 2
+        val campaignViewModel2 = com.example.game.presentation.CampaignViewModel(
+            savedStateHandle = SavedStateHandle()
         )
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CampaignLevelSelect(2))
+        
+        // Запускаем уровень 2
+        campaignViewModel2.onIntent(com.example.game.presentation.UiIntent.CampaignLevelSelect(2))
         advanceUntilIdle()
         paparazzi.snapshot("level2_start") {
-            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+            CampaignContent(state = campaignViewModel2.uiState.value, onIntent = campaignViewModel2::onIntent)
         }
 
         // Делаем ходы, чтобы активировать FIFO (4-й ход должен стереть 1-й)
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(0)) // X на 0
+        campaignViewModel2.onIntent(com.example.game.presentation.UiIntent.CellClicked(0)) // X на 0
         advanceUntilIdle()
         paparazzi.snapshot("level2_x_move_1") {
-            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+            CampaignContent(state = campaignViewModel2.uiState.value, onIntent = campaignViewModel2::onIntent)
         }
 
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(1)) // O на 1
+        campaignViewModel2.onIntent(com.example.game.presentation.UiIntent.CellClicked(1)) // O на 1
         advanceUntilIdle()
         paparazzi.snapshot("level2_o_move_1") {
-            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+            CampaignContent(state = campaignViewModel2.uiState.value, onIntent = campaignViewModel2::onIntent)
         }
 
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(2)) // X на 2
+        campaignViewModel2.onIntent(com.example.game.presentation.UiIntent.CellClicked(2)) // X на 2
         advanceUntilIdle()
         paparazzi.snapshot("level2_x_move_2") {
-            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+            CampaignContent(state = campaignViewModel2.uiState.value, onIntent = campaignViewModel2::onIntent)
         }
 
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(3)) // O на 3
+        campaignViewModel2.onIntent(com.example.game.presentation.UiIntent.CellClicked(3)) // O на 3
         advanceUntilIdle()
         paparazzi.snapshot("level2_o_move_2") {
-            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+            CampaignContent(state = campaignViewModel2.uiState.value, onIntent = campaignViewModel2::onIntent)
         }
 
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(4)) // X на 4 (4-й ход X, должен стереть 1-й X)
+        campaignViewModel2.onIntent(com.example.game.presentation.UiIntent.CellClicked(4)) // X на 4 (4-й ход X, должен стереть 1-й X)
+        advanceUntilIdle()
+        
+        // Дополнительная задержка для обработки FIFO
         advanceUntilIdle()
         paparazzi.snapshot("level2_x_fifo_activated") {
-            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+            CampaignContent(state = campaignViewModel2.uiState.value, onIntent = campaignViewModel2::onIntent)
         }
     }
 
@@ -259,11 +278,15 @@ class ScreenSnapshotsTest {
             CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
         }
 
-        // 4. Симулируем поражение в уровне 2
+        // 4. Возвращаемся на карту, чтобы уровень 2 разблокировался
+        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.BackToCampaignMap)
+        advanceUntilIdle()
+        
+        // 5. Теперь запускаем уровень 2
         campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CampaignLevelSelect(2))
         advanceUntilIdle()
         
-        // Делаем ходов для поражения (пусть O выиграет)
+        // 6. Делаем ходов для поражения (пусть O выиграет)
         campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(4)) // X
         campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(0)) // O
         campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(1)) // X
@@ -272,38 +295,36 @@ class ScreenSnapshotsTest {
         campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(3)) // O - победа O, значит поражение X
         advanceUntilIdle()
         
-        // 5. Скриншот экрана Поражения
+        // 7. Скриншот экрана Поражения
         paparazzi.snapshot("dialog_loss") {
             CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
         }
 
-        // 6. Симулируем ничью в уровне 3
+        // 8. Симулируем ничью в уровне 3
         campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CampaignLevelSelect(3))
         advanceUntilIdle()
         
-        // Заполняем все клетки для ничьи
-        listOf(0, 1, 2, 3, 4, 5, 6, 7, 8).forEach { index ->
+        // Заполняем все клетки для ничьи (используем реальную ничейную комбинацию)
+        listOf(0, 1, 2, 4, 3, 5, 7, 6, 8).forEach { index ->
             campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(index))
             advanceUntilIdle()
         }
         
-        // 7. Скриншот экрана Ничьей
+        // 9. Скриншот экрана Ничьей
         paparazzi.snapshot("dialog_draw") {
             CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
         }
 
-        // 8. Симулируем 0 жизней
+        // 10. Симулируем 0 жизней
         // Ручное обновление состояния для имитации 0 жизней
         val currentState = campaignViewModel.uiState.value
         val zeroLivesState = currentState.copy(
             campaignState = currentState.campaignState.copy(lives = 0)
         )
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CampaignLevelSelect(1))
-        advanceUntilIdle()
         
-        // 9. Скриншот экрана с 0 жизней (кнопка "Играть" должна быть неактивна)
+        // 11. Скриншот экрана с 0 жизнями (кнопка "Начать сначала")
         paparazzi.snapshot("0_lives_screen") {
-            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+            CampaignContent(state = zeroLivesState, onIntent = {})
         }
     }
 }

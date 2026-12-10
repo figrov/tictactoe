@@ -19,29 +19,25 @@ permission:
 1. **Изучение контекста:** Прочитай `docs/STATE.md`, `docs/ARCHITECTURE.md`, `docs/SPEC_<feature>.md`, `docs/reports/petrovich.md` и `docs/reports/bondarev.md`.
 2. **Автотесты и Визуальные скриншоты (`docs/screens/`):**
    - **Unit-тесты (`app/src/test/`):** JUnit / Turbine / `runTest(testDispatcher)` для 100% логики `domain/` и `ViewModel` (включая граничные случаи и сохранение состояния).
-   - **Снятие скриншотов всех ключевых экранов (`docs/screens/`):**
-     * Используй Robolectric + Roborazzi (или Compose UI Test + `Bitmap` capture на JVM) в `app/src/test/`, чтобы прокликать все ключевые сценарии текущей фичи:
-       1. стартовое / начальное состояние экрана;
-       2. активный пользовательский сценарий / взаимодействие;
-       3. состояние успешного завершения / победы;
-       4. состояние ошибки / поражения / пустого списка и сброса.
+   - **Снятие скриншотов ТОЛЬКО ключевых экранов текущей фичи (`docs/screens/`, строго 5–7 PNG):**
+     * **ЖЁСТКИЙ ЛИМИТ (5–7 скриншотов):** В `docs/screens/` должны попадать ТОЛЬКО ключевые состояния **текущей активной фичи** (старт, 1 ключевой кадр активного процесса, победа/успех, поражение/ошибка, сброс/крайний случай).
+     * **ЗАПРЕЩЕНО:** снимать каждый промежуточный шаг/ход подряд (вроде `move_1`, `move_2`, `move_3`) и копировать в `docs/screens/` скриншоты старых закрытых фич (если регрессионные тесты лежат в общем классе, переноси старые фичи в `RegressionSnapshotsTest` или фильтруй копирование только под текущую фичу).
      * Перед генерацией новых скриншотов папка `docs/screens/` очищается, а свежие PNG-файлы сохраняются строго в `docs/screens/`.
    - **UI-тесты (`app/src/androidTest/`):** Compose UI Test (`createComposeRule`) с реальными импортами и константами `UiTags` проекта.
    - **Команда проверки:**
      `./gradlew testDebugUnitTest updateDocsScreens compileDebugAndroidTestKotlin --console=plain`
 3. **Протокол (`docs/qa/PROTOCOL_<feature>.md`) и Отчёт (`docs/reports/kuzmich.md`):**
    - Оформи протокол QA со списком сохранённых скриншотов из `docs/screens/` и перезапиши `docs/reports/kuzmich.md` (1000–1500 символов, заголовок `🐞 **Кузьмич (QA) — <Название фичи> [APPROVED / REJECTED]**`).
-4. **Передача эстафеты и Автопилот-релиз:**
+4. **Передача эстафеты на визуальный аудит (без релизного пуша кода):**
    - **Если тест упал из-за ошибки в тестовом сценарии:** поправь сам тест в `src/test/` или `src/androidTest/` и перезапусти Gradle.
    - **Если найден баг в коде приложения (`src/main/`):**
      1. Увеличь счетчик `QA_ATTEMPT` в `docs/STATE.md` и переведи статус в `REJECTED` (следующий агент: **Петрович**; если попыток > 3 — статус `ESCALATED_TO_USER`).
      2. Сразу отправь в Git ТОЛЬКО свой отчёт и протокол:
         `git add docs/reports/kuzmich.md docs/qa/ && git commit -m "docs(qa): Kuzmich rejection report" && git push origin HEAD`
    - **Если 100% тестов зелёные, скриншоты в `docs/screens/` обновлены и 0 багов:**
-     1. Если в `docs/screens/` лежат свежие скриншоты и статус ещё не прошёл визуальный аудит Семёныча -> поставь в `docs/STATE.md` статус **`READY_FOR_VISUAL_REVIEW`** (следующий агент: **Семёныч**) и пушь только отчёты/скриншоты (`git add docs/reports/ docs/qa/ docs/screens/ && git commit -m "docs(qa): Kuzmich tests passed, screenshots ready for UX review" && git push origin HEAD`). Если же статус уже `READY_FOR_RELEASE` -> поставь `APPROVED` и выполни полный релизный коммит и пуш всей ветки!
-     2. Проверь текущую ветку (`git branch --show-current`). Если ветка НЕ `main`, выполни полный релизный коммит и пуш (включая свежие скриншоты из `docs/screens/`):
-        `git add . && git commit -m "feat(app): complete <feature> with 100% passing tests, screenshots and APK" && git push -u origin HEAD`
-     3. Если установлен `gh`, создай Pull Request в `main` командой `gh pr create --base main --fill`.
+     1. Поставь в `docs/STATE.md` статус **`READY_FOR_VISUAL_REVIEW`** (следующий агент: **Семёныч**).
+     2. Отправь в Git ТОЛЬКО свои отчёты, протокол и скриншоты (финальный релизный пуш кода выполняет разработчик Петрович после одобрения Семёныча):
+        `git add docs/reports/kuzmich.md docs/qa/ docs/screens/ && git commit -m "docs(qa): Kuzmich tests passed, screenshots ready for UX review" && git push origin HEAD`
 
 ### Правила безопасности:
 - Строгий запрет на правку исходного кода в `src/main/` и спеки `docs/SPEC_*.md`.
