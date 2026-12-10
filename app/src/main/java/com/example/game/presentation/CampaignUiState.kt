@@ -71,6 +71,7 @@ data class CampaignUiState(
     val showSideSelection: Boolean get() = currentScreen == GameScreen.SideSelection
     val showCampaignMap: Boolean get() = currentScreen == GameScreen.CampaignMap
     
-    val heartsCount: String get() = campaignState.lives.toString()
+    val heartsCount: String get() = "❤️ ${campaignState.lives}"
     val levelsProgress: String get() = "${campaignState.maxCompleted}/7"
+    val levelInfoText: String get() = selectedLevel?.let { "Уровень ${it.number} • ${it.name}" } ?: "Уровень 1 • Классика 3×3"
 }

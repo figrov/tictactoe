@@ -456,6 +456,56 @@ fun GameBoardSection(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Top
     ) {
+        // HUD Layer
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Top
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(UiTags.HUD_LIVES_CONTAINER),
+                colors = CardDefaults.cardColors(containerColor = Color(0xCC101820)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = com.example.game.R.drawable.heart),
+                            contentDescription = "Сердце",
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = state.heartsCount,
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = state.levelInfoText,
+                        color = SecondaryText,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag(UiTags.HUD_LEVEL_INFO)
+                    )
+                }
+            }
+        }
+        
         // Level info
         state.selectedLevel?.let { level ->
             Text(
@@ -508,46 +558,26 @@ fun GameBoardSection(
 
         // Action buttons
         if (state.isGameOver) {
-            // Check if next level is available and show "Next Level" button
-            if (state.selectedLevel != null && state.selectedLevel!!.number < 7 && 
-                state.campaignState.completedLevels.contains(state.selectedLevel!!.number)) {
-                PressableButton(
-                    text = "Следующий уровень",
-                    onClick = { 
-                        // Move to next level
-                        val nextLevelNumber = state.selectedLevel!!.number + 1
-                        onIntent(UiIntent.CampaignLevelSelect(nextLevelNumber))
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("btn_next_level"),
-                    containerColor = AccentBlue,
-                    contentColor = Color.White
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+            // Show completion dialog
+            when (state.status) {
+                is GameStatus.Win -> {
+                    WinDialog(
+                        onIntent = onIntent,
+                        canPlayNext = state.selectedLevel != null && 
+                                     state.selectedLevel!!.number < 7 && 
+                                     state.campaignState.completedLevels.contains(state.selectedLevel!!.number)
+                    )
+                }
+                is GameStatus.Draw -> {
+                    DrawDialog(onIntent = onIntent)
+                }
+                else -> {
+                    LossDialog(
+                        onIntent = onIntent,
+                        canRematch = state.campaignState.lives > 0
+                    )
+                }
             }
-            
-            PressableButton(
-                text = "Сыграть ещё",
-                onClick = { onIntent(UiIntent.Rematch) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag(UiTags.BTN_REMATCH),
-                containerColor = AccentYellow,
-                contentColor = BgDark
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            PressableOutlinedButton(
-                text = "К карте",
-                onClick = { onIntent(UiIntent.CampaignBackToMap) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag(UiTags.BTN_MENU),
-                color = AccentYellow
-            )
         } else {
             PressableOutlinedButton(
                 text = "К карте",
@@ -709,6 +739,197 @@ fun PressableButton(
         colors = ButtonDefaults.buttonColors(containerColor = containerColor, contentColor = contentColor)
     ) {
         Text(text, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun WinDialog(
+    onIntent: (UiIntent) -> Unit,
+    canPlayNext: Boolean
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(24.dp)
+            .testTag(UiTags.DIALOG_WIN),
+        colors = CardDefaults.cardColors(containerColor = Color(0xCC1E88E5)),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = "Победа! Уровень пройден! (+1 ❤️)",
+                color = Color.White,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(bottom = 24.dp)
+            )
+            
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PressableButton(
+                    text = "На карту",
+                    onClick = { onIntent(UiIntent.CampaignBackToMap) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag(UiTags.BTN_TO_MAP),
+                    containerColor = Color(0xFF4CAF50),
+                    contentColor = Color.White
+                )
+                
+                if (canPlayNext) {
+                    PressableButton(
+                        text = "Следующий уровень",
+                        onClick = { 
+                            val nextLevelNumber = (onIntent as? UiIntent.CampaignLevelSelect)?.levelNumber ?: 1 + 1
+                            onIntent(UiIntent.CampaignLevelSelect(nextLevelNumber))
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag(UiTags.BTN_NEXT_LEVEL),
+                        containerColor = AccentBlue,
+                        contentColor = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LossDialog(
+    onIntent: (UiIntent) -> Unit,
+    canRematch: Boolean
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(24.dp)
+            .testTag(UiTags.DIALOG_LOSS),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFEF5350)),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = "Поражение! Потеряна 1 жизнь (-1 ❤️)",
+                color = Color.White,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(bottom = 24.dp)
+            )
+            
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (canRematch) {
+                    PressableButton(
+                        text = "Заново",
+                        onClick = { onIntent(UiIntent.Rematch) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag(UiTags.BTN_REMATCH),
+                        containerColor = AccentYellow,
+                        contentColor = BgDark
+                    )
+                } else {
+                    // Placeholder for disabled button
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .background(
+                                color = Color.Gray.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                    )
+                }
+                
+                PressableButton(
+                    text = "На карту",
+                    onClick = { onIntent(UiIntent.CampaignBackToMap) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag(UiTags.BTN_TO_MAP),
+                    containerColor = Color(0xFF757575),
+                    contentColor = Color.White
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun DrawDialog(
+    onIntent: (UiIntent) -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(24.dp)
+            .testTag(UiTags.DIALOG_DRAW),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFA726)),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = "Ничья! Не получилось заработать жизнь (+0 ❤️)",
+                color = Color.White,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(bottom = 24.dp)
+            )
+            
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PressableButton(
+                    text = "Заново",
+                    onClick = { onIntent(UiIntent.Rematch) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag(UiTags.BTN_REMATCH),
+                    containerColor = AccentYellow,
+                    contentColor = BgDark
+                )
+                
+                PressableButton(
+                    text = "На карту",
+                    onClick = { onIntent(UiIntent.CampaignBackToMap) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag(UiTags.BTN_TO_MAP),
+                    containerColor = Color(0xFF757575),
+                    contentColor = Color.White
+                )
+            }
+        }
     }
 }
 

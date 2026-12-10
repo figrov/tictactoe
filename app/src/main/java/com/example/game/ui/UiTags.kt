@@ -39,5 +39,16 @@ object UiTags {
     const val LEVEL_NODE_7 = "level_node_7"
     const val BTN_PLAY_CURRENT = "btn_play_current"
     
+    // HUD elements
+    const val HUD_LIVES_CONTAINER = "hud_lives_container"
+    const val HUD_LEVEL_INFO = "hud_level_info"
+    
+    // Dialog elements
+    const val DIALOG_WIN = "dialog_win"
+    const val DIALOG_LOSS = "dialog_loss"
+    const val DIALOG_DRAW = "dialog_draw"
+    const val BTN_TO_MAP = "btn_to_map"
+    const val BTN_NEXT_LEVEL = "btn_next_level"
+    
     
 }
