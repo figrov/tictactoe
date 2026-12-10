@@ -12,7 +12,11 @@ object GameRules {
             val b = board[line[1]]
             val c = board[line[2]]
             if (a != CellState.EMPTY && a == b && b == c) {
-                val winner = requireNotNull(a.toPlayer())
+                val winner = when (a) {
+                    CellState.X -> Player.X
+                    CellState.O -> Player.O
+                    CellState.EMPTY -> error("Empty cell cannot win")
+                }
                 return GameStatus.Win(winner = winner, winningLine = line)
             }
         }
@@ -26,6 +30,9 @@ object GameRules {
     fun applyMove(board: List<CellState>, index: Int, player: Player): List<CellState>? {
         if (index !in board.indices) return null
         if (board[index] != CellState.EMPTY) return null
-        return board.toMutableList().also { it[index] = CellState.fromPlayer(player) }
+        return board.toMutableList().also { it[index] = when (player) {
+            Player.X -> CellState.X
+            Player.O -> CellState.O
+        } }
     }
 }

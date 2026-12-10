@@ -6,6 +6,7 @@
     "edit": "allow",
     "bash": "allow",
     "task": "allow",
+    "agent_manager": "deny",
     "external_directory": "allow",
     "doom_loop": "ask"
   },

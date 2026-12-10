@@ -5,6 +5,9 @@ import com.example.game.domain.model.Difficulty
 import com.example.game.domain.model.GameMode
 import com.example.game.domain.model.GameStatus
 import com.example.game.domain.model.Player
+import com.example.game.domain.model.CampaignState
+import com.example.game.domain.model.LevelType
+import com.example.game.domain.model.LevelInfo
 
 data class GameUiState(
     val board: List<CellState> = List(9) { CellState.EMPTY },
@@ -15,7 +18,9 @@ data class GameUiState(
     val playerSide: Player = Player.X,
     val xWins: Int = 0,
     val oWins: Int = 0,
-    val draws: Int = 0
+    val draws: Int = 0,
+    val campaignState: CampaignState? = null,
+    val currentLevel: LevelInfo? = null
 ) {
     val botPlayer: Player get() = playerSide.opponent()
     val isBotThinking: Boolean
@@ -34,7 +39,7 @@ data class GameUiState(
             GameStatus.Idle -> when {
                 showSideSelection -> "Выберите сторону"
                 showDifficultySelection -> "Выберите сложность"
-                else -> "Выберите режим игры"
+                else -> if (campaignState != null) "Кампания" else "Выберите режим игры"
             }
             is GameStatus.Playing -> if (isBotThinking) "Бот думает…" else "Ход: ${s.currentPlayer.name}"
             is GameStatus.Win -> "Победил ${s.winner.name}!"
@@ -50,4 +55,7 @@ data class GameUiState(
         }
 
     val winningLine: List<Int>? get() = (status as? GameStatus.Win)?.winningLine
+    
+    val showCampaignMap: Boolean get() = campaignState != null
+    val showGameBoard: Boolean get() = !showCampaignMap && !showModeSelection && !showDifficultySelection && !showSideSelection
 }

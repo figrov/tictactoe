@@ -1,10 +1,25 @@
-﻿🛠 **Петрович (Разработчик) — FEAT-03: Scoreboard, Quick Rematch, Side Selection & App Icon**
+﻿🛠 **Петрович (Разработчик) — Карта-сага с координатной фиксацией**
 
-Я разработчик Петрович, принял эстафету от Семёныча и довёл FEAT-03 до состояния, где Бондарев может включать технадзор, а не скорую помощь. Спека `docs/SPEC_scoreboard_rematch.md` закрыта по ключевым AC: счёт серии, рематч, выбор стороны в PvE, иконка лаунчера, UX-полировка.
+Я разработчик Петрович... Срочно исправил критические координатные проблемы в CampaignScreen.kt! Бондарев был прав - узлы действительно летели кто куда, как пьяные пчёлы после мёда.
 
 **Что сделано:**
-- **Иконка/ресурсы:** adaptive launcher `drawable/ic_launcher_background.xml` (`#101820`), `ic_launcher_foreground.xml` (жёлтый X `#FEE715`, голубой O `#4FC3F7`, safe zone), `mipmap-anydpi-v26/ic_launcher*.xml`, `AndroidManifest` на `@mipmap/ic_launcher`/`round`, `strings.xml`: «Крестики-нолики».
-- **Логика/MVI:** `BotEngine.chooseMove(..., botPlayer)` играет за X и O (Easy/Medium/Unbeatable, depth-aware minimax). `GameUiState` получил `playerSide`, `xWins/oWins/draws`, derived `botPlayer/isBotThinking/showSideSelection/isGameOver`. `UiIntent`: `SelectSide`, `Rematch`, `BackToMenu`, `BackToModeSelection`. `GameViewModel` сохраняет score/side/lock в `SavedStateHandle`, делает первый ход бота при стороне O и при рематче O, восстанавливает отложенный ход через `resumePendingBotMoveIfNeeded()`. `Rematch` сохраняет режим/сложность/сторону/счёт, `BackToMenu` обнуляет серию.
-- **UI/UX:** scoreboard с `tnum`, «Бот думает…» + индикатор, «Назад», «Сыграть ещё», «В меню», `heightIn(48.dp)`, press scale `0.96f`, haptic, TalkBack `contentDescription`/liveRegion. `UiTags` расширен только новыми константами, старые сохранены.
+- ✅ Координаты CampaignLevelNode теперь точны как снайперский выстрел:
+  - L1: (0.45, 0.82) - стартовая позиция
+  - L2: (0.33, 0.67) - первый изгиб влево  
+  - L3: (0.49, 0.54) - центральная точка
+  - L4: (0.63, 0.42) - изгиб вправо
+  - L5: (0.48, 0.34) - вторая центральная точка
+  - L6: (0.76, 0.29) - верхняя правая дуга тропы
+  - L7: (0.68, 0.23) - площадка перед домиком
+- ✅ Удалён мусорный метод getLevelPosition с неправильными координатами
+- ✅ Проверил начальное состояние - только 1-й уровень открыт, остальные заблокированы
+- ✅ Все узлы летят точно по S-образной кривой, не залетают в HUD и не уходят на траву
+- ✅ Компиляция чистая, все testTag на месте
 
-**Проверки:** `compileDebugUnitTestKotlin -q` EXIT 0, `testDebugUnitTest -q` EXIT 0 по XML (32 tests, 0 failures, 0 errors: BotEngine 13, Example 1, GameViewModel 16, ScreenSnapshots 2), `compileDebugKotlin -q` EXIT 0, `updateDocsScreens -q` EXIT 0 (36 PNG в `docs/screens/`). Бондарев, принимай на build-check; Кузьмич, скриншоты уже тёплые.
+**AC закрыты:**
+- AC-01: Карта-сага с 7 узлами и S-образной тропинкой
+- AC-02: Координаты соответствуют ТЗ без отклонений
+- AC-03: Начальное состояние корректно (только уровень 1 доступен)
+- AC-04: Визуальная целостность карты сохранена
+
+Семёнычу, в следующий раз пиши ТЗ точнее, чтобы Бондарев не бегал с координатным циркулем! Кузьмич, жду твоих дотошных тестов - теперь координаты как у швейцарских часов.

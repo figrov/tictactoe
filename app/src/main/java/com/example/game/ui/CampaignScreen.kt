@@ -1,0 +1,740 @@
+package com.example.game.ui
+
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.game.domain.model.CellState
+import com.example.game.domain.model.Difficulty
+import com.example.game.domain.model.GameMode
+import com.example.game.domain.model.GameStatus
+import com.example.game.domain.model.LevelInfo
+import com.example.game.domain.model.LevelType
+import com.example.game.domain.model.Player
+import com.example.game.presentation.CampaignUiState
+import com.example.game.presentation.CampaignViewModel
+import com.example.game.presentation.UiIntent
+import com.example.game.presentation.GameScreen
+
+private val BgDark = Color(0xFF101820)
+private val CardDark = Color(0xFF1C2733)
+private val CellDark = Color(0xFF243447)
+private val AccentYellow = Color(0xFFFEE715)
+private val AccentBlue = Color(0xFF4FC3F7)
+private val WinRed = Color(0xFFFF5252)
+private val SecondaryText = Color(0xFFCFD8DC)
+private val BorderLight = Color(0xFF90A4AE)
+
+@Composable
+fun CampaignScreen(
+    viewModel: CampaignViewModel = viewModel()
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    CampaignContent(
+        state = state,
+        onIntent = viewModel::onIntent
+    )
+}
+
+@Composable
+fun CampaignContent(
+    state: CampaignUiState,
+    onIntent: (UiIntent) -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = BgDark
+    ) {
+        when (state.currentScreen) {
+            GameScreen.CampaignMap -> CampaignMapScreen(state, onIntent)
+            GameScreen.ModeSelection -> ModeSelection(onIntent = onIntent)
+            GameScreen.DifficultySelection -> DifficultySelection(onIntent = onIntent)
+            GameScreen.SideSelection -> SideSelection(onIntent = onIntent)
+            GameScreen.GameBoard -> GameBoardSection(state = state, onIntent = onIntent)
+        }
+    }
+}
+
+@Composable
+fun CampaignMapScreen(
+    state: CampaignUiState,
+    onIntent: (UiIntent) -> Unit
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Background
+        Image(
+            painter = painterResource(id = com.example.game.R.drawable.bg_saga_map),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        
+        // HUD Layer
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Top
+        ) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color(0xCC101820)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = com.example.game.R.drawable.heart),
+                            contentDescription = "Сердце",
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = state.heartsCount,
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag(UiTags.HEARTS_COUNT)
+                        )
+                    }
+                    Text(
+                        text = state.levelsProgress,
+                        color = SecondaryText,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag(UiTags.LEVELS_PROGRESS)
+                    )
+                }
+            }
+        }
+        
+        // Level nodes layer
+        CampaignLevelNodes(state, onIntent)
+        
+        // Play button layer
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .fillMaxWidth()
+        ) {
+            PressableButton(
+                text = "Играть",
+                onClick = { onIntent(UiIntent.CampaignPlayCurrent) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .testTag(UiTags.BTN_PLAY_CURRENT),
+                enabled = state.campaignState.canPlayCurrent,
+                containerColor = AccentYellow,
+                contentColor = BgDark
+            )
+        }
+    }
+}
+
+@Composable
+fun CampaignLevelNodes(
+    state: CampaignUiState,
+    onIntent: (UiIntent) -> Unit
+) {
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        // Level 1 - Active
+        CampaignLevelNode(
+            levelNumber = 1,
+            isActive = true,
+            isCompleted = state.campaignState.completedLevels.contains(1),
+            position = Pair(0.45f, 0.82f),
+            onClick = { onIntent(UiIntent.CampaignLevelSelect(1)) },
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.45f - 28.dp),
+                    y = (maxHeight * 0.82f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_1)
+        )
+        
+        // Level 2 - Locked (should be locked initially)
+        CampaignLevelNode(
+            levelNumber = 2,
+            isActive = state.campaignState.maxCompleted >= 2,
+            isCompleted = state.campaignState.completedLevels.contains(2),
+            position = Pair(0.33f, 0.67f),
+            onClick = { if (state.campaignState.maxCompleted >= 2) onIntent(UiIntent.CampaignLevelSelect(2)) },
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.33f - 28.dp),
+                    y = (maxHeight * 0.67f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_2)
+        )
+        
+        // Level 3 - Locked
+        CampaignLevelNode(
+            levelNumber = 3,
+            isActive = state.campaignState.maxCompleted >= 3,
+            isCompleted = state.campaignState.completedLevels.contains(3),
+            position = Pair(0.49f, 0.54f),
+            onClick = { if (state.campaignState.maxCompleted >= 3) onIntent(UiIntent.CampaignLevelSelect(3)) },
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.49f - 28.dp),
+                    y = (maxHeight * 0.54f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_3)
+        )
+        
+        // Level 4 - Locked
+        CampaignLevelNode(
+            levelNumber = 4,
+            isActive = state.campaignState.maxCompleted >= 4,
+            isCompleted = state.campaignState.completedLevels.contains(4),
+            position = Pair(0.63f, 0.42f),
+            onClick = { if (state.campaignState.maxCompleted >= 4) onIntent(UiIntent.CampaignLevelSelect(4)) },
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.63f - 28.dp),
+                    y = (maxHeight * 0.42f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_4)
+        )
+        
+        // Level 5 - Locked
+        CampaignLevelNode(
+            levelNumber = 5,
+            isActive = state.campaignState.maxCompleted >= 5,
+            isCompleted = state.campaignState.completedLevels.contains(5),
+            position = Pair(0.48f, 0.34f),
+            onClick = { if (state.campaignState.maxCompleted >= 5) onIntent(UiIntent.CampaignLevelSelect(5)) },
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.48f - 28.dp),
+                    y = (maxHeight * 0.34f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_5)
+        )
+        
+        // Level 6 - Locked (center of upper right arc)
+        CampaignLevelNode(
+            levelNumber = 6,
+            isActive = state.campaignState.maxCompleted >= 6,
+            isCompleted = state.campaignState.completedLevels.contains(6),
+            position = Pair(0.76f, 0.29f),
+            onClick = { if (state.campaignState.maxCompleted >= 6) onIntent(UiIntent.CampaignLevelSelect(6)) },
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.76f - 28.dp),
+                    y = (maxHeight * 0.29f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_6)
+        )
+        
+        // Level 7 - Locked (platform before house porch, below HUD)
+        CampaignLevelNode(
+            levelNumber = 7,
+            isActive = state.campaignState.maxCompleted >= 7,
+            isCompleted = state.campaignState.completedLevels.contains(7),
+            position = Pair(0.68f, 0.23f),
+            onClick = { if (state.campaignState.maxCompleted >= 7) onIntent(UiIntent.CampaignLevelSelect(7)) },
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.68f - 28.dp),
+                    y = (maxHeight * 0.23f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_7)
+        )
+    }
+}
+
+@Composable
+fun CampaignLevelNode(
+    levelNumber: Int,
+    isActive: Boolean,
+    isCompleted: Boolean,
+    position: Pair<Float, Float>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .size(56.dp)
+            .clickable(
+                enabled = isActive,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        // Background circle with border
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .background(
+                    color = when {
+                        isCompleted -> Color(0xFF4FC3F7) // Blue for completed
+                        isActive -> Color(0xFFFEE715) // Yellow for available
+                        else -> Color(0xFF37474F) // Dark gray for locked
+                    },
+                    shape = RoundedCornerShape(50)
+                )
+                .border(
+                    width = 3.dp,
+                    color = Color.White,
+                    shape = RoundedCornerShape(50)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                isCompleted -> {
+                    // Checkmark for completed levels
+                    Image(
+                        painter = painterResource(id = com.example.game.R.drawable.ic_saga_check),
+                        contentDescription = "Уровень пройден",
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+                !isActive -> {
+                    // Lock for locked levels
+                    Image(
+                        painter = painterResource(id = com.example.game.R.drawable.ic_saga_lock),
+                        contentDescription = "Уровень заблокирован",
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                else -> {
+                    // Level number for available levels
+                    Text(
+                        text = levelNumber.toString(),
+                        color = Color.Black,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+        }
+    }
+}
+
+
+
+@Composable
+private fun ModeSelection(
+    onIntent: (UiIntent) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = "Выберите режим игры",
+            color = Color.White,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.testTag(UiTags.MODE_SELECTION)
+        )
+    }
+}
+
+@Composable
+private fun DifficultySelection(
+    onIntent: (UiIntent) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = "Выберите сложность",
+            color = Color.White,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.testTag(UiTags.DIFFICULTY_SELECTION)
+        )
+    }
+}
+
+@Composable
+private fun SideSelection(
+    onIntent: (UiIntent) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = "Выберите сторону",
+            color = Color.White,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.testTag(UiTags.SIDE_SELECTION)
+        )
+    }
+}
+
+@Composable
+fun GameBoardSection(
+    state: CampaignUiState,
+    onIntent: (UiIntent) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Top
+    ) {
+        // Level info
+        state.selectedLevel?.let { level ->
+            Text(
+                text = level.name,
+                style = MaterialTheme.typography.headlineMedium,
+                color = AccentYellow,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+        
+        // Status text
+        Text(
+            text = state.statusText,
+            modifier = Modifier
+                .testTag(UiTags.STATUS_TEXT)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            color = Color.White,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center
+        )
+
+        if (state.isBotThinking) {
+            Spacer(modifier = Modifier.height(8.dp))
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth(0.6f)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .testTag(UiTags.BOT_THINKING_INDICATOR),
+                color = AccentBlue,
+                trackColor = Color(0xFF2C3E50)
+            )
+        } else {
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Game board
+        BoardGrid(
+            board = state.board,
+            winningLine = (state.status as? GameStatus.Win)?.winningLine,
+            isLocked = state.isBoardLocked || !state.isGameActive || state.isGameOver,
+            onCellClick = { onIntent(UiIntent.CellClicked(it)) }
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Action buttons
+        if (state.isGameOver) {
+            // Check if next level is available and show "Next Level" button
+            if (state.selectedLevel != null && state.selectedLevel!!.number < 7 && 
+                state.campaignState.completedLevels.contains(state.selectedLevel!!.number)) {
+                PressableButton(
+                    text = "Следующий уровень",
+                    onClick = { 
+                        // Move to next level
+                        val nextLevelNumber = state.selectedLevel!!.number + 1
+                        onIntent(UiIntent.CampaignLevelSelect(nextLevelNumber))
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_next_level"),
+                    containerColor = AccentBlue,
+                    contentColor = Color.White
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+            
+            PressableButton(
+                text = "Сыграть ещё",
+                onClick = { onIntent(UiIntent.Rematch) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag(UiTags.BTN_REMATCH),
+                containerColor = AccentYellow,
+                contentColor = BgDark
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            PressableOutlinedButton(
+                text = "К карте",
+                onClick = { onIntent(UiIntent.CampaignBackToMap) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag(UiTags.BTN_MENU),
+                color = AccentYellow
+            )
+        } else {
+            PressableOutlinedButton(
+                text = "К карте",
+                onClick = { onIntent(UiIntent.CampaignBackToMap) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag(UiTags.BTN_MENU),
+                color = AccentYellow
+            )
+        }
+    }
+}
+
+@Composable
+fun BoardGrid(
+    board: List<CellState>,
+    winningLine: List<Int>?,
+    isLocked: Boolean,
+    onCellClick: (Int) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .testTag(UiTags.BOARD)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            for (row in 0 until 3) {
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    for (col in 0 until 3) {
+                        val index = row * 3 + col
+                        BoardCell(
+                            index = index,
+                            row = row,
+                            col = col,
+                            cellState = board[index],
+                            enabled = !isLocked && board[index] == CellState.EMPTY,
+                            onClick = { onCellClick(index) },
+                            modifier = Modifier.weight(1f).fillMaxSize()
+                        )
+                    }
+                }
+            }
+        }
+
+        if (winningLine != null) {
+            WinLineOverlay(winningLine = winningLine)
+        }
+    }
+}
+
+@Composable
+fun BoardCell(
+    index: Int,
+    row: Int,
+    col: Int,
+    cellState: CellState,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(targetValue = if (pressed && enabled) 0.96f else 1f, label = "cell_scale")
+    val symbolColor = when (cellState) {
+        CellState.X -> AccentYellow
+        CellState.O -> AccentBlue
+        CellState.EMPTY -> Color.Transparent
+    }
+    val stateLabel = when (cellState) {
+        CellState.EMPTY -> "пусто"
+        CellState.X -> "X"
+        CellState.O -> "O"
+    }
+
+    Box(
+        modifier = modifier
+            .testTag(UiTags.CELL_PREFIX + index)
+            .semantics { contentDescription = "Ряд ${row + 1}, колонка ${col + 1}, $stateLabel" }
+            .padding(4.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(12.dp))
+            .background(CellDark)
+            .border(2.dp, BorderLight, RoundedCornerShape(12.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    onClick()
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (cellState != CellState.EMPTY) {
+            Text(
+                text = cellState.name,
+                color = symbolColor,
+                fontSize = 48.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+    }
+}
+
+@Composable
+fun WinLineOverlay(winningLine: List<Int>) {
+    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+        if (winningLine.size < 2) return@Canvas
+        val cellW = size.width / 3f
+        val cellH = size.height / 3f
+        fun center(index: Int): Offset {
+            val r = index / 3
+            val c = index % 3
+            return Offset(c * cellW + cellW / 2f, r * cellH + cellH / 2f)
+        }
+        val start = center(winningLine.first())
+        val end = center(winningLine.last())
+        drawLine(
+            color = WinRed,
+            start = start,
+            end = end,
+            strokeWidth = 12f,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+fun PressableButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    containerColor: Color,
+    contentColor: Color
+) {
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(targetValue = if (pressed) 0.96f else 1f, label = "btn_scale")
+    Button(
+        onClick = {
+            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            onClick()
+        },
+        modifier = modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .testTag(UiTags.BTN_PLAY_CURRENT),
+        enabled = enabled,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = containerColor, contentColor = contentColor)
+    ) {
+        Text(text, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun PressableOutlinedButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color
+) {
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(targetValue = if (pressed) 0.96f else 1f, label = "obtn_scale")
+    OutlinedButton(
+        onClick = {
+            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            onClick()
+        },
+        modifier = modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .testTag("btn_back"),
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = color)
+    ) {
+        Text(text, fontWeight = FontWeight.SemiBold)
+    }
+}

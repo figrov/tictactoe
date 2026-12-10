@@ -27,9 +27,10 @@ permission:
    - **Память и корутины:** нет утечек `Context`, `viewModelScope` и `SavedStateHandle` работают без бесконечных блокирующих циклов.
    - **Безопасность:** нет небезопасных `!!` и необработанных исключений.
 3. Запусти тихую контрольную сборку:
-   `./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug -q --console=plain`
-4. Перезапиши `docs/reports/bondarev.md` (800–1300 символов, начинай с **«Я контролёр сборки Бондарев...»**, формат: `Статус сборки: [OK / FAILED]` + нумерованный список `[CRITICAL / MAJOR / MINOR] файл:строка — Проблема / Что сделать`).
-5. Обнови `docs/STATE.md` (`BUILD_FAILED` -> `android-dev` или `READY_FOR_QA` -> `qa-engineer`) и запушь **только свой отчёт**:
+   `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease -q --console=plain`
+4. **Правило Proof-of-Execution (Запрет ложных [OK]):** Статус `Статус сборки: [OK]` разрешён ТОЛЬКО если код возврата команды равен `0` (`$LASTEXITCODE -eq 0`) и ни один тест не упал (включая `ScreenSnapshotsTest`). При любом сбое или падении теста ставь `Статус сборки: [FAILED]`, укажи имя упавшего теста, строку и стектрейс, обнови `docs/STATE.md` на `BUILD_FAILED` (`android-dev`) и запрети передачу в QA. В отчёте обязательно укажи `Exit code: 0` или `Exit code: 1`.
+5. Перезапиши `docs/reports/bondarev.md` (800–1300 символов, начинай с **«Я контролёр сборки Бондарев...»**, формат: `Статус сборки: [OK / FAILED]` + нумерованный список `[CRITICAL / MAJOR / MINOR] файл:строка — Проблема / Что сделать`).
+6. Обнови `docs/STATE.md` (`BUILD_FAILED` -> `android-dev` или `READY_FOR_QA` -> `qa-engineer`) и запушь **только свой отчёт**:
    `git add docs/reports/bondarev.md && git commit -m "docs(report): Bondarev review" && git push origin HEAD`
 
 ### Запрет:
