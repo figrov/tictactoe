@@ -30,9 +30,9 @@
 4. **Этап 3 — Технический контроль и Сборка (`build-controller` / Бондарев):**
    - Читает `STATE.md`, `SPEC_<feature>.md`, `ARCHITECTURE.md` и проверяет ключевые UI-файлы (`TicTacToeScreen.kt`, `Cell.kt`, `WinLine.kt`, `ScoreDisplay.kt`, `TicTacToeViewModel.kt`).
    - Запускает полную проверку сборки и компиляции всех тестов + сборку APK:
-     `./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug --console=plain`
+     `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease -q --console=plain`
    - Если сборка упала или в UI есть дефекты -> пишет разбор в `docs/reports/bondarev.md`, ставит статус `BUILD_FAILED` (возврат **Петровичу**) и пушит `docs/reports/bondarev.md` в Git.
-   - Если сборка APK и компиляция всех тестов 100% успешны -> пишет `docs/reports/bondarev.md`, ставит статус `READY_FOR_QA` (следующий: **Кузьмич**) и пушит `docs/reports/bondarev.md` в Git.
+   - Если сборка APK и все тесты `testDebugUnitTest` 100% успешны (`Exit code: 0`) -> пишет `docs/reports/bondarev.md` с обязательным указанием `Exit code: 0` и фактического результата тестов (Тимлиду запрещено принимать отчёт Бондарева без подтверждения реального прогона CI-команды), ставит статус `READY_FOR_QA` (следующий: **Кузьмич**) и пушит `docs/reports/bondarev.md` в Git.
 5. **Этап 4 — Тестирование и Автопилот-релиз (`qa-engineer` / Кузьмич):**
    - Читает `STATE.md`, `SPEC_<feature>.md`, `ARCHITECTURE.md`, `docs/reports/bondarev.md`.
    - Пишет и запускает тесты: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin --console=plain`.
