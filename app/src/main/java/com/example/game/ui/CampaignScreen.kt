@@ -180,20 +180,25 @@ fun CampaignMapScreen(
         CampaignLevelNodes(state, onIntent)
         
         // Play button layer
-        PressableButton(
-            text = "Играть",
-            onClick = { onIntent(UiIntent.CampaignPlayCurrent) },
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(24.dp)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .testTag(UiTags.BTN_PLAY_CURRENT),
-            enabled = state.campaignState.canPlayCurrent,
-            containerColor = AccentYellow,
-            contentColor = BgDark
-        )
+        ) {
+            PressableButton(
+                text = "Играть",
+                onClick = { onIntent(UiIntent.CampaignPlayCurrent) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .testTag(UiTags.BTN_PLAY_CURRENT),
+                enabled = state.campaignState.canPlayCurrent,
+                containerColor = AccentYellow,
+                contentColor = BgDark
+            )
+        }
     }
 }
 
@@ -210,12 +215,12 @@ fun CampaignLevelNodes(
             levelNumber = 1,
             isActive = true,
             isCompleted = state.campaignState.completedLevels.contains(1),
-            position = Pair(0.44f, 0.80f),
+            position = Pair(0.5f, 0.85f),
             onClick = { onIntent(UiIntent.CampaignLevelSelect(1)) },
             modifier = Modifier
                 .offset(
-                    x = (maxWidth * 0.44f - 28.dp),
-                    y = (maxHeight * 0.80f - 28.dp)
+                    x = (maxWidth * 0.5f - 28.dp),
+                    y = (maxHeight * 0.85f - 28.dp)
                 )
                 .testTag(UiTags.LEVEL_NODE_1)
         )
@@ -225,12 +230,12 @@ fun CampaignLevelNodes(
             levelNumber = 2,
             isActive = true,
             isCompleted = state.campaignState.completedLevels.contains(2),
-            position = Pair(0.36f, 0.68f),
+            position = Pair(0.3f, 0.70f),
             onClick = { onIntent(UiIntent.CampaignLevelSelect(2)) },
             modifier = Modifier
                 .offset(
-                    x = (maxWidth * 0.36f - 28.dp),
-                    y = (maxHeight * 0.68f - 28.dp)
+                    x = (maxWidth * 0.3f - 28.dp),
+                    y = (maxHeight * 0.70f - 28.dp)
                 )
                 .testTag(UiTags.LEVEL_NODE_2)
         )
@@ -240,12 +245,12 @@ fun CampaignLevelNodes(
             levelNumber = 3,
             isActive = state.campaignState.maxCompleted >= 3,
             isCompleted = state.campaignState.completedLevels.contains(3),
-            position = Pair(0.43f, 0.56f),
+            position = Pair(0.5f, 0.55f),
             onClick = { if (state.campaignState.maxCompleted >= 3) onIntent(UiIntent.CampaignLevelSelect(3)) },
             modifier = Modifier
                 .offset(
-                    x = (maxWidth * 0.43f - 28.dp),
-                    y = (maxHeight * 0.56f - 28.dp)
+                    x = (maxWidth * 0.5f - 28.dp),
+                    y = (maxHeight * 0.55f - 28.dp)
                 )
                 .testTag(UiTags.LEVEL_NODE_3)
         )
@@ -255,12 +260,12 @@ fun CampaignLevelNodes(
             levelNumber = 4,
             isActive = state.campaignState.maxCompleted >= 4,
             isCompleted = state.campaignState.completedLevels.contains(4),
-            position = Pair(0.62f, 0.48f),
+            position = Pair(0.7f, 0.40f),
             onClick = { if (state.campaignState.maxCompleted >= 4) onIntent(UiIntent.CampaignLevelSelect(4)) },
             modifier = Modifier
                 .offset(
-                    x = (maxWidth * 0.62f - 28.dp),
-                    y = (maxHeight * 0.48f - 28.dp)
+                    x = (maxWidth * 0.7f - 28.dp),
+                    y = (maxHeight * 0.40f - 28.dp)
                 )
                 .testTag(UiTags.LEVEL_NODE_4)
         )
@@ -270,12 +275,12 @@ fun CampaignLevelNodes(
             levelNumber = 5,
             isActive = state.campaignState.maxCompleted >= 5,
             isCompleted = state.campaignState.completedLevels.contains(5),
-            position = Pair(0.48f, 0.41f),
+            position = Pair(0.5f, 0.25f),
             onClick = { if (state.campaignState.maxCompleted >= 5) onIntent(UiIntent.CampaignLevelSelect(5)) },
             modifier = Modifier
                 .offset(
-                    x = (maxWidth * 0.48f - 28.dp),
-                    y = (maxHeight * 0.41f - 28.dp)
+                    x = (maxWidth * 0.5f - 28.dp),
+                    y = (maxHeight * 0.25f - 28.dp)
                 )
                 .testTag(UiTags.LEVEL_NODE_5)
         )
@@ -285,12 +290,12 @@ fun CampaignLevelNodes(
             levelNumber = 6,
             isActive = state.campaignState.maxCompleted >= 6,
             isCompleted = state.campaignState.completedLevels.contains(6),
-            position = Pair(0.58f, 0.33f),
+            position = Pair(0.3f, 0.10f),
             onClick = { if (state.campaignState.maxCompleted >= 6) onIntent(UiIntent.CampaignLevelSelect(6)) },
             modifier = Modifier
                 .offset(
-                    x = (maxWidth * 0.58f - 28.dp),
-                    y = (maxHeight * 0.33f - 28.dp)
+                    x = (maxWidth * 0.3f - 28.dp),
+                    y = (maxHeight * 0.10f - 28.dp)
                 )
                 .testTag(UiTags.LEVEL_NODE_6)
         )
@@ -300,12 +305,12 @@ fun CampaignLevelNodes(
             levelNumber = 7,
             isActive = state.campaignState.maxCompleted >= 7,
             isCompleted = state.campaignState.completedLevels.contains(7),
-            position = Pair(0.64f, 0.25f),
+            position = Pair(0.5f, 0.05f),
             onClick = { if (state.campaignState.maxCompleted >= 7) onIntent(UiIntent.CampaignLevelSelect(7)) },
             modifier = Modifier
                 .offset(
-                    x = (maxWidth * 0.64f - 28.dp),
-                    y = (maxHeight * 0.25f - 28.dp)
+                    x = (maxWidth * 0.5f - 28.dp),
+                    y = (maxHeight * 0.05f - 28.dp)
                 )
                 .testTag(UiTags.LEVEL_NODE_7)
         )
@@ -353,7 +358,7 @@ fun CampaignLevelNode(
                 isCompleted -> {
                     // Checkmark for completed levels
                     Image(
-                        painter = painterResource(id = com.example.game.R.drawable.check),
+                        painter = painterResource(id = com.example.game.R.drawable.ic_saga_check),
                         contentDescription = "Уровень пройден",
                         modifier = Modifier.size(32.dp)
                     )
@@ -361,7 +366,7 @@ fun CampaignLevelNode(
                 !isActive -> {
                     // Lock for locked levels
                     Image(
-                        painter = painterResource(id = com.example.game.R.drawable.lock),
+                        painter = painterResource(id = com.example.game.R.drawable.ic_saga_lock),
                         contentDescription = "Уровень заблокирован",
                         modifier = Modifier.size(24.dp)
                     )

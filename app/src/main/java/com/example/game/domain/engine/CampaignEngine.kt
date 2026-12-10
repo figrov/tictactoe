@@ -79,15 +79,8 @@ object CampaignEngine {
             return GameRules.applyMove(board, index, player)
         }
         
-        val levelInfo = getLevelInfo(
-            when (levelType) {
-                LevelType.VANISHING_3X3 -> 2
-                LevelType.VANISHING_5X5 -> 4
-                LevelType.VANISHING_9X9 -> 6
-                else -> throw IllegalArgumentException("Invalid vanishing level")
-            }
-        )
-        
+        // Убираем привязку к номерам уровней, используем только LevelType
+        val levelInfo = LevelInfo.all().first { it.type == levelType }
         val maxFigures = levelInfo.maxFigures ?: return null
         val playerFigures = board.withIndex().filter { it.value == CellState.fromPlayer(player) }
         
