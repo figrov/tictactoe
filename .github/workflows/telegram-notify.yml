@@ -48,13 +48,21 @@ jobs:
 
           def post_telegram(method, body_bytes, content_type):
               path = f"/bot{token}/{method}"
+              net_attempt = 0
               while True:
-                  conn = http.client.HTTPSConnection(tg_host, 443, timeout=20)
+                  conn = http.client.HTTPSConnection(tg_host, 443, timeout=25)
                   try:
                       conn.request("POST", path, body=body_bytes, headers={"Content-Type": content_type})
                       resp = conn.getresponse()
                       raw_resp = resp.read().decode("utf-8", errors="replace")
                       status = resp.status
+                  except (ConnectionResetError, TimeoutError, OSError) as net_err:
+                      net_attempt += 1
+                      if net_attempt >= 3:
+                          raise
+                      print(f"Сетевой сбой ({net_err}), повтор {net_attempt}/3 через 3 сек...")
+                      time.sleep(3.0)
+                      continue
                   finally:
                       conn.close()
 
@@ -74,7 +82,7 @@ jobs:
                   if not data.get("ok"):
                       raise RuntimeError(f"Telegram API error: {data}")
 
-                  time.sleep(3.2)
+                  time.sleep(2.5)
                   return
 
           def send_tg_text(text_chunk):
@@ -112,7 +120,6 @@ jobs:
                   stderr=subprocess.DEVNULL
               ).returncode == 0
 
-              # При ручном запуске отправляем все текущие файлы, при push — только изменённые в коммите
               if event_name == "workflow_dispatch" or not has_parent:
                   cmd = ["git", "ls-files", "--"] + paths
               else:
@@ -139,7 +146,7 @@ jobs:
               sent_count += 1
               print(f"Отправлен отчёт: {file_path}")
 
-          # 2. Отправляем скриншоты из docs/screens/
+          # 2. Отправляем скриншоты из docs/screens/ (максимум 8 значимых)
           changed_reports = get_target_files(["docs/reports/"])
           is_final_approved = False
           if "docs/reports/timlead.md" in changed_reports and os.path.exists("docs/reports/timlead.md"):
@@ -149,9 +156,10 @@ jobs:
 
           if is_final_approved:
               screen_files = subprocess.check_output(["git", "ls-files", "--", "docs/screens/"], text=True).strip().splitlines()
-              print(f"Финальный отчёт [APPROVED]: прикрепляем все актуальные скриншоты ({len(screen_files)} шт.)")
+              screen_files = screen_files[-8:]
+              print(f"Финальный отчёт [APPROVED]: прикрепляем значимые скриншоты ({len(screen_files)} шт.)")
           else:
-              screen_files = get_target_files(["docs/screens/"])
+              screen_files = get_target_files(["docs/screens/"])[-8:]
 
           for img_path in screen_files:
               if not os.path.exists(img_path):
