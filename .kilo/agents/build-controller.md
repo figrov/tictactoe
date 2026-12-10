@@ -27,7 +27,7 @@ permission:
    - **Память и корутины:** нет утечек `Context`, `viewModelScope` и `SavedStateHandle` работают без бесконечных блокирующих циклов.
    - **Безопасность:** нет небезопасных `!!` и необработанных исключений.
 3. Запусти тихую контрольную сборку:
-   `./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleDebug -q --console=plain`
+   `./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin assembleRelease -q --console=plain`
 4. Перезапиши `docs/reports/bondarev.md` (800–1300 символов, начинай с **«Я контролёр сборки Бондарев...»**, формат: `Статус сборки: [OK / FAILED]` + нумерованный список `[CRITICAL / MAJOR / MINOR] файл:строка — Проблема / Что сделать`).
 5. Обнови `docs/STATE.md` (`BUILD_FAILED` -> `android-dev` или `READY_FOR_QA` -> `qa-engineer`) и запушь **только свой отчёт**:
    `git add docs/reports/bondarev.md && git commit -m "docs(report): Bondarev review" && git push origin HEAD`
