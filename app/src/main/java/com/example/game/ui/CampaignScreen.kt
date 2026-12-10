@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -34,6 +36,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -123,66 +127,73 @@ fun CampaignMapScreen(
             modifier = Modifier.fillMaxSize()
         )
         
-        // HUD
+        // HUD Layer
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top
         ) {
-            // Hearts and progress
-            Row(
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                colors = CardDefaults.cardColors(containerColor = Color(0xCC101820)),
+                shape = RoundedCornerShape(16.dp)
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(id = com.example.game.R.drawable.heart),
-                        contentDescription = "Сердце",
-                        modifier = Modifier.size(24.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = com.example.game.R.drawable.heart),
+                            contentDescription = "Сердце",
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = state.heartsCount,
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag(UiTags.HEARTS_COUNT)
+                        )
+                    }
                     Text(
-                        text = state.heartsCount,
-                        color = Color.White,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.testTag(UiTags.HEARTS_COUNT)
+                        text = state.levelsProgress,
+                        color = SecondaryText,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag(UiTags.LEVELS_PROGRESS)
                     )
                 }
-                Text(
-                    text = state.levelsProgress,
-                    color = SecondaryText,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.testTag(UiTags.LEVELS_PROGRESS)
-                )
             }
-            
-            Spacer(modifier = Modifier.height(32.dp))
-            
-            // Level nodes
-            CampaignLevelNodes(state, onIntent)
-            
-            Spacer(modifier = Modifier.height(32.dp))
-            
-            // Play button
-            PressableButton(
-                text = "Играть",
-                onClick = { onIntent(UiIntent.CampaignPlayCurrent) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .testTag(UiTags.BTN_PLAY_CURRENT),
-                enabled = state.campaignState.canPlayCurrent,
-                containerColor = AccentYellow,
-                contentColor = BgDark
-            )
         }
+        
+        // Level nodes layer
+        CampaignLevelNodes(state, onIntent)
+        
+        // Play button layer
+        PressableButton(
+            text = "Играть",
+            onClick = { onIntent(UiIntent.CampaignPlayCurrent) },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(24.dp)
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .testTag(UiTags.BTN_PLAY_CURRENT),
+            enabled = state.campaignState.canPlayCurrent,
+            containerColor = AccentYellow,
+            contentColor = BgDark
+        )
     }
 }
 
@@ -191,7 +202,7 @@ fun CampaignLevelNodes(
     state: CampaignUiState,
     onIntent: (UiIntent) -> Unit
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize()
     ) {
         // Level 1 - Active
@@ -199,9 +210,14 @@ fun CampaignLevelNodes(
             levelNumber = 1,
             isActive = true,
             isCompleted = state.campaignState.completedLevels.contains(1),
-            position = Pair(0.48f, 0.86f),
+            position = Pair(0.44f, 0.80f),
             onClick = { onIntent(UiIntent.CampaignLevelSelect(1)) },
-            modifier = Modifier.testTag(UiTags.LEVEL_NODE_1)
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.44f - 28.dp),
+                    y = (maxHeight * 0.80f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_1)
         )
         
         // Level 2 - Active
@@ -209,22 +225,90 @@ fun CampaignLevelNodes(
             levelNumber = 2,
             isActive = true,
             isCompleted = state.campaignState.completedLevels.contains(2),
-            position = Pair(0.38f, 0.75f),
+            position = Pair(0.36f, 0.68f),
             onClick = { onIntent(UiIntent.CampaignLevelSelect(2)) },
-            modifier = Modifier.testTag(UiTags.LEVEL_NODE_2)
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.36f - 28.dp),
+                    y = (maxHeight * 0.68f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_2)
         )
         
-        // Levels 3-7 - Locked
-        for (i in 3..7) {
-            CampaignLevelNode(
-                levelNumber = i,
-                isActive = i <= state.campaignState.maxCompleted,
-                isCompleted = state.campaignState.completedLevels.contains(i),
-                position = getLevelPosition(i),
-                onClick = { if (i <= state.campaignState.maxCompleted) onIntent(UiIntent.CampaignLevelSelect(i)) },
-                modifier = Modifier.testTag(UiTags.LEVEL_NODE_1.replace("1", i.toString()))
-            )
-        }
+        // Level 3 - Locked
+        CampaignLevelNode(
+            levelNumber = 3,
+            isActive = state.campaignState.maxCompleted >= 3,
+            isCompleted = state.campaignState.completedLevels.contains(3),
+            position = Pair(0.43f, 0.56f),
+            onClick = { if (state.campaignState.maxCompleted >= 3) onIntent(UiIntent.CampaignLevelSelect(3)) },
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.43f - 28.dp),
+                    y = (maxHeight * 0.56f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_3)
+        )
+        
+        // Level 4 - Locked
+        CampaignLevelNode(
+            levelNumber = 4,
+            isActive = state.campaignState.maxCompleted >= 4,
+            isCompleted = state.campaignState.completedLevels.contains(4),
+            position = Pair(0.62f, 0.48f),
+            onClick = { if (state.campaignState.maxCompleted >= 4) onIntent(UiIntent.CampaignLevelSelect(4)) },
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.62f - 28.dp),
+                    y = (maxHeight * 0.48f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_4)
+        )
+        
+        // Level 5 - Locked
+        CampaignLevelNode(
+            levelNumber = 5,
+            isActive = state.campaignState.maxCompleted >= 5,
+            isCompleted = state.campaignState.completedLevels.contains(5),
+            position = Pair(0.48f, 0.41f),
+            onClick = { if (state.campaignState.maxCompleted >= 5) onIntent(UiIntent.CampaignLevelSelect(5)) },
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.48f - 28.dp),
+                    y = (maxHeight * 0.41f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_5)
+        )
+        
+        // Level 6 - Locked
+        CampaignLevelNode(
+            levelNumber = 6,
+            isActive = state.campaignState.maxCompleted >= 6,
+            isCompleted = state.campaignState.completedLevels.contains(6),
+            position = Pair(0.58f, 0.33f),
+            onClick = { if (state.campaignState.maxCompleted >= 6) onIntent(UiIntent.CampaignLevelSelect(6)) },
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.58f - 28.dp),
+                    y = (maxHeight * 0.33f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_6)
+        )
+        
+        // Level 7 - Locked
+        CampaignLevelNode(
+            levelNumber = 7,
+            isActive = state.campaignState.maxCompleted >= 7,
+            isCompleted = state.campaignState.completedLevels.contains(7),
+            position = Pair(0.64f, 0.25f),
+            onClick = { if (state.campaignState.maxCompleted >= 7) onIntent(UiIntent.CampaignLevelSelect(7)) },
+            modifier = Modifier
+                .offset(
+                    x = (maxWidth * 0.64f - 28.dp),
+                    y = (maxHeight * 0.25f - 28.dp)
+                )
+                .testTag(UiTags.LEVEL_NODE_7)
+        )
     }
 }
 
@@ -237,38 +321,61 @@ fun CampaignLevelNode(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = modifier
-            .offset(
-                x = (position.first * 300 - 24).dp,
-                y = (position.second * 400 - 24).dp
-            )
-            .size(48.dp)
+            .size(56.dp)
             .clickable(
                 enabled = isActive,
                 onClick = onClick
             ),
         contentAlignment = Alignment.Center
     ) {
-        val iconRes = when {
-            isCompleted -> com.example.game.R.drawable.check
-            !isActive -> com.example.game.R.drawable.lock
-            else -> com.example.game.R.drawable.house
-        }
-        
+        // Background circle with border
         Box(
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier
+                .size(56.dp)
+                .background(
+                    color = when {
+                        isCompleted -> Color(0xFF4FC3F7) // Blue for completed
+                        isActive -> Color(0xFFFEE715) // Yellow for available
+                        else -> Color(0xFF37474F) // Dark gray for locked
+                    },
+                    shape = RoundedCornerShape(50)
+                )
+                .border(
+                    width = 3.dp,
+                    color = Color.White,
+                    shape = RoundedCornerShape(50)
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Image(
-                painter = painterResource(id = iconRes),
-                contentDescription = when {
-                    isCompleted -> "Уровень пройден"
-                    !isActive -> "Уровень заблокирован"
-                    else -> "Текущий уровень"
-                },
-                modifier = Modifier.size(24.dp)
-            )
+            when {
+                isCompleted -> {
+                    // Checkmark for completed levels
+                    Image(
+                        painter = painterResource(id = com.example.game.R.drawable.check),
+                        contentDescription = "Уровень пройден",
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+                !isActive -> {
+                    // Lock for locked levels
+                    Image(
+                        painter = painterResource(id = com.example.game.R.drawable.lock),
+                        contentDescription = "Уровень заблокирован",
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                else -> {
+                    // Level number for available levels
+                    Text(
+                        text = levelNumber.toString(),
+                        color = Color.Black,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
         }
     }
 }
@@ -405,6 +512,26 @@ fun GameBoardSection(
 
         // Action buttons
         if (state.isGameOver) {
+            // Check if next level is available and show "Next Level" button
+            if (state.selectedLevel != null && state.selectedLevel!!.number < 7 && 
+                state.campaignState.completedLevels.contains(state.selectedLevel!!.number)) {
+                PressableButton(
+                    text = "Следующий уровень",
+                    onClick = { 
+                        // Move to next level
+                        val nextLevelNumber = state.selectedLevel!!.number + 1
+                        onIntent(UiIntent.CampaignLevelSelect(nextLevelNumber))
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_next_level"),
+                    containerColor = AccentBlue,
+                    contentColor = Color.White
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+            
             PressableButton(
                 text = "Сыграть ещё",
                 onClick = { onIntent(UiIntent.Rematch) },

@@ -11,6 +11,7 @@ import com.example.game.domain.model.CellState
 import com.example.game.domain.model.Difficulty
 import com.example.game.domain.model.GameMode
 import com.example.game.domain.model.GameStatus
+import com.example.game.domain.model.LevelInfo
 import com.example.game.domain.model.LevelResult
 import com.example.game.domain.model.LevelType
 import com.example.game.domain.model.Player
@@ -33,6 +34,8 @@ class CampaignViewModel(
 
     private val _uiState = MutableStateFlow(restoreState())
     val uiState: StateFlow<CampaignUiState> = _uiState.asStateFlow()
+    
+    private var selectedLevel: LevelInfo? = null
 
     init {
         resumePendingBotMoveIfNeeded()
@@ -135,6 +138,9 @@ when (intent) {
         val current = _uiState.value
         if (!current.campaignState.canPlayCurrent) return
         
+        // Get level info for current level
+        selectedLevel = CampaignEngine.getLevelInfo(current.campaignState.currentLevel.coerceIn(1, 7))
+        
         _uiState.value = current.copy(
             currentScreen = GameScreen.GameBoard,
             board = emptyBoard(),
@@ -143,7 +149,8 @@ when (intent) {
             gameMode = GameMode.PVE,
             difficulty = Difficulty.MEDIUM,
             xMoves = emptyList(),
-            oMoves = emptyList()
+            oMoves = emptyList(),
+            selectedLevel = selectedLevel
         )
         maybeScheduleBotMove()
     }
@@ -181,6 +188,7 @@ when (intent) {
     private fun handleCampaignLevelSelect(levelNumber: Int) {
         val current = _uiState.value
         val levelInfo = CampaignEngine.getLevelInfo(levelNumber)
+        selectedLevel = levelInfo
         
         _uiState.value = current.copy(
             currentScreen = GameScreen.GameBoard,

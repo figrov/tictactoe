@@ -65,6 +65,12 @@ object CampaignEngine {
         levelType: LevelType,
         moveHistory: List<Int> = emptyList()
     ): List<CellState>? {
+        // Для классического уровня 1 механика FIFO не применяется
+        if (levelType == LevelType.CLASSIC_3X3) {
+            return GameRules.applyMove(board, index, player)
+        }
+        
+        // Для исчезающих уровней применяем механику FIFO при необходимости
         if (levelType !in listOf(
             LevelType.VANISHING_3X3,
             LevelType.VANISHING_5X5,

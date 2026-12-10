@@ -10,6 +10,7 @@ import com.example.game.domain.model.LevelInfo
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
 
 class CampaignEngineTest {
@@ -79,30 +80,42 @@ class CampaignEngineTest {
 
     @Test
     fun `FIFO механика для уровня 2`() = runTest {
+        // Простая ситуация: на доске 3 фигуры X, делаем 4-й ход
         val board = listOf(
-            CellState.X, CellState.O, CellState.X,
-            CellState.O, CellState.X, CellState.EMPTY, // index=5 должен быть пустым
-            CellState.X, CellState.O, CellState.X
+            CellState.X, CellState.EMPTY, CellState.EMPTY,
+            CellState.EMPTY, CellState.X, CellState.EMPTY,
+            CellState.EMPTY, CellState.EMPTY, CellState.X
         )
         
-        // Оцениваем поле с механикой FIFO для уровня 2
+        // История ходов X: первые 3 хода были в позициях 0, 4, 8
+        val xMoveHistory = listOf(0, 4, 8)
+        
+        // Делаем 4-й ход в позицию 1
         val result = CampaignEngine.evaluateVanishingBoard(
             board = board,
             player = Player.X,
-            index = 5, // 4-й ход X
-            levelType = LevelType.VANISHING_3X3
+            index = 1, // 4-й ход X
+            levelType = LevelType.VANISHING_3X3,
+            moveHistory = xMoveHistory
         )
         
-        // Должна остаться только 3 фигуры X (последние 3)
+        // Должна остаться только 3 фигуры X (последние 3: 4, 8, 1)
+        assertNotNull(result)
         assertEquals(3, result?.count { it == CellState.X })
-        assertTrue(result?.contains(CellState.X) == true)
+        assertEquals(CellState.EMPTY, result?.get(0)) // Позиция 0 должна быть пустой (удалена)
+        assertEquals(CellState.X, result?.get(1)) // Новая позиция 1
+        assertEquals(CellState.X, result?.get(4)) // Позиция 4 должна остаться
+        assertEquals(CellState.X, result?.get(8)) // Позиция 8 должна остаться
     }
+
+
 
     @Test
     fun `FIFO не применяется для уровня 1`() = runTest {
+        // На уровне 1 (классический) должно оставаться 6 фигур X (без механики FIFO)
         val board = listOf(
             CellState.X, CellState.O, CellState.X,
-            CellState.O, CellState.X, CellState.EMPTY, // index=5 должен быть пустым
+            CellState.O, CellState.X, CellState.EMPTY,
             CellState.X, CellState.O, CellState.X
         )
         
@@ -115,27 +128,11 @@ class CampaignEngineTest {
         )
         
         // Все фигуры должны остаться
+        assertNotNull(result)
         assertEquals(9, result?.size)
-        assertEquals(5, result?.count { it == CellState.X }) // Все 5 фигур X
-    }
-
-    @Test
-    fun `максимальное количество фигур для уровня 2`() = runTest {
-        val board = listOf(
-            CellState.X, CellState.O, CellState.EMPTY,
-            CellState.O, CellState.X, CellState.O,
-            CellState.X, CellState.O, CellState.EMPTY
-        )
+        assertEquals(6, result?.count { it == CellState.X }) // 6 фигур X (5 существующих + 1 новый)
         
-        // Добавляем 4-ю фигуру X
-        val result = CampaignEngine.evaluateVanishingBoard(
-            board = board,
-            player = Player.X,
-            index = 8, // 4-й ход X
-            levelType = LevelType.VANISHING_3X3
-        )
-        
-        // Должна остаться только 3 фигуры X
-        assertEquals(3, result?.count { it == CellState.X })
+        // Проверим, что позиция 5 действительно изменилась
+        assertEquals(CellState.X, result?.get(5)) // Позиция 5 должна быть X
     }
 }
