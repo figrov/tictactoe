@@ -35,7 +35,7 @@
 
 ### 3.3. Кнопка «Играть»
 - **Позиционирование:** `Alignment.BottomCenter`.
-- **Отступы:** `padding(horizontal = 24.dp, vertical = 16.dp)` + `navigationBarsPadding()`.
+- **Отступы:** `padding(horizontal = 24.dp, vertical = 16.dp)` + `navigationBarsPadding`.
 - **Локализация:** "Играть" (RU).
 
 ### 3.4. Теги (testTag)
@@ -52,6 +52,10 @@
 - `btn_to_map`
 - `btn_next_level`
 - `btn_rematch`
+- `game_board`
+- `status_text`
+- `x_moves`
+- `o_moves`
 
 ### 3.5. Игровой HUD и экраны завершения (In-game UI)
 - **Игровой HUD (верхняя панель):**
@@ -91,10 +95,46 @@
 | **AC-10** | Экран Ничьей | Уровень завершен ничьей | Визуальный осмотр | Показана плашка ничьей и кнопки «Заново» / «На карту» |
 | **AC-11** | Блокировка реванша | Жизни = 0 | Произошло поражение | Кнопка «Заново» заблокирована/скрыта, доступен переход на карту |
 
-## 6. План реализации
-1. [ ] Рефакторинг `CampaignEngine.kt`: убрать привязку `VANISHING` к ID уровней.
-2. [ ] Обновление `getLevelPosition` в `CampaignScreen.kt` (или вынос в константы).
-3. [ ] Исправление `CampaignLevelNodes` (использование `getLevelPosition` и `offset`).
-4. [ ] Рефакторинг `CampaignMapScreen` (Layout кнопки и `navigationBarsPadding`).
-5. [ ] Замена иконок на тематические (если требуется).
-6. [ ] Проверка `testTag` и локализации.
+## 6. Раунд 2: Исправление критических дефектов
+
+### AC-12: HUD жизней без дублирования
+- В HUD (и на карте, и в игровом экране) рядом с векторной иконкой `R.drawable.heart` выводится ТОЛЬКО число `campaignState.lives.toString()` (без emoji).
+- При проигрыше показывается бейдж `-1 ❤️` (отдельный элемент, рядом с числом жизней).
+- Между числом жизней и заголовком уровня (`Уровень N • Название`) достаточный отступ (не менее 12dp), текст не прилипает к цифре.
+- `testTag` `hearts_count` остаётся на тексте с числом.
+
+### AC-13: Корректный диалог при победе бота
+- `is GameStatus.Win` с `winner == state.playerSide` → показывается `WinDialog` («Победа! Уровень пройден! (+1 ❤️)»).
+- `is GameStatus.Win` с `winner != state.playerSide` → показывается `LossDialog` («Поражение! Потеряна 1 жизнь (-1 ❤️)»).
+- В `CampaignViewModel.applyScore`: `xWins` инкрементируется ТОЛЬКО при `winner == Player.X`, `oWins` — ТОЛЬКО при `winner == Player.O`.
+
+### AC-14: Переход на следующий уровень только через карту
+- Из `WinDialog` убрана кнопка «Следующий уровень». Остается одна кнопка «На карту» (`btn_to_map`).
+- Логика узлов в `CampaignLevelNodes` для узла N:
+  - `isCompleted = state.campaignState.completedLevels.contains(N)` → синий круг с `ic_saga_check`.
+  - `isCurrent = !isCompleted && (N == state.campaignState.currentLevel) && state.campaignState.lives > 0` → жёлтый круг с цифрой N, кликабельный.
+  - Иначе → серый круг с `ic_saga_lock`, некликабельный.
+- Счётчик прогресса в HUD карты: `${state.campaignState.completedLevels.size}/7`.
+
+### AC-15: Бот учитывает исчезающие фигуры
+- `BotEngine` при выборе хода на уровне с `LevelType.VANISHING_*` проверяет поле ПОСЛЕ удаления исчезающей фигуры (через `CampaignEngine.evaluateVanishingBoard` или симуляцию).
+- `findWinningMove` и `minimax`/`mediumMove` учитывают, что 4-й ход стирает 1-ю фигуру — бот не пытается достроить линию из клетки, которая исчезнет.
+- Для этого `BotEngine.chooseMove` должен принимать дополнительные параметры: `levelType: LevelType?` и `moveHistory: List<Int>` (или функция симуляции).
+
+### AC-16: Обновлённые тесты и скриншоты
+- Тесты покрывают: победу на Уровне 1 (узел 1 синий с галочкой, узел 2 жёлтый доступный), поражение от бота на Уровне 2 (LossDialog, жизни -1), ничью (DrawDialog), 0 жизней.
+- В `docs/screens/` сохранены 5–7 ключевых скриншотов.
+
+## 7. План реализации
+1. [ ] **[Round 1]** Рефакторинг `CampaignEngine.kt`: убрать привязку `VANISHING` к ID уровней.
+2. [ ] **[Round 1]** Обновление `getLevelPosition` в `CampaignScreen.kt` (или вынос в константы).
+3. [ ] **[Round 1]** Исправление `CampaignLevelNodes` (использование `getLevelPosition` и `offset`).
+4. [ ] **[Round 1]** Рефакторинг `CampaignMapScreen` (Layout кнопки и `navigationBarsPadding`).
+5. [ ] **[Round 1]** Замена иконок на тематические (если требуется).
+6. [ ] **[Round 1]** Проверка `testTag` и локализации.
+7. [ ] **[Round 2]** Исправление дублирования сердечек в HUD (`CampaignUiState.kt` и `CampaignScreen.kt`).
+8. [ ] **[Round 2]** Исправление логики `applyScore` и выбора диалога (`Win` vs `Loss`) в `CampaignViewModel.kt`.
+9. [ ] **[Round 2]** Рефакторинг `WinDialog` (удаление кнопки "Следующий уровень" и исправление `onIntent` бага).
+10. [ ] **[Round 2]** Обновление логики узлов карты (`CampaignLevelNodes`) и HUD прогресса.
+11. [ ] **[Round 2]** Доработка `BotEngine.kt` для учета исчезающих фигур.
+12. [ ] **[Round 2]** Написание/обновление тестов и генерация новых скриншотов.

@@ -260,7 +260,7 @@ when (intent) {
                 )
                 next.copy(
                     campaignState = newCampaignState,
-                    xWins = next.xWins + 1,
+                    xWins = if (status.winner == Player.X) next.xWins + 1 else next.xWins,
                     oWins = if (status.winner == Player.O) next.oWins + 1 else next.oWins
                 )
             }
@@ -301,7 +301,13 @@ when (intent) {
 
             val botPlayer = afterDelay.botPlayer
             val move = withContext(botDispatcher) {
-                botEngine.chooseMove(afterDelay.board, activeDifficulty, botPlayer)
+                botEngine.chooseMove(
+                    afterDelay.board,
+                    activeDifficulty,
+                    botPlayer,
+                    levelType = afterDelay.selectedLevel?.type,
+                    moveHistory = if (botPlayer == Player.X) afterDelay.xMoves else afterDelay.oMoves
+                )
             }
             val latest = _uiState.value
             val latestPlaying = latest.status as? GameStatus.Playing

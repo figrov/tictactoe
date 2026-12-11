@@ -122,9 +122,13 @@ abstract class UpdateDocsScreensTask : DefaultTask() {
         }
         val inDir = snapshotsDir.orNull?.asFile
         if (inDir != null && inDir.exists()) {
-            inDir.listFiles()?.filter { it.extension == "png" }?.forEach { png ->
-                png.copyTo(File(outDir, png.name), overwrite = true)
-            }
+            // Копируем только ключевые скриншоты текущей активной фичи (FEAT-04 R2).
+            // Регрессионные скриншоты (RegressionSnapshotsTest) в docs/screens/ не попадают.
+            inDir.listFiles()
+                ?.filter { it.extension == "png" && it.name.contains("feat04_") }
+                ?.forEach { png ->
+                    png.copyTo(File(outDir, png.name), overwrite = true)
+                }
         }
     }
 }

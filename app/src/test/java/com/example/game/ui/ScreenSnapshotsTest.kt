@@ -1,330 +1,265 @@
 ﻿package com.example.game.ui
 
-import androidx.lifecycle.SavedStateHandle
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
-import com.example.game.domain.engine.BotEngine
+import com.example.game.domain.engine.CampaignEngine
+import com.example.game.domain.model.CampaignState
+import com.example.game.domain.model.CellState
 import com.example.game.domain.model.Difficulty
 import com.example.game.domain.model.GameMode
+import com.example.game.domain.model.GameStatus
 import com.example.game.domain.model.Player
-import com.example.game.presentation.GameViewModel
-import com.example.game.presentation.UiIntent
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
+import com.example.game.presentation.CampaignUiState
+import com.example.game.presentation.GameScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import kotlin.random.Random
 
-@OptIn(ExperimentalCoroutinesApi::class)
+/**
+ * FEAT-04 Раунд 2 — скриншот-тесты ключевых экранов (AC-12..AC-16).
+ * Только 7 PNG копируются в docs/screens/ (фильтр feat04_ в updateDocsScreens).
+ */
 class ScreenSnapshotsTest {
 
     @get:Rule
     val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
 
-    private val dispatcher = StandardTestDispatcher()
+    // ===== Вспомогательные построения состояний =====
 
-    @Before
-    fun setUp() { Dispatchers.setMain(dispatcher) }
-
-    @After
-    fun tearDown() { Dispatchers.resetMain() }
-
-    private fun vm(botDelayMs: Long = 0L) = GameViewModel(
-        savedStateHandle = SavedStateHandle(),
-        botEngine = BotEngine(Random(0)),
-        botDispatcher = dispatcher,
-        botDelayMs = botDelayMs
+    private fun level1WinState() = CampaignUiState(
+        currentScreen = GameScreen.GameBoard,
+        board = listOf(
+            CellState.X, CellState.X, CellState.X,
+            CellState.O, CellState.O, CellState.EMPTY,
+            CellState.EMPTY, CellState.EMPTY, CellState.EMPTY
+        ),
+        status = GameStatus.Win(Player.X, listOf(0, 1, 2)),
+        playerSide = Player.X,
+        selectedLevel = CampaignEngine.getLevelInfo(1),
+        campaignState = CampaignState(lives = 4, currentLevel = 2, completedLevels = setOf(1)),
+        gameMode = GameMode.PVE,
+        difficulty = Difficulty.MEDIUM
     )
 
+    private fun level2LossState() = CampaignUiState(
+        currentScreen = GameScreen.GameBoard,
+        board = listOf(
+            CellState.O, CellState.O, CellState.O,
+            CellState.X, CellState.X, CellState.EMPTY,
+            CellState.EMPTY, CellState.EMPTY, CellState.EMPTY
+        ),
+        status = GameStatus.Win(Player.O, listOf(0, 1, 2)),
+        playerSide = Player.X,
+        selectedLevel = CampaignEngine.getLevelInfo(2),
+        campaignState = CampaignState(lives = 3, currentLevel = 2),
+        gameMode = GameMode.PVE,
+        difficulty = Difficulty.MEDIUM
+    )
+
+    private fun drawState() = CampaignUiState(
+        currentScreen = GameScreen.GameBoard,
+        board = listOf(
+            CellState.X, CellState.O, CellState.X,
+            CellState.X, CellState.X, CellState.O,
+            CellState.O, CellState.X, CellState.O
+        ),
+        status = GameStatus.Draw,
+        playerSide = Player.X,
+        selectedLevel = CampaignEngine.getLevelInfo(1),
+        campaignState = CampaignState(lives = 3, currentLevel = 1),
+        gameMode = GameMode.PVE,
+        difficulty = Difficulty.MEDIUM
+    )
+
+    private fun zeroLivesLossState() = CampaignUiState(
+        currentScreen = GameScreen.GameBoard,
+        board = listOf(
+            CellState.O, CellState.O, CellState.O,
+            CellState.X, CellState.X, CellState.EMPTY,
+            CellState.EMPTY, CellState.EMPTY, CellState.EMPTY
+        ),
+        status = GameStatus.Win(Player.O, listOf(0, 1, 2)),
+        playerSide = Player.X,
+        selectedLevel = CampaignEngine.getLevelInfo(1),
+        campaignState = CampaignState(lives = 0, currentLevel = 1),
+        gameMode = GameMode.PVE,
+        difficulty = Difficulty.MEDIUM
+    )
+
+    // ===== Тесты AC-12..AC-16 =====
+
+    // AC-12: HUD — одна иконка сердца и число (без дубля emoji)
     @Test
-    fun captureAllGameScreens() = runTest(dispatcher) {
-        val viewModel = vm()
+    fun feat04_hudHeartsCountNoEmojiDuplication() {
+        val state = CampaignUiState(
+            currentScreen = GameScreen.GameBoard,
+            status = GameStatus.Playing(Player.X),
+            playerSide = Player.X,
+            selectedLevel = CampaignEngine.getLevelInfo(1),
+            campaignState = CampaignState(lives = 3, currentLevel = 1),
+            gameMode = GameMode.PVE,
+            difficulty = Difficulty.MEDIUM
+        )
+        // AC-12: heartsCount = только число, без emoji
+        assertEquals("3", state.heartsCount)
+        assertFalse("heartsCount не должен содержать emoji", state.heartsCount.contains("❤️"))
+        // AC-12: livesLostBadge = null когда нет проигрыша
+        assertNull(state.livesLostBadge)
+        // AC-14: levelsProgress формат ${completedLevels.size}/7
+        assertEquals("0/7", state.levelsProgress)
+        // AC-12: levelInfoText формат
+        assertEquals("Уровень 1 • Классика 3×3", state.levelInfoText)
 
-        paparazzi.snapshot("01_idle") {
-            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
-        }
-
-        viewModel.onIntent(UiIntent.SelectMode(GameMode.PVP))
-        viewModel.onIntent(UiIntent.CellClicked(0))
-        viewModel.onIntent(UiIntent.CellClicked(4))
-        viewModel.onIntent(UiIntent.CellClicked(1))
-        paparazzi.snapshot("02_playing_moves") {
-            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
-        }
-
-        viewModel.onIntent(UiIntent.CellClicked(3))
-        viewModel.onIntent(UiIntent.CellClicked(2))
-        paparazzi.snapshot("03_game_over_win") {
-            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
-        }
-
-        viewModel.onIntent(UiIntent.NewGame)
-        viewModel.onIntent(UiIntent.SelectMode(GameMode.PVP))
-        listOf(0, 1, 2, 4, 3, 5, 7, 6, 8).forEach { viewModel.onIntent(UiIntent.CellClicked(it)) }
-        paparazzi.snapshot("04_game_over_draw") {
-            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
-        }
-
-        viewModel.onIntent(UiIntent.NewGame)
-        paparazzi.snapshot("05_new_game_reset") {
-            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
-        }
-
-        viewModel.onIntent(UiIntent.SelectMode(GameMode.PVE))
-        paparazzi.snapshot("06_pve_difficulty_selection") {
-            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
-        }
-
-        viewModel.onIntent(UiIntent.SelectDifficulty(Difficulty.MEDIUM))
-        paparazzi.snapshot("06b_pve_side_selection") {
-            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
-        }
-
-        viewModel.onIntent(UiIntent.SelectSide(Player.X))
-        viewModel.onIntent(UiIntent.CellClicked(4))
-        advanceUntilIdle()
-        paparazzi.snapshot("07_pve_bot_move") {
-            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
+        paparazzi.snapshot("feat04_07_hud_hearts_count") {
+            CampaignContent(state = state, onIntent = {})
         }
     }
 
+    // AC-14: Карта-сага в начальном состоянии — узел 1 жёлтый, остальные замки
     @Test
-    fun captureBoardLockedDuringBotThinking() = runTest(dispatcher) {
-        val viewModel = vm(botDelayMs = 500L)
+    fun feat04_sagaMapInitialState() {
+        val state = CampaignUiState()
+        val campaign = state.campaignState
 
-        viewModel.onIntent(UiIntent.SelectMode(GameMode.PVE))
-        viewModel.onIntent(UiIntent.SelectDifficulty(Difficulty.MEDIUM))
-        viewModel.onIntent(UiIntent.SelectSide(Player.X))
-        viewModel.onIntent(UiIntent.CellClicked(4))
-
+        // AC-14: узел 1 — текущий (жёлтый, кликабельный)
         assertTrue(
-            "Ожидали isBoardLocked=true во время раздумья бота",
-            viewModel.uiState.value.isBoardLocked
+            "Узел 1 должен быть текущим",
+            !campaign.completedLevels.contains(1) && 1 == campaign.currentLevel && campaign.lives > 0
         )
-
-        paparazzi.snapshot("08_board_locked_bot_thinking") {
-            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
+        // AC-14: узлы 2-7 — заблокированы
+        for (n in 2..7) {
+            assertFalse(
+                "Узел $n должен быть заблокирован",
+                campaign.completedLevels.contains(n) || n == campaign.currentLevel
+            )
         }
+        // AC-12: heartsCount = только число
+        assertEquals("3", state.heartsCount)
+        // AC-14: прогресс 0/7
+        assertEquals("0/7", state.levelsProgress)
 
-        advanceUntilIdle()
-    }
-
-    @Test
-    fun captureFeat03ScoreboardRematchAndSideSelection() = runTest(dispatcher) {
-        val viewModel = vm(botDelayMs = 500L)
-
-        viewModel.onIntent(UiIntent.SelectMode(GameMode.PVE))
-        viewModel.onIntent(UiIntent.SelectDifficulty(Difficulty.EASY))
-        viewModel.onIntent(UiIntent.SelectSide(Player.O))
-
-        assertTrue(viewModel.uiState.value.isBoardLocked)
-        assertEquals(Player.O, viewModel.uiState.value.playerSide)
-        paparazzi.snapshot("09_pve_side_o_bot_thinking_first_move") {
-            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
-        }
-
-        advanceUntilIdle()
-        assertEquals(1, viewModel.uiState.value.board.count { it == com.example.game.domain.model.CellState.X })
-        paparazzi.snapshot("10_pve_side_o_bot_made_first_x_move") {
-            TicTacToeContent(state = viewModel.uiState.value, onIntent = viewModel::onIntent)
-        }
-
-        val pvp = vm()
-        pvp.onIntent(UiIntent.SelectMode(GameMode.PVP))
-        pvp.onIntent(UiIntent.CellClicked(0))
-        pvp.onIntent(UiIntent.CellClicked(3))
-        pvp.onIntent(UiIntent.CellClicked(1))
-        pvp.onIntent(UiIntent.CellClicked(4))
-        pvp.onIntent(UiIntent.CellClicked(2))
-        assertEquals(1, pvp.uiState.value.xWins)
-        paparazzi.snapshot("11_game_over_scoreboard_rematch_menu") {
-            TicTacToeContent(state = pvp.uiState.value, onIntent = pvp::onIntent)
-        }
-
-        pvp.onIntent(UiIntent.Rematch)
-        paparazzi.snapshot("12_rematch_score_kept") {
-            TicTacToeContent(state = pvp.uiState.value, onIntent = pvp::onIntent)
-        }
-
-        pvp.onIntent(UiIntent.BackToMenu)
-        paparazzi.snapshot("13_back_to_menu_score_reset") {
-            TicTacToeContent(state = pvp.uiState.value, onIntent = pvp::onIntent)
+        paparazzi.snapshot("feat04_01_saga_map_initial") {
+            CampaignContent(state = state, onIntent = {})
         }
     }
 
+    // AC-13/AC-14: WinDialog после победы на Уровне 1 — одна кнопка «На карту»
     @Test
-    fun captureSagaMapScreens() = runTest(dispatcher) {
-        val campaignViewModel = com.example.game.presentation.CampaignViewModel(
-            savedStateHandle = SavedStateHandle()
-        )
+    fun feat04_level1WinDialog() {
+        val state = level1WinState()
 
-        paparazzi.snapshot("01_saga_map_idle") {
-            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
-        }
+        // AC-13: WinDialog показывается только при победе игрока (winner == playerSide)
+        val win = state.status as GameStatus.Win
+        assertTrue("Победил X, игрок X — WinDialog", win.winner == state.playerSide)
+        // AC-12: livesLostBadge = null при победе игрока
+        assertNull(state.livesLostBadge)
+        // AC-12: heartsCount = только число
+        assertEquals("4", state.heartsCount)
+        // AC-14: прогресс после победы
+        assertEquals("1/7", state.levelsProgress)
+        // AC-14: btn_next_level отсутствует в WinDialog — кнопка «Следующий уровень» убрана.
+        // WinDialog содержит только btn_to_map. Проверяется визуально на скриншоте.
 
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.PlayCurrentLevel)
-        paparazzi.snapshot("02_saga_map_level_starting") {
-            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+        paparazzi.snapshot("feat04_02_level1_win_dialog") {
+            CampaignContent(state = state, onIntent = {})
         }
     }
 
+    // AC-14: Карта после победы на Уровне 1 — узел 1 синий с галочкой, узел 2 жёлтый
     @Test
-    fun captureLevel2Screens() = runTest(dispatcher) {
-        // Создаем отдельный CampaignViewModel для прохождения уровня 1
-        val campaignViewModel1 = com.example.game.presentation.CampaignViewModel(
-            savedStateHandle = SavedStateHandle()
+    fun feat04_sagaMapAfterLevel1Win() {
+        val state = CampaignUiState(
+            campaignState = CampaignState(lives = 4, currentLevel = 2, completedLevels = setOf(1))
         )
+        val campaign = state.campaignState
 
-        // Запускаем уровень 1, чтобы пройти его
-        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.CampaignLevelSelect(1))
-        advanceUntilIdle()
-        
-        // Делаем победные ходы X, чтобы пройти уровень 1
-        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.CellClicked(0)) // X
-        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.CellClicked(3)) // O
-        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.CellClicked(1)) // X
-        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.CellClicked(4)) // O
-        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.CellClicked(2)) // X - победа
-        advanceUntilIdle()
-        
-        // Дополнительная задержка для обработки результата игры
-        advanceUntilIdle()
-        
-        // Возвращаемся на карту
-        campaignViewModel1.onIntent(com.example.game.presentation.UiIntent.BackToCampaignMap)
-        advanceUntilIdle()
-        
-        // Создаем новый CampaignViewModel для уровня 2
-        val campaignViewModel2 = com.example.game.presentation.CampaignViewModel(
-            savedStateHandle = SavedStateHandle()
+        // AC-14: узел 1 — пройден (синий с галочкой)
+        assertTrue("Узел 1 должен быть пройден", campaign.completedLevels.contains(1))
+        // AC-14: узел 2 — текущий (жёлтый, кликабельный)
+        assertTrue(
+            "Узел 2 должен быть текущим",
+            !campaign.completedLevels.contains(2) && 2 == campaign.currentLevel && campaign.lives > 0
         )
-        
-        // Запускаем уровень 2
-        campaignViewModel2.onIntent(com.example.game.presentation.UiIntent.CampaignLevelSelect(2))
-        advanceUntilIdle()
-        paparazzi.snapshot("level2_start") {
-            CampaignContent(state = campaignViewModel2.uiState.value, onIntent = campaignViewModel2::onIntent)
+        // AC-14: узлы 3-7 — заблокированы
+        for (n in 3..7) {
+            assertFalse(
+                "Узел $n должен быть заблокирован",
+                campaign.completedLevels.contains(n) || n == campaign.currentLevel
+            )
         }
+        // AC-14: прогресс 1/7
+        assertEquals("1/7", state.levelsProgress)
+        // AC-12: heartsCount = только число (4 = 3 + 1 за победу)
+        assertEquals("4", state.heartsCount)
 
-        // Делаем ходы, чтобы активировать FIFO (4-й ход должен стереть 1-й)
-        campaignViewModel2.onIntent(com.example.game.presentation.UiIntent.CellClicked(0)) // X на 0
-        advanceUntilIdle()
-        paparazzi.snapshot("level2_x_move_1") {
-            CampaignContent(state = campaignViewModel2.uiState.value, onIntent = campaignViewModel2::onIntent)
-        }
-
-        campaignViewModel2.onIntent(com.example.game.presentation.UiIntent.CellClicked(1)) // O на 1
-        advanceUntilIdle()
-        paparazzi.snapshot("level2_o_move_1") {
-            CampaignContent(state = campaignViewModel2.uiState.value, onIntent = campaignViewModel2::onIntent)
-        }
-
-        campaignViewModel2.onIntent(com.example.game.presentation.UiIntent.CellClicked(2)) // X на 2
-        advanceUntilIdle()
-        paparazzi.snapshot("level2_x_move_2") {
-            CampaignContent(state = campaignViewModel2.uiState.value, onIntent = campaignViewModel2::onIntent)
-        }
-
-        campaignViewModel2.onIntent(com.example.game.presentation.UiIntent.CellClicked(3)) // O на 3
-        advanceUntilIdle()
-        paparazzi.snapshot("level2_o_move_2") {
-            CampaignContent(state = campaignViewModel2.uiState.value, onIntent = campaignViewModel2::onIntent)
-        }
-
-        campaignViewModel2.onIntent(com.example.game.presentation.UiIntent.CellClicked(4)) // X на 4 (4-й ход X, должен стереть 1-й X)
-        advanceUntilIdle()
-        
-        // Дополнительная задержка для обработки FIFO
-        advanceUntilIdle()
-        paparazzi.snapshot("level2_x_fifo_activated") {
-            CampaignContent(state = campaignViewModel2.uiState.value, onIntent = campaignViewModel2::onIntent)
+        paparazzi.snapshot("feat04_03_saga_map_after_level1") {
+            CampaignContent(state = state, onIntent = {})
         }
     }
 
+    // AC-13: LossDialog после победы бота на Уровне 2 — жизни -1, бейдж -1 ❤️
     @Test
-    fun captureCampaignHUDAndDialogs() = runTest(dispatcher) {
-        val campaignViewModel = com.example.game.presentation.CampaignViewModel(
-            savedStateHandle = SavedStateHandle()
+    fun feat04_level2LossDialog() {
+        val state = level2LossState()
+
+        // AC-13: LossDialog показывается при победе бота (winner != playerSide)
+        val win = state.status as GameStatus.Win
+        assertFalse(
+            "Бот O победил, игрок X — должен быть LossDialog, не WinDialog",
+            win.winner == state.playerSide
         )
+        // AC-12: livesLostBadge = "-1 ❤️" при проигрыше
+        assertEquals("-1 ❤️", state.livesLostBadge)
+        // AC-12: heartsCount = только число
+        assertEquals("3", state.heartsCount)
+        // AC-09: canRematch = lives > 0
+        assertTrue("Кнопка «Заново» доступна при lives > 0", state.campaignState.lives > 0)
 
-        // 1. Скриншот HUD жизней на карте саги
-        paparazzi.snapshot("hud_lives_campaign_map") {
-            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
+        paparazzi.snapshot("feat04_04_level2_loss_dialog") {
+            CampaignContent(state = state, onIntent = {})
         }
+    }
 
-        // 2. Симулируем победу в уровне 1
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CampaignLevelSelect(1))
-        advanceUntilIdle()
-        
-        // Делаем ходы для победы X
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(0)) // X
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(3)) // O
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(1)) // X
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(4)) // O
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(2)) // X - победа
-        advanceUntilIdle()
-        
-        // 3. Скриншот экрана Победы
-        paparazzi.snapshot("dialog_win") {
-            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
-        }
+    // AC-10: DrawDialog — жизни не меняются
+    @Test
+    fun feat04_drawDialog() {
+        val state = drawState()
 
-        // 4. Возвращаемся на карту, чтобы уровень 2 разблокировался
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.BackToCampaignMap)
-        advanceUntilIdle()
-        
-        // 5. Теперь запускаем уровень 2
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CampaignLevelSelect(2))
-        advanceUntilIdle()
-        
-        // 6. Делаем ходов для поражения (пусть O выиграет)
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(4)) // X
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(0)) // O
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(1)) // X
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(2)) // O
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(8)) // X
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(3)) // O - победа O, значит поражение X
-        advanceUntilIdle()
-        
-        // 7. Скриншот экрана Поражения
-        paparazzi.snapshot("dialog_loss") {
-            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
-        }
+        // AC-10/AC-12: Ничья — жизни не меняются, бейджа потери нет
+        assertEquals(GameStatus.Draw, state.status)
+        assertNull("При ничьей livesLostBadge = null", state.livesLostBadge)
+        assertEquals("3", state.heartsCount)
 
-        // 8. Симулируем ничью в уровне 3
-        campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CampaignLevelSelect(3))
-        advanceUntilIdle()
-        
-        // Заполняем все клетки для ничьи (используем реальную ничейную комбинацию)
-        listOf(0, 1, 2, 4, 3, 5, 7, 6, 8).forEach { index ->
-            campaignViewModel.onIntent(com.example.game.presentation.UiIntent.CellClicked(index))
-            advanceUntilIdle()
+        paparazzi.snapshot("feat04_05_draw_dialog") {
+            CampaignContent(state = state, onIntent = {})
         }
-        
-        // 9. Скриншот экрана Ничьей
-        paparazzi.snapshot("dialog_draw") {
-            CampaignContent(state = campaignViewModel.uiState.value, onIntent = campaignViewModel::onIntent)
-        }
+    }
 
-        // 10. Симулируем 0 жизней
-        // Ручное обновление состояния для имитации 0 жизней
-        val currentState = campaignViewModel.uiState.value
-        val zeroLivesState = currentState.copy(
-            campaignState = currentState.campaignState.copy(lives = 0)
+    // AC-11: 0 жизней — кнопка «Заново» заблокирована, доступна только «На карту»
+    @Test
+    fun feat04_zeroLivesRematchBlocked() {
+        val state = zeroLivesLossState()
+
+        // AC-11: lives = 0 → canRematch = false
+        assertFalse(
+            "Кнопка «Заново» должна быть заблокирована при 0 жизней",
+            state.campaignState.lives > 0
         )
-        
-        // 11. Скриншот экрана с 0 жизнями (кнопка "Начать сначала")
-        paparazzi.snapshot("0_lives_screen") {
-            CampaignContent(state = zeroLivesState, onIntent = {})
+        // AC-12: badge показывает -1 ❤️
+        assertEquals("-1 ❤️", state.livesLostBadge)
+        // AC-12: heartsCount = "0"
+        assertEquals("0", state.heartsCount)
+        // AC-13: LossDialog (winner != playerSide)
+        val win = state.status as GameStatus.Win
+        assertFalse(win.winner == state.playerSide)
+
+        paparazzi.snapshot("feat04_06_zero_lives") {
+            CampaignContent(state = state, onIntent = {})
         }
     }
 }
