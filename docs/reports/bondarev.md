@@ -1,24 +1,34 @@
-﻿# Отчёт Бондарева — Сервисный пуш FEAT-04 Раунд 2
+﻿# Отчёт Бондарева — Техконтроль FEAT-04 Раунд 2 (READY_FOR_BUILD_CHECK)
 
-Я контролёр сборки Бондарев. Выполнил сервисную задачу Деливери на старте новой итерации FEAT-04 (Раунд 2: исправление 5 критических багов). Режим А — очистка скринов и пуш отчётов.
+Я контролёр сборки Бондарев. Принял у Петровича статус `READY_FOR_BUILD_CHECK` по FEAT-04 Раунд 2 (AC-12..AC-16). Прогнал полный аудит `git diff` и реальную CI-сборку без `-q`.
 
-## Что сделано
-1. **Очистка старых скриншотов:** удалено **27 файлов `*.png`** из `docs/screens/` (все скрины прошлой итерации). `.gitkeep` в папке отсутствовал — ничего лишнего не тронуто.
-2. **Staging:** `git add docs/reports/ docs/qa/ docs/screens/` — закоммичены только отчёты (`kuzmich.md`, `timlead.md`), протоколы `docs/qa/` и удаление 27 PNG. `docs/STATE.md` и исходники `src/` в коммит НЕ попали.
-3. **Коммит:** `docs(report): Деливери — Старт FEAT-04 Раунд 2 (исправление 5 критических багов)` — 29 files changed, 21 insertions, 23 deletions.
-4. **Пуш:** `git push origin HEAD` → `12d96b1..eb87d0f HEAD -> feat/saga-map-7-levels`.
+## Аудит правок (git diff)
+Изменено в `app/src/main/`: `BotEngine.kt`, `CampaignUiState.kt`, `CampaignViewModel.kt`, `CampaignScreen.kt`, `UiTags.kt` + обновлены PNG-снапшоты.
+- **AC-12 (HUD без дубля):** `heartsCount = campaignState.lives.toString()` — только число рядом с векторной иконкой `R.drawable.heart`, без emoji. Бейдж `-1 ❤️` вынесен в отдельный `livesLostBadge` с тегом `lives_lost_badge`. `spacedBy(16.dp)` + `Spacer(weight 1f)` дают отступ между жизнями и заголовком уровня. ОК.
+- **AC-13 (диалог при победе бота):** в `GameBoardSection` `is GameStatus.Win` теперь ветвится по `win.winner == state.playerSide` → `WinDialog`, иначе → `LossDialog`. В `applyScore`: `xWins` инкрементируется только при `winner == Player.X`, `oWins` — при `winner == Player.O`. ОК.
+- **AC-14 (след. уровень только через карту):** из `WinDialog` удалена кнопка «Следующий уровень» (и баг `(onIntent as? CampaignLevelSelect)?.levelNumber ?: 1 + 1` вырезан к чёрту). Узлы карты переведены на `isCurrent = !completed && N == currentLevel && lives > 0`; прогресс HUD = `${completedLevels.size}/7`. ОК.
+- **AC-15 (бот и исчезающие фигуры):** `BotEngine.chooseMove` принимает `levelType` и `moveHistory`; симуляция хода делегирована в `CampaignEngine.evaluateVanishingBoard` (возвращает `List<CellState>?`, null-падения покрыты `?: continue`). Минимакс ограничен `MINIMAX_MAX_DEPTH = 9`, чтобы FIFO-партия не ушла в бесконечность. Сигнатуры `evaluateVanishingBoard`/`GameRules.applyMove` сверены — сходятся. ОК.
+- **Безопасность:** небезопасных `!!` в новых правках нет, утечек `Context` и блокирующих циклов в `viewModelScope`/`SavedStateHandle` не обнаружено, бизнес-логики внутри Composable нет. Корутина бота в `withContext(botDispatcher)`. ОК.
 
-## Фактический лог Git (Exit code: 0)
+## Фактический лог CI (Exit code: 0)
 ```
-[feat/saga-map-7-levels eb87d0f] docs(report): Деливери — Старт FEAT-04 Раунд 2 ...
- 29 files changed, 21 insertions(+), 23 deletions(-)
-12d96b1..eb87d0f  HEAD -> feat/saga-map-7-levels
-PUSH_EXIT: 0
+> Task :app:compileDebugKotlin
+> Task :app:compileDebugAndroidTestKotlin
+> Task :app:testDebugUnitTest
+> Task :app:assembleRelease
+BUILD SUCCESSFUL in 2m 13s
+84 actionable tasks: 26 executed, 58 up-to-date
+Exit code: 0
 ```
+Тесты (JUnit XML, `app/build/test-results/testDebugUnitTest/`):
+- BotEngineTest: tests=13 failures=0
+- CampaignEngineTest: tests=8 failures=0
+- ExampleUnitTest: tests=1 failures=0
+- GameViewModelTest: tests=16 failures=0
+- ScreenSnapshotsTest: tests=6 failures=0
+- **ИТОГО: 44 tests, 0 failures, 0 errors, 0 skipped → 44/44 пройдено.**
 
-## Результат
-- **Скриншотов удалено:** 27
-- **Commit hash:** `eb87d0f`
-- **Push:** OK (exit 0), ветка `feat/saga-map-7-levels` обновлена на origin
+## Решение
+`Exit code == 0`, в логе есть `BUILD SUCCESSFUL` и `0 failed` по всем 44 тестам, релизный APK собран, androidTest-код компилируется. Дефектов в `git diff` нет.
 
-**Статус:** сервисная задача выполнена. Старые скрины очищены, стартовый отчёт Деливери улетел в Git — CI `telegram-notify.yml` сработал. Передаю эстафету обратно Деливери для запуска Семёныча на аналитике багов.
+**Статус сборки: [OK]** → `docs/STATE.md` переведён в `READY_FOR_QA`, следующий — Кузьмич (qa-engineer).
