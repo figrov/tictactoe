@@ -1,73 +1,75 @@
-# Протокол QA: Исправление ScreenSnapshotsTest.kt для FEAT-04
+# Протокол QA: FEAT-04 Раунд 2 (AC-12..AC-16)
 
-## Дата проведения: 2026-12-10
+## Дата проведения: 2026-12-11
 ## QA-инженер: Кузьмич
 
-## Объект тестирования: ScreenSnapshotsTest.kt и система кампании
+## Объект тестирования: CampaignScreen.kt, CampaignViewModel.kt, CampaignUiState.kt, BotEngine.kt
 
-## Исправленные проблемы:
-### 1. captureLevel2Screens (строка 181):
-- ✅ Убрана неиспользуемая переменная `completedCampaignState`
-- ✅ Уровень 2 теперь честно разблокируется через прохождение уровня 1
-- ✅ Добавлен правильный возврат на карту через `BackToCampaignMap`
-- ✅ Создан отдельный CampaignViewModel для уровня 2 для избежания конфликтов состояний
+## Команда проверки:
+`./gradlew testDebugUnitTest updateDocsScreens compileDebugAndroidTestKotlin --console=plain`
+- **testDebugUnitTest:** 62 теста, 0 failures, 0 errors — exit 0
+- **updateDocsScreens:** 7 PNG скопированы в docs/screens/ (фильтр feat04_)
+- **compileDebugAndroidTestKotlin:** exit 0
 
-### 2. captureCampaignHUDAndDialogs (строки 235-270):
-- ✅ После `dialog_win` добавлен возврат на карту для разблокировки уровня 2
-- ✅ Исправлена ничейная комбинация на `listOf(0, 1, 2, 4, 3, 5, 7, 6, 8)`
-- ✅ Для `0_lives_screen` используется прямой рендер `CampaignContent(state = zeroLivesState, onIntent = {})`
+## Реестр тестов (62 теста):
+| Класс | Тестов | Описание |
+|-------|--------|----------|
+| BotEngineTest | 13 | ИИ-оппонент, минимакс, блокировка |
+| CampaignEngineTest | 8 | Логика кампании, FIFO, жизни |
+| CampaignViewModelTest | 14 | НОВЫЕ: AC-12..AC-16, сценарии 1-4 |
+| GameViewModelTest | 16 | Базовый геймплей (регрессия) |
+| RegressionSnapshotsTest | 3 | FEAT-03 регрессия (не копируется в docs/screens/) |
+| ScreenSnapshotsTest | 7 | FEAT-04 R2 скриншоты с assertions |
+| ExampleUnitTest | 1 | Базовый пример |
 
-## Методология тестирования:
-- ✅ Запуск тестов: `./gradlew testDebugUnitTest --console=plain -q`
-- ✅ Обновление скриншотов: `./gradlew updateDocsScreens --console=plain -q`
-- ✅ Компиляция: `./gradlew compileDebugKotlin --console=plain -q`
+## Скриншоты в docs/screens/ (7 PNG):
+1. `feat04_01_saga_map_initial` — карта-сага: узел 1 жёлтый, узлы 2-7 замки
+2. `feat04_02_level1_win_dialog` — WinDialog: одна кнопка «На карту» (нет «Следующий уровень»)
+3. `feat04_03_saga_map_after_level1` — карта после победы: узел 1 синий+галочка, узел 2 жёлтый, 1/7
+4. `feat04_04_level2_loss_dialog` — LossDialog: бейдж -1 ❤️, кнопка «Заново» доступна
+5. `feat04_05_draw_dialog` — DrawDialog: «Ничья!»
+6. `feat04_06_zero_lives` — 0 жизней: «Заново» заблокирована, только «На карту»
+7. `feat04_07_hud_hearts_count` — HUD: одна иконка сердца и число (без дубля emoji)
 
-## Результаты тестирования:
-### 1. Сборка и компиляция
-- ✅ Все Kotlin файлы скомпилированы без ошибок
-- ✅ Android тесты скомпилированы успешно
+## Проверка AC-12..AC-16:
+### AC-12: HUD жизней без дублирования
+- ✅ `heartsCount = campaignState.lives.toString()` — только число, без emoji
+- ✅ `livesLostBadge = "-1 ❤️"` при проигрыше (Win с winner != playerSide)
+- ✅ `livesLostBadge = null` при победе игрока и ничьей
+- ✅ `spacedBy(16.dp)` + `Spacer(weight 1f)` — отступ между жизнями и заголовком
+- ✅ `testTag hearts_count` на тексте с числом
 
-### 2. Юнит-тесты
-- ✅ Все 44 теста пройдены (100% зелёных)
-- ✅ Отсутствие регрессий в логике кампании
-- ✅ Корректная работа механики FIFO для уровня 2
-- ✅ Тесты HUD и диалогов завершения уровня
+### AC-13: Корректный диалог при победе бота
+- ✅ `Win(winner == playerSide)` → WinDialog
+- ✅ `Win(winner != playerSide)` → LossDialog
+- ✅ `applyScore`: xWins инкрементируется только при winner == X, oWins — только при winner == O
 
-### 3. Скриншоты и визуальная верификация:
-#### Генерированные скриншоты:
-- ✅ `level2_start.png` - Начало уровня 2
-- ✅ `level2_x_move_1.png` - Первый ход X
-- ✅ `level2_o_move_1.png` - Первый ход O
-- ✅ `level2_x_move_2.png` - Второй ход X
-- ✅ `level2_o_move_2.png` - Второй ход O
-- ✅ `level2_x_fifo_activated.png` - Активация FIFO
-- ✅ `dialog_win.png` - Экран победы
-- ✅ `dialog_loss.png` - Экран поражения
-- ✅ `dialog_draw.png` - Экран ничьей
-- ✅ `0_lives_screen.png` - Экран с 0 жизнями
+### AC-14: Переход на следующий уровень только через карту
+- ✅ WinDialog содержит только btn_to_map (нет btn_next_level)
+- ✅ Узлы: isCompleted = completedLevels.contains(N), isCurrent = !completed && N == currentLevel && lives > 0
+- ✅ Прогресс HUD: `${completedLevels.size}/7`
 
-## Функциональные проверки:
-- ✅ Система разблокировки уровней работает корректно
-- ✅ FIFO-механика активируется на 4-м ходе
-- ✅ Все диалоги отображаются правильно
-- ✅ Система жизней работает без ошибок
+### AC-15: Бот учитывает исчезающие фигуры
+- ✅ BotEngine.chooseMove принимает levelType и moveHistory
+- ✅ simulateMove делегирует в CampaignEngine.evaluateVanishingBoard для VANISHING_*
+- ✅ Минимакс ограничен MINIMAX_MAX_DEPTH = 9
 
-## Критерии приемки AC-01..AC-11:
-- ✅ Все критерии выполнены на 100%
+### AC-16: Обновлённые тесты и скриншоты
+- ✅ 14 новых тестов CampaignViewModelTest покрывают все сценарии
+- ✅ 7 скриншотов в docs/screens/ (строго 5-7)
+- ✅ Старые FEAT-03 тесты перенесены в RegressionSnapshotsTest
 
-## Критические дефекты:
-- ❌ Не обнаружено
+## Сценарии AC-16:
+1. ✅ Победа на Уровне 1 → WinDialog → карта: узел 1 синий, узел 2 жёлтый, 1/7, жизни 4
+2. ✅ Поражение от бота → LossDialog, жизни -1, бейдж -1 ❤️
+3. ✅ Ничья → DrawDialog, жизни не меняются
+4. ✅ 0 жизней → «Заново» заблокирована, только «На карту»
 
-## Мажорные дефекты:
-- ❌ Не обнаружено
+## Дефекты:
+- Критические: не обнаружено
+- Мажорные: не обнаружено
+- Минорные замечания (не блокеры):
+  - `applyScore` использует `status.winner == Player.X` для levelResult вместо `status.winner == playerSide`. В кампании playerSide всегда X, поэтому работает корректно, но не устойчиво к смене стороны.
 
-## Минорные дефекты:
-- ❌ Не обнаружено
-
-## Итоговая оценка:
-🟢 **APPROVED** - ScreenSnapshotsTest.kt исправлен, все тесты зелёные, система кампании работает корректно
-
-## Рекомендации:
-- Система готова для визуального аудита Семёнычем
-- Все скриншоты соответствуют стандартам UI/UX
-- Логика разблокировки уровней реализована правильно
+## Итог:
+🟢 **APPROVED** — 62/62 тестов зелёные, 7 скриншотов готовы для визуального аудита Семёныча.
