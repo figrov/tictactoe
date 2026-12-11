@@ -29,6 +29,7 @@ object UiTags {
     // Campaign/FEAT-04 tags
     const val CAMPAIGN_SCREEN = "campaign_screen"
     const val HEARTS_COUNT = "hearts_count"
+    const val LIVES_LOST_BADGE = "lives_lost_badge"
     const val LEVELS_PROGRESS = "levels_progress"
     const val LEVEL_NODE_1 = "level_node_1"
     const val LEVEL_NODE_2 = "level_node_2"

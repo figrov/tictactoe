@@ -16,16 +16,17 @@
 - `CampaignUiState.kt` — состояние UI с историей ходов (xMoves, oMoves) и полями для HUD.
 - `CampaignScreen.kt` — экран карты-саги с S-образной кривой, HUD и диалогами завершения уровня.
 - `GameRules.kt` — базовые правила игры.
-- `BotEngine.kt` — ИИ-оппонент.
+- `BotEngine.kt` — ИИ-оппонент с учётом исчезающих фигур (VANISHING): `chooseMove` принимает `levelType` и `moveHistory`, симуляция хода делегируется в `CampaignEngine.evaluateVanishingBoard`; минимакс ограничен по глубине (`MINIMAX_MAX_DEPTH = 9`).
 - `ic_saga_lock.xml` — тематическая иконка замка для карты-саги.
 - `ic_saga_check.xml` — тематическая иконка галочки для карты-саги.
-- `WinDialog.kt` — диалог победы с кнопками "На карту" / "Следующий уровень".
+- `WinDialog.kt` — диалог победы с одной кнопкой "На карту" (`btn_to_map`). Кнопка "Следующий уровень" удалена в Раунде 2.
 - `LossDialog.kt` — диалог поражения с кнопками "Заново" (если жизни > 0) / "На карту".
 - `DrawDialog.kt` — диалог ничьей с кнопками "Заново" / "На карту".
 
 ## 4. Реестр семантических тегов (`Modifier.testTag`)
 - `level_node_1` .. `level_node_7` — узлы карты уровней
 - `hearts_count` — счетчик жизней
+- `lives_lost_badge` — бейдж потери жизни (-1 ❤️)
 - `levels_progress` — прогресс прохождения
 - `btn_play_current` — кнопка игры текущего уровня
 - `campaign_screen` — экран кампании
@@ -53,10 +54,12 @@
 - L7: (0.68, 0.23) — площадка перед крыльцом домика, ниже HUD
 
 ## 6. Новые MVI-состояния для FEAT-04
-- `heartsCount: String` — форматированный текст с сердечками (❤️ X)
+- `heartsCount: String` — только число жизней (без emoji), рядом с векторной иконкой `R.drawable.heart`
+- `livesLostBadge: String?` — бейдж потери жизни ("-1 ❤️"), отображается когда `status is Win && winner != playerSide`
+- `levelsProgress: String` — прогресс прохождения в формате `${completedLevels.size}/7`
 - `levelInfoText: String` — информация об уровне ("Уровень N • Название")
 - `showDialogWin: Boolean` — отображение диалога победы
 - `showDialogLoss: Boolean` — отображение диалога поражения
 - `showDialogDraw: Boolean` — отображение диалога ничьей
-- `canPlayNext: Boolean` — доступность кнопки "Следующий уровень"
 - `canRematch: Boolean` — доступность кнопки "Заново" (при жизнях > 0)
+- Логика узлов карты: `isCurrent = !completed && N == currentLevel && lives > 0`; `isCompleted = completedLevels.contains(N)`; переход на следующий уровень — только через карту.
