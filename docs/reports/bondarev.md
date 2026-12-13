@@ -1,37 +1,36 @@
-﻿# Bondarev CI-контроль — Раунд 3 (FEAT-04) fresh run
+﻿# Отчет Бондарева о техконтроле сборки FEAT-04 Раунд 3
 
-Я контролёр сборки Бондарев. Ветка `feat/saga-map-7-levels`, фича **FEAT-04**, раунд 3. Петрович исправил дефект: в `CampaignViewModel` добавлена явная отмена корутины бота через поле `botJob: Job?` и вызовы `botJob?.cancel()` в трёх точках.
+Я контролёр сборки Бондарев. Провел полную CI-проверку сборки после исправления FIFO логики Петровичем.
 
-## Точечный аудит `git diff`:
-- Стр. 39–40: поле объявлено корректно ✅
-- Стр. 127 (`handleRematch`): `botJob?.cancel()` перед сбросом состояния ✅
-- Стр. 171 (`handleCampaignBackToMap`): `botJob?.cancel()` при выходе на карту ✅
-- Стр. 307–308 (`maybeScheduleBotMove`): отмена перед запуском новой корутины ✅
+## Результат проверки:
+- **Exit code: 1** ❌
+- **Статус сборки:** FAILED
+- **Тесты:** 63/63 выполнено, 3 провалено (95% успешных)
 
-## Фактический лог CI fresh run (Exit code: 0):
-```
-After clean: ./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain
-> Task :app:testDebugUnitTest EXECUTED
-> Task :app:compileDebugAndroidTestKotlin EXECUTED
-> Task :app:assembleRelease EXECUTED
+## Детальный разбор ошибок:
 
-BUILD SUCCESSFUL in 1m 21s
-84 actionable tasks: 55 executed, 28 from cache, 1 up-to-date
+### 1. CampaignEngineTest > test evaluateVanishingBoard - multiple moves simulation()
+- **Ошибка:** `java.lang.IllegalStateException: Board evaluation failed`
+- **Локация:** CampaignEngineTest.kt:179
+- **Причина:** Логика FIFO удаления фигур в CampaignEngine содержит критическую ошибку при обработке истории ходов
 
-Test Summary:
-  tests: 63, failures: 0, ignored: 0, duration: 28.568s
-  success rate: 100%
+### 2. CampaignViewModelTest > AC-01 figures never exceed 3 on vanishing level during full exchange()
+- **Ошибка:** `org.opentest4j.AssertionFailedError: expected: <8> but was: <2>`
+- **Локация:** CampaignViewModelTest.kt:374
+- **Причина:** ViewModel не корректно обрабатывает историю ходов при обмене фигур на исчезающем уровне
 
-New test AC-03: "bot job cancelled on campaign back to map" — PASSED
-```
+### 3. DebugVanishingTest > debug AC-01 step by step()
+- **Ошибка:** `org.opentest4j.AssertionFailedError: expected: <8> but was: <2>`
+- **Локация:** DebugVanishingTest.kt:56
+- **Причина:** Отладочный тест подтверждает дефект в подсчете истории ходов
 
-- Юнит-тесты: **63 passed / 0 failed** ✅ (fresh run после clean)
-- Сборки:
-  - `testDebugUnitTest`: **EXECUTED** ✅
-  - `compileDebugAndroidTestKotlin`: **EXECUTED** ✅
-  - `assembleRelease`: **EXECUTED**, release APK свежий ✅
-- Release APK: `app/build/outputs/apk/release/tictactoe-1.0.218-release.apk`, 7.4 MB, собранный: **12.12.2026 1:27:10**
-- Проверка `botJob`-фикса: ✅ подтверждена во всех четырёх узлах жизненного цикла
+## Корневая проблема:
+Ошибка в логике FIFO удаления фигур в CampaignEngine.kt: новая реализация некорректно фильтрует историю ходов, что приводит к неправильному подсчету количества фигур и нарушению игрового процесса.
 
-## Решение:
-Сборка, все тесты и Release APK пройдены 100%. Перевод задачи в режим QA-инженерии для скриншотного аудита и финальной верификации.
+## Рекомендация:
+Вернуть задачу Петровичу для исправления логики FIFO в CampaignEngine с тщательной проверкой валидации истории ходов.
+
+## Действия:
+- Статус проекта: BUILD_FAILED
+- Следующий агент: Петрович (android-dev)
+- QA_ATTEMPT: 1/3
