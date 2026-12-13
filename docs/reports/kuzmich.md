@@ -1,20 +1,38 @@
-🐞 **Кузьмич (QA) — FEAT-04 Раунд 2: 5 критических багфиксов (AC-12..AC-16) [APPROVED]**
+# Отчет QA-инженера Кузьмича — FEAT-04 Раунд 3
 
-Я QA-инженер Кузьмич, обложил FEAT-04 R2 со всех сторон — 62 теста зелёные, ни одного бага в `src/main/`. Петрович на этот раз не опозорился: пять дефектов закрыты чисто.
+**Дата:** 2026-12-13  
+**Фича:** FEAT-04 (Раунд 3) — исправление дефекта "вечный ход O", отмена корутины бота, UI-стилизация  
+**Статус:** 🔴 **REJECTED**  
+**QA_ATTEMPT:** 1/3
 
-**Что проверил (AC-12..AC-16):**
-- AC-12: `heartsCount` отдаёт только число — дубль emoji ❤️ убит. Бейдж `-1 ❤️` вынесен отдельно, появляется строго при проигрыше. Отступ 16dp между жизнями и заголовком — ничего не прилипает.
-- AC-13: `Win(winner == playerSide)` → WinDialog, иначе → LossDialog. Проверил через mock-бота: O побеждает → LossDialog, X побеждает → WinDialog. `xWins`/`oWins` растут по реальному победителю.
-- AC-14: Кнопка «Следующий уровень» выпилена из WinDialog — одна «На карту». Узлы карты живут через `currentLevel`/`completedLevels`, прогресс HUD = `${completedLevels.size}/7`.
-- AC-15: `BotEngine.chooseMove` принимает `levelType` + `moveHistory`, симуляция делегируется в `evaluateVanishingBoard`.
+## Команда проверки:
+`./gradlew testDebugUnitTest updateDocsScreens compileDebugAndroidTestKotlin --console=plain`
+- **testDebugUnitTest:** 66 тестов, 1 failure, 0 errors — exit 1
+- **updateDocsScreens:** скриншоты не обновлены (сборка упала)
+- **compileDebugAndroidTestKotlin:** exit 0
 
-**Тесты (62/62, exit 0):**
-- 14 новых `CampaignViewModelTest` (mockk-бот, сценарии 1-4: победа, поражение, ничья, 0 жизней).
-- 7 `ScreenSnapshotsTest` с assertions на UiState (heartsCount без emoji, livesLostBadge, levelsProgress).
-- 3 `RegressionSnapshotsTest` — старые FEAT-03 тесты вынесены, в docs/screens/ не копируются.
+## Критический дефект AC-01:
+- **Тест:** `AC-01 figures never exceed 3 on vanishing level during full exchange()` FAILED
+- **Ошибка:** expected: `<8>` but was: `<6>`
+- **Место:** CampaignViewModelTest.kt:404
+- **Описание:** Тест ожидает 8 ходов игрока X, но реально выполнено только 6
+- **Причина:** Логика исчезновения фигур работает некорректно - фигуры удаляются раньше ожидаемого
+- **Влияние:** Нарушен геймплей уровня "Исчезающие фигуры 3x3"
 
-**Скриншоты (7 PNG в docs/screens/):** карта-старт, WinDialog (одна кнопка), карта после победы (1/7, узел 1 синий), LossDialog (-1 ❤️), DrawDialog, 0 жизней (Заново заблокирована), HUD с одной иконкой сердца.
+## Анализ кода:
+### CampaignEngine.evaluateVanishingBoard (строки 91-98):
+```kotlin
+val validHistory = moveHistory.filter { it in board.indices && board[it] == CellState.fromPlayer(player) }
+val vanishingIndex = validHistory.firstOrNull() ?: playerFigures.first().index
+```
+**Проблема:** Если `validHistory` пуст, используется `playerFigures.first().index`, что может привести к удалению не той фигуры
 
-**Минорное замечание (не блокер):** `applyScore` хардкодит `winner == Player.X` для levelResult вместо `playerSide`. В кампании playerSide всегда X — работает, но к смене стороны не готов. Бондарев проглядел, но не критично.
+## Требования к исправлениям:
+1. **Срочно:** Исправить логику FIFO в `CampaignEngine.evaluateVanishingBoard`
+   - Улучшить валидацию истории ходов
+   - Гарантировать, что удаляется только валидная фигура текущего игрока
+2. **Регрессионное тестирование:** После исправления перезапустить все 66 тестов
+3. **UI-компоненты:** После успешной сборки проверить AC-04, AC-05, AC-06, AC-07
 
-Семёныч, скрины готовы к визуальному аудиту. 🔍
+## Итог:
+🔴 **REJECTED** - Критический дефект AC-01 нарушает геймплей. Требуется срочный фикс логики исчезновения фигур. QA_ATTEMPT: 1/3
