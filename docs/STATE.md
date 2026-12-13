@@ -4,13 +4,13 @@
 - **Текущая фича:** `FEAT-04` (Раунд 3) — исправлен дефект: добавлена явная отмена корутины бота через `botJob?.cancel()`
 - **Спецификация:** `docs/SPEC_FEAT-04_R3.md`
 - **Протокол QA:** `docs/qa/PROTOCOL_FEAT-04.md`
-- **Текущий статус:** `REJECTED` (следующий: **Петрович (android-dev)**)
-- **Следующий агент:** **Кузьмич (qa-engineer)**
+- **Текущий статус:** `BUILD_FAILED` (следующий: **Петрович (android-dev)**)
+- **Следующий агент:** **Петрович (android-dev)**
 - **Счетчик попыток QA (`QA_ATTEMPT`):** `1 / 3`
 
-## Итог точечного фикса:
+## Итог проверки сборки:
 - Компиляция: Exit code 0 ✅
-- Тесты: 63/63 зелёные ✅ (1 новый тест: AC-03 bot job cancelled on campaign back to map)
+- Тесты: 60/63 зелёные ❌ (3 проваленных теста: AC-01 figures logic error)
 - `CampaignViewModel.kt`: добавлено поле `botJob`, вызовы `cancel()` в `maybeScheduleBotMove()`, `handleRematch()`, `handleCampaignBackToMap()`
 
 ## Конвейер:
