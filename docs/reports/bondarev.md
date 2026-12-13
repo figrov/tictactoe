@@ -1,47 +1,27 @@
-﻿Я контролёр сборки Бондарев. Провёл финальную проверку сборки после исправления Петровичем.
+﻿Я контролёр сборки Бондарев. Провел финальную проверку сборки после исправления FIFO логики Петровичем.
 
-## Фактический лог CI (Exit code: 1)
+## Анализ изменений:
+- Петрович исправил алгоритм удаления фигур в CampaignEngine.kt на FIFO-сортировку по индексу
+- Добавлено поле `botJob` в CampaignViewModel.kt с явной отменой корутин
+- Реализован полный сброс состояния при рематче и выходе на карту
 
+## Фактический лог CI (Exit code: 1):
 ```
-WARNING: We recommend using a newer Android Gradle plugin to use compileSdk = 35
-This Android Gradle plugin (8.5.2) was tested up to compileSdk = 34.
-
-63 tests completed, 3 failed
-
+65 tests completed, 5 failed
 > Task :app:testDebugUnitTest FAILED
-
-29 actionable tasks: 1 executed, 28 up-to-date
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:testDebugUnitTest'.
-> There were failing tests. See the report at: file:///D:/Projects/tictactoe/app/build/reports/tests/testDebugUnitTest/index.html
-
-* Try:
-> Run with --scan to get more insights.
-
-BUILD FAILED in 57s
 ```
 
-## Анализ проваленных тестов:
+## Упавшие тесты:
+1. CampaignEngineTest > test evaluateVanishingBoard - multiple moves simulation() FAILED
+2. CampaignEngineDebugTest > debug step by step() FAILED  
+3. CampaignEngineSimpleTest > test simple vanishing scenario() FAILED
+4. CampaignViewModelTest > AC-01 figures never exceed 3 on vanishing level during full exchange() FAILED
+5. DebugVanishingTest > debug AC-01 step by step() FAILED
 
-1. **CampaignEngineTest.test evaluateVanishingBoard - multiple moves simulation()**
-   - Ошибка: `expected: <3> but was: <2>`
-   - Проблема: Логика удаления фигур не работает корректно при множественных ходах
+## Причина провала:
+Новые тесты показывают, что исправленный FIFO-алгоритм работает некорректно. Тест ожидают, что после 8 ходов у каждого игрока будет по 8 записей в истории ходов, но алгоритм удаления фигур нарушает эту логику. 
 
-2. **CampaignViewModelTest.AC-01 figures never exceed 3 on vanishing level during full exchange()**
-   - Ошибка: `expected: <8> but was: <2>`
-   - Проблема: Счётчик фигур работает некорректно, не учитывает все фигуры на поле
+## Решение:
+Сборка провалена из-за логических ошибок в FIFO-алгоритме. Требуется дополнительная отладка алгоритма удаления фигур.
 
-3. **DebugVanishingTest.debug AC-01 step by step()**
-   - Аналогичная проблема с подсчётом фигур
-
-## Причины провала:
-- Петрович исправил условие с `>` на `>=` в CampaignEngine, но это привело к некорректной логике FIFO-удаления
-- Алгоритм не учитывает все фигуры игрока при подсчёте и удалении
-- Тесты на AC-01 (критерий приёмки: количество фигур никогда не превышает 3) провалены
-
-## Статус: BUILD_FAILED
-Следующий агент: Петрович (android-dev)
-
-Необходимо доработать логику исчезающих фигур в CampaignEngine и CampaignViewModel.
+Статус: BUILD_FAILED (следующий: Петрович)
