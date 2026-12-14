@@ -3,6 +3,7 @@
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.example.game.domain.engine.CampaignEngine
+import com.example.game.domain.engine.GameRules
 import com.example.game.domain.model.CampaignState
 import com.example.game.domain.model.CellState
 import com.example.game.domain.model.Difficulty
@@ -11,18 +12,18 @@ import com.example.game.domain.model.GameStatus
 import com.example.game.domain.model.Player
 import com.example.game.presentation.CampaignUiState
 import com.example.game.presentation.GameScreen
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
 /**
- * FEAT-04 Раунд 2 — скриншот-тесты ключевых экранов (AC-12..AC-16).
- * Только 7 PNG копируются в docs/screens/ (фильтр feat04_ в updateDocsScreens).
+ * FEAT-05 — скриншот-тесты ключевых экранов (Уровни 3–4, поле 5×5).
+ * Строго 5 PNG копируются в docs/screens/ (фильтр feat05_ в updateDocsScreens).
+ * Регрессионные фичи живут в RegressionSnapshotsTest и в docs/screens/ не попадают.
  */
 class ScreenSnapshotsTest {
 
@@ -31,240 +32,176 @@ class ScreenSnapshotsTest {
 
     // ===== Вспомогательные построения состояний =====
 
-    private fun level1WinState() = CampaignUiState(
-        currentScreen = GameScreen.GameBoard,
-        board = listOf(
-            CellState.X, CellState.X, CellState.X,
-            CellState.O, CellState.O, CellState.EMPTY,
-            CellState.EMPTY, CellState.EMPTY, CellState.EMPTY
-        ),
-        status = GameStatus.Win(Player.X, listOf(0, 1, 2)),
-        playerSide = Player.X,
-        selectedLevel = CampaignEngine.getLevelInfo(1),
-        campaignState = CampaignState(lives = 4, currentLevel = 2, completedLevels = setOf(1)),
-        gameMode = GameMode.PVE,
-        difficulty = Difficulty.MEDIUM
-    )
+    private fun board5(vararg figures: Pair<Int, CellState>): List<CellState> {
+        val board = MutableList(25) { CellState.EMPTY }
+        figures.forEach { (index, state) -> board[index] = state }
+        return board
+    }
 
-    private fun level2LossState() = CampaignUiState(
-        currentScreen = GameScreen.GameBoard,
-        board = listOf(
-            CellState.O, CellState.O, CellState.O,
-            CellState.X, CellState.X, CellState.EMPTY,
-            CellState.EMPTY, CellState.EMPTY, CellState.EMPTY
-        ),
-        status = GameStatus.Win(Player.O, listOf(0, 1, 2)),
-        playerSide = Player.X,
-        selectedLevel = CampaignEngine.getLevelInfo(2),
-        campaignState = CampaignState(lives = 3, currentLevel = 2),
-        gameMode = GameMode.PVE,
-        difficulty = Difficulty.MEDIUM
-    )
+    private fun campaignBeforeLevel3() =
+        CampaignState(lives = 5, currentLevel = 3, completedLevels = setOf(1, 2))
 
-    private fun drawState() = CampaignUiState(
-        currentScreen = GameScreen.GameBoard,
-        board = listOf(
-            CellState.X, CellState.O, CellState.X,
-            CellState.X, CellState.X, CellState.O,
-            CellState.O, CellState.X, CellState.O
-        ),
-        status = GameStatus.Draw,
-        playerSide = Player.X,
-        selectedLevel = CampaignEngine.getLevelInfo(1),
-        campaignState = CampaignState(lives = 3, currentLevel = 1),
-        gameMode = GameMode.PVE,
-        difficulty = Difficulty.MEDIUM
-    )
+    private fun campaignBeforeLevel4() =
+        CampaignState(lives = 5, currentLevel = 4, completedLevels = setOf(1, 2, 3))
 
-    private fun zeroLivesLossState() = CampaignUiState(
-        currentScreen = GameScreen.GameBoard,
-        board = listOf(
-            CellState.O, CellState.O, CellState.O,
-            CellState.X, CellState.X, CellState.EMPTY,
-            CellState.EMPTY, CellState.EMPTY, CellState.EMPTY
-        ),
-        status = GameStatus.Win(Player.O, listOf(0, 1, 2)),
-        playerSide = Player.X,
-        selectedLevel = CampaignEngine.getLevelInfo(1),
-        campaignState = CampaignState(lives = 0, currentLevel = 1),
-        gameMode = GameMode.PVE,
-        difficulty = Difficulty.MEDIUM
-    )
+    // ===== Кадр 1: карта-сага с открытыми Уровнями 3–4 (AC-01) =====
 
-    // ===== Тесты AC-12..AC-16 =====
-
-    // AC-12: HUD — одна иконка сердца и число (без дубля emoji)
     @Test
-    fun feat04_hudHeartsCountNoEmojiDuplication() {
+    fun feat05_sagaMapLevels3And4Available() {
+        val state = CampaignUiState(campaignState = campaignBeforeLevel3())
+        val campaign = state.campaignState
+
+        // AC-01: после Уровня 2 открыты Уровни 3 (текущий) и далее 4
+        assertTrue("Узел 1 пройден", campaign.completedLevels.contains(1))
+        assertTrue("Узел 2 пройден", campaign.completedLevels.contains(2))
+        assertTrue(
+            "Узел 3 — текущий и доступен",
+            !campaign.completedLevels.contains(3) && 3 == campaign.currentLevel && campaign.lives > 0
+        )
+        // Узлы 5-7 ещё заблокированы
+        for (n in 5..7) {
+            assertFalse("Узел $n заблокирован", campaign.completedLevels.contains(n) || n == campaign.currentLevel)
+        }
+        assertEquals("2/7", state.levelsProgress)
+        assertEquals("5", state.heartsCount)
+
+        paparazzi.snapshot("feat05_01_saga_map_l3_l4_open") {
+            CampaignContent(state = state, onIntent = {})
+        }
+    }
+
+    // ===== Кадр 2: старт Уровня 3 (сетка 5×5, пустое поле) (AC-02/AC-06/AC-07) =====
+
+    @Test
+    fun feat05_level3StartEmpty5x5Board() {
         val state = CampaignUiState(
             currentScreen = GameScreen.GameBoard,
+            board = List(25) { CellState.EMPTY },
             status = GameStatus.Playing(Player.X),
             playerSide = Player.X,
-            selectedLevel = CampaignEngine.getLevelInfo(1),
-            campaignState = CampaignState(lives = 3, currentLevel = 1),
+            selectedLevel = CampaignEngine.getLevelInfo(3),
+            campaignState = campaignBeforeLevel3(),
             gameMode = GameMode.PVE,
             difficulty = Difficulty.MEDIUM
         )
-        // AC-12: heartsCount = только число, без emoji
-        assertEquals("3", state.heartsCount)
-        assertFalse("heartsCount не должен содержать emoji", state.heartsCount.contains("❤️"))
-        // AC-12: livesLostBadge = null когда нет проигрыша
-        assertNull(state.livesLostBadge)
-        // AC-14: levelsProgress формат ${completedLevels.size}/7
-        assertEquals("0/7", state.levelsProgress)
-        // AC-12: levelInfoText формат (сокращено для HUD)
-        assertEquals("Ур. 1 • Классика 3×3", state.levelInfoText)
 
-        paparazzi.snapshot("feat04_07_hud_hearts_count") {
+        // AC-02/AC-07: поле 5x5 = 25 ячеек (cell_0..cell_24)
+        assertEquals(25, state.board.size)
+        assertTrue(state.board.all { it == CellState.EMPTY })
+        assertEquals("Ур. 3 • Среднее поле 5×5", state.levelInfoText)
+        assertNull(state.vanishingOldestFigureIndex)
+        assertEquals("5", state.heartsCount)
+
+        paparazzi.snapshot("feat05_02_level3_start_5x5") {
             CampaignContent(state = state, onIntent = {})
         }
     }
 
-    // AC-14: Карта-сага в начальном состоянии — узел 1 жёлтый, остальные замки
-    @Test
-    fun feat04_sagaMapInitialState() {
-        val state = CampaignUiState()
-        val campaign = state.campaignState
+    // ===== Кадр 3: активный ход на Уровне 4 — пульсация старейшей фигуры (AC-03/AC-04) =====
 
-        // AC-14: узел 1 — текущий (жёлтый, кликабельный)
-        assertTrue(
-            "Узел 1 должен быть текущим",
-            !campaign.completedLevels.contains(1) && 1 == campaign.currentLevel && campaign.lives > 0
+    @Test
+    fun feat05_level4VanishingOldestFigurePulse() {
+        // X: {0,1,10,11}, O: {5,13,14,22} — у каждого ровно 4 фигуры (лимит), ход X
+        val board = board5(
+            0 to CellState.X, 1 to CellState.X, 10 to CellState.X, 11 to CellState.X,
+            5 to CellState.O, 13 to CellState.O, 14 to CellState.O, 22 to CellState.O
         )
-        // AC-14: узлы 2-7 — заблокированы
-        for (n in 2..7) {
-            assertFalse(
-                "Узел $n должен быть заблокирован",
-                campaign.completedLevels.contains(n) || n == campaign.currentLevel
-            )
-        }
-        // AC-12: heartsCount = только число
-        assertEquals("3", state.heartsCount)
-        // AC-14: прогресс 0/7
-        assertEquals("0/7", state.levelsProgress)
-
-        paparazzi.snapshot("feat04_01_saga_map_initial") {
-            CampaignContent(state = state, onIntent = {})
-        }
-    }
-
-    // AC-13/AC-14: WinDialog после победы на Уровне 1 — одна кнопка «На карту»
-    @Test
-    fun feat04_level1WinDialog() {
-        val state = level1WinState()
-
-        // AC-13: WinDialog показывается только при победе игрока (winner == playerSide)
-        val win = state.status as GameStatus.Win
-        assertTrue("Победил X, игрок X — WinDialog", win.winner == state.playerSide)
-        // AC-12: livesLostBadge = null при победе игрока
-        assertNull(state.livesLostBadge)
-        // AC-12: heartsCount = только число
-        assertEquals("4", state.heartsCount)
-        // AC-14: прогресс после победы
-        assertEquals("1/7", state.levelsProgress)
-        // AC-14: btn_next_level отсутствует в WinDialog — кнопка «Следующий уровень» убрана.
-        // WinDialog содержит только btn_to_map. Проверяется визуально на скриншоте.
-
-        paparazzi.snapshot("feat04_02_level1_win_dialog") {
-            CampaignContent(state = state, onIntent = {})
-        }
-    }
-
-    // AC-14: Карта после победы на Уровне 1 — узел 1 синий с галочкой, узел 2 жёлтый
-    @Test
-    fun feat04_sagaMapAfterLevel1Win() {
         val state = CampaignUiState(
-            campaignState = CampaignState(lives = 4, currentLevel = 2, completedLevels = setOf(1))
+            currentScreen = GameScreen.GameBoard,
+            board = board,
+            status = GameStatus.Playing(Player.X),
+            playerSide = Player.X,
+            selectedLevel = CampaignEngine.getLevelInfo(4),
+            campaignState = campaignBeforeLevel4(),
+            gameMode = GameMode.PVE,
+            difficulty = Difficulty.MEDIUM,
+            xMoves = listOf(0, 1, 10, 11),
+            oMoves = listOf(5, 13, 14, 22)
         )
-        val campaign = state.campaignState
 
-        // AC-14: узел 1 — пройден (синий с галочкой)
-        assertTrue("Узел 1 должен быть пройден", campaign.completedLevels.contains(1))
-        // AC-14: узел 2 — текущий (жёлтый, кликабельный)
-        assertTrue(
-            "Узел 2 должен быть текущим",
-            !campaign.completedLevels.contains(2) && 2 == campaign.currentLevel && campaign.lives > 0
-        )
-        // AC-14: узлы 3-7 — заблокированы
-        for (n in 3..7) {
-            assertFalse(
-                "Узел $n должен быть заблокирован",
-                campaign.completedLevels.contains(n) || n == campaign.currentLevel
-            )
-        }
-        // AC-14: прогресс 1/7
-        assertEquals("1/7", state.levelsProgress)
-        // AC-12: heartsCount = только число (4 = 3 + 1 за победу)
-        assertEquals("4", state.heartsCount)
+        // AC-04: 4 фигуры на поле + ход игрока -> пульсирует старейшая (индекс 0)
+        val level = state.selectedLevel!!
+        assertEquals(4, level.maxFigures)
+        assertEquals(4, state.board.count { it == CellState.X })
+        assertEquals("Старейшая фигура X — индекс 0", 0, state.vanishingOldestFigureIndex)
+        // Самопроверка: движок согласен, что партия ещё идёт (нет случайной победы)
+        val engineStatus = GameRules.evaluate(board, level.winCondition)
+        assertTrue("Позиция должна быть активной: $engineStatus", engineStatus is GameStatus.Playing)
 
-        paparazzi.snapshot("feat04_03_saga_map_after_level1") {
+        paparazzi.snapshot("feat05_03_level4_vanishing_oldest_pulse") {
             CampaignContent(state = state, onIntent = {})
         }
     }
 
-    // AC-13: LossDialog после победы бота на Уровне 2 — жизни -1, бейдж -1 ❤️
-    @Test
-    fun feat04_level2LossDialog() {
-        val state = level2LossState()
+    // ===== Кадр 4: победа 4 в ряд на 5×5 (WinLineOverlay + WinDialog) (AC-02) =====
 
-        // AC-13: LossDialog показывается при победе бота (winner != playerSide)
-        val win = state.status as GameStatus.Win
-        assertFalse(
-            "Бот O победил, игрок X — должен быть LossDialog, не WinDialog",
-            win.winner == state.playerSide
+    @Test
+    fun feat05_level3Win4InRowDialog() {
+        // X: {0,1,2,3} — верхний ряд; O: {5,12,14,21}
+        val board = board5(
+            0 to CellState.X, 1 to CellState.X, 2 to CellState.X, 3 to CellState.X,
+            5 to CellState.O, 12 to CellState.O, 14 to CellState.O, 21 to CellState.O
         )
-        // AC-12: livesLostBadge = "-1 ❤️" при проигрыше
+        val winLine = listOf(0, 1, 2, 3)
+        val state = CampaignUiState(
+            currentScreen = GameScreen.GameBoard,
+            board = board,
+            status = GameStatus.Win(Player.X, winLine),
+            playerSide = Player.X,
+            selectedLevel = CampaignEngine.getLevelInfo(3),
+            campaignState = campaignBeforeLevel3(),
+            gameMode = GameMode.PVE,
+            difficulty = Difficulty.MEDIUM
+        )
+
+        // Самопроверка: движок подтверждает победу X именно этой линией
+        val engineStatus = GameRules.evaluate(board, 4)
+        assertTrue("Движок обязан увидеть победу: $engineStatus", engineStatus is GameStatus.Win)
+        assertEquals(Player.X, (engineStatus as GameStatus.Win).winner)
+        assertEquals(winLine, engineStatus.winningLine)
+        assertEquals(4, state.status.let { (it as GameStatus.Win).winningLine.size })
+        // WinDialog: победитель == сторона игрока
+        assertTrue(state.status.let { (it as GameStatus.Win).winner == state.playerSide })
+        assertNull(state.livesLostBadge)
+
+        paparazzi.snapshot("feat05_04_level3_win_4inrow_dialog") {
+            CampaignContent(state = state, onIntent = {})
+        }
+    }
+
+    // ===== Кадр 5: поражение — бот собрал 4 в ряд (LossDialog + бейдж -1 ❤️) =====
+
+    @Test
+    fun feat05_level4LossDialog() {
+        // O: {5,6,7,8} — второй ряд (победа бота); X: {0,12,14,21}
+        val board = board5(
+            5 to CellState.O, 6 to CellState.O, 7 to CellState.O, 8 to CellState.O,
+            0 to CellState.X, 12 to CellState.X, 14 to CellState.X, 21 to CellState.X
+        )
+        val winLine = listOf(5, 6, 7, 8)
+        val state = CampaignUiState(
+            currentScreen = GameScreen.GameBoard,
+            board = board,
+            status = GameStatus.Win(Player.O, winLine),
+            playerSide = Player.X,
+            selectedLevel = CampaignEngine.getLevelInfo(4),
+            campaignState = campaignBeforeLevel4(),
+            gameMode = GameMode.PVE,
+            difficulty = Difficulty.MEDIUM
+        )
+
+        // Самопроверка: движок подтверждает победу O именно этой линией
+        val engineStatus = GameRules.evaluate(board, 4)
+        assertTrue("Движок обязан увидеть победу: $engineStatus", engineStatus is GameStatus.Win)
+        assertEquals(Player.O, (engineStatus as GameStatus.Win).winner)
+        assertEquals(winLine, (engineStatus as GameStatus.Win).winningLine)
+        // LossDialog: победитель != сторона игрока
+        assertFalse(state.status.let { (it as GameStatus.Win).winner == state.playerSide })
         assertEquals("-1 ❤️", state.livesLostBadge)
-        // AC-12: heartsCount = только число
-        assertEquals("3", state.heartsCount)
-        // AC-09: canRematch = lives > 0
-        assertTrue("Кнопка «Заново» доступна при lives > 0", state.campaignState.lives > 0)
+        assertNotNull(state.selectedLevel)
 
-        paparazzi.snapshot("feat04_04_level2_loss_dialog") {
+        paparazzi.snapshot("feat05_05_level4_loss_dialog") {
             CampaignContent(state = state, onIntent = {})
-        }
-    }
-
-    // AC-10: DrawDialog — жизни не меняются
-    @Test
-    fun feat04_drawDialog() {
-        val state = drawState()
-
-        // AC-10/AC-12: Ничья — жизни не меняются, бейджа потери нет
-        assertEquals(GameStatus.Draw, state.status)
-        assertNull("При ничьей livesLostBadge = null", state.livesLostBadge)
-        assertEquals("3", state.heartsCount)
-
-        paparazzi.snapshot("feat04_05_draw_dialog") {
-            CampaignContent(state = state, onIntent = {})
-        }
-    }
-
-    // AC-11: 0 жизней — кнопка «Заново» заблокирована, доступна только «На карту»
-    @Test
-    fun feat04_zeroLivesRematchBlocked() {
-        val state = zeroLivesLossState()
-
-        // AC-11: lives = 0 → canRematch = false
-        assertFalse(
-            "Кнопка «Заново» должна быть заблокирована при 0 жизней",
-            state.campaignState.lives > 0
-        )
-        // AC-12: badge показывает -1 ❤️
-        assertEquals("-1 ❤️", state.livesLostBadge)
-        // AC-12: heartsCount = "0"
-        assertEquals("0", state.heartsCount)
-        // AC-13: LossDialog (winner != playerSide)
-        val win = state.status as GameStatus.Win
-        assertFalse(win.winner == state.playerSide)
-
-        // AC-06: при 0 жизнях на КАРТЕ — плашка «Жизни закончились!» и кнопка «Начать заново»
-        val mapState = CampaignUiState(
-            currentScreen = GameScreen.CampaignMap,
-            campaignState = CampaignState(lives = 0, currentLevel = 1)
-        )
-        paparazzi.snapshot("feat04_06_zero_lives") {
-            CampaignContent(state = mapState, onIntent = {})
         }
     }
 }

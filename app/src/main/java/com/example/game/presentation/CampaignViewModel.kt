@@ -226,15 +226,10 @@ when (intent) {
         if (!current.isGameActive) return
         val playing = current.status as? GameStatus.Playing ?: return
         if (current.gameMode == GameMode.PVE && playing.currentPlayer != current.playerSide) return
-
-if (current.board[index] != CellState.EMPTY) {
-            // Игрок ходит в занятую клетку (например, после отмены корутины бота на исчезающем уровне) — игнорируем
-            return
-        }
-        if (current.board[index] != CellState.EMPTY) {
-            // Игрок ходит в занятую клетку — игнорируем
-            return
-        }
+        
+        // Guard: проверка границ доски + занятая клетка
+        if (index !in current.board.indices || current.board[index] != CellState.EMPTY) return
+        
         val engineResult = when (current.selectedLevel?.type) {
             LevelType.VANISHING_3X3, LevelType.VANISHING_5X5, LevelType.VANISHING_9X9 -> {
                 val moveHistory = if (playing.currentPlayer == Player.X) current.xMoves else current.oMoves
@@ -252,7 +247,8 @@ if (current.board[index] != CellState.EMPTY) {
         } ?: return
         
         val nextBoard = engineResult.board
-        val nextStatus = GameRules.evaluate(nextBoard, playing.currentPlayer)
+        val winCond = current.selectedLevel?.winCondition ?: 3
+        val nextStatus = GameRules.evaluate(nextBoard, winCond, playing.currentPlayer)
         println("DEBUG: handleCellClick - currentPlayer: ${playing.currentPlayer}, nextStatus: $nextStatus")
         
         // Обновляем историю ходов
@@ -407,7 +403,8 @@ if (current.board[index] != CellState.EMPTY) {
             
 val nextBoard = engineResult.board
               
-              val nextStatus = GameRules.evaluate(nextBoard, botPlayer)
+              val winCond = latest.selectedLevel?.winCondition ?: 3
+              val nextStatus = GameRules.evaluate(nextBoard, winCond, botPlayer)
              println("DEBUG: maybeScheduleBotMove - botPlayer: $botPlayer, move: $move, nextStatus: $nextStatus")
             
             // Обновляем историю ходов
@@ -500,8 +497,10 @@ val nextBoard = engineResult.board
         )
         
         val boardNames = savedStateHandle.get<Array<String>>(KEY_BOARD) ?: return CampaignUiState(campaignState = campaignState)
+        val side = selectedLevel?.boardSize ?: 3
+        val expectedSize = side * side
         val board = boardNames.map { runCatching { CellState.valueOf(it) }.getOrDefault(CellState.EMPTY) }
-            .let { if (it.size == 9) it else emptyBoard() }
+            .let { if (it.size == expectedSize) it else GameRules.emptyBoard(expectedSize) }
         val status = restoreStatus(savedStateHandle, board)
         val mode = savedStateHandle.get<String>(KEY_MODE)?.let { runCatching { GameMode.valueOf(it) }.getOrNull() }
         val difficulty = savedStateHandle.get<String>(KEY_DIFFICULTY)?.let { runCatching { Difficulty.valueOf(it) }.getOrNull() }
@@ -576,7 +575,11 @@ val nextBoard = engineResult.board
         GameStatus.Draw -> STATUS_DRAW
     }
 
-    private fun emptyBoard(): List<CellState> = List(9) { CellState.EMPTY }
+    private fun emptyBoard(): List<CellState> {
+        // AC-06: размер доски = boardSize^2 (3×3=9, 5×5=25, 9×9=81)
+        val side = selectedLevel?.boardSize ?: 3
+        return GameRules.emptyBoard(side * side)
+    }
 
     companion object {
         const val BOT_DELAY_MS = 300L
