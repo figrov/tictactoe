@@ -73,7 +73,8 @@ data class CampaignUiState(
     
     val heartsCount: String get() = campaignState.lives.toString()
     val levelsProgress: String get() = "${campaignState.completedLevels.size}/7"
+    // AC-05: bейдж «-1 ❤️» ТОЛЬКО на GameBoard и при проигрыше игрока
     val livesLostBadge: String? get() =
-        if (status is GameStatus.Win && status.winner != playerSide) "-1 ❤️" else null
-    val levelInfoText: String get() = selectedLevel?.let { "Уровень ${it.number} • ${it.name}" } ?: "Уровень 1 • Классика 3×3"
+        if (currentScreen == GameScreen.GameBoard && status is GameStatus.Win && status.winner != playerSide) "-1 ❤️" else null
+    val levelInfoText: String get() = selectedLevel?.let { "Ур. ${it.number} • ${it.name}" } ?: "Ур. 1 • Классика 3×3"
 }

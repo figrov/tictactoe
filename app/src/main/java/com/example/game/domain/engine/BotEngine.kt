@@ -32,10 +32,13 @@ class BotEngine(
     ): Int? {
         val moves = availableMoves(board)
         if (moves.isEmpty()) return null
+        
+        // AC-03: Fallback — если алгоритм не нашёл хода при наличии свободных клеток, 
+        // вернуть первый доступный. Игра никогда не зависает в «Ход: O».
         return when (difficulty) {
             Difficulty.EASY -> moves[random.nextInt(moves.size)]
-            Difficulty.MEDIUM -> mediumMove(board, moves, botPlayer, levelType, moveHistory)
-            Difficulty.UNBEATABLE -> minimaxBestMove(board, botPlayer, levelType, moveHistory)
+            Difficulty.MEDIUM -> mediumMove(board, moves, botPlayer, levelType, moveHistory) ?: moves.first()
+            Difficulty.UNBEATABLE -> minimaxBestMove(board, botPlayer, levelType, moveHistory) ?: moves.first()
         }
     }
 
@@ -160,7 +163,7 @@ class BotEngine(
         moveHistory: List<Int>
     ): List<CellState>? {
         return if (levelType != null && levelType in VANISHING_TYPES) {
-            CampaignEngine.evaluateVanishingBoard(board, player, index, levelType, moveHistory)
+            CampaignEngine.evaluateVanishingBoard(board, player, index, levelType, moveHistory)?.board
         } else {
             GameRules.applyMove(board, index, player)
         }

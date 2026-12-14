@@ -6,13 +6,13 @@ import com.example.game.domain.model.Player
 
 object GameRules {
 
-    fun evaluate(board: List<CellState>): GameStatus {
+    fun evaluate(board: List<CellState>, currentPlayer: Player? = null): GameStatus {
         for (line in WinLines.ALL) {
-            val a = board[line[0]]
-            val b = board[line[1]]
-            val c = board[line[2]]
-            if (a != CellState.EMPTY && a == b && b == c) {
-                val winner = when (a) {
+            val first = board[line[0]]
+            val second = board[line[1]]
+            val third = board[line[2]]
+            if (first != CellState.EMPTY && first == second && second == third) {
+                val winner = when (first) {
                     CellState.X -> Player.X
                     CellState.O -> Player.O
                     CellState.EMPTY -> error("Empty cell cannot win")
@@ -21,6 +21,14 @@ object GameRules {
             }
         }
         if (board.none { it == CellState.EMPTY }) return GameStatus.Draw
+        
+        // Если передан текущий игрок, переключаем его
+        if (currentPlayer != null) {
+            val next = if (currentPlayer == Player.X) Player.O else Player.X
+            return GameStatus.Playing(currentPlayer = next)
+        }
+        
+        // Иначе используем старую логику для совместимости
         val xCount = board.count { it == CellState.X }
         val oCount = board.count { it == CellState.O }
         val next = if (xCount == oCount) Player.X else Player.O

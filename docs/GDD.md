@@ -14,7 +14,7 @@
 | `FEAT-03` | Scoreboard, Quick Rematch, Side Selection, App Icon & PvE UX Polish | `docs/SPEC_scoreboard_rematch.md` | `[Done]` |
 | `FEAT-04` | Карта-сага, система жизней и Уровни 1–2 (3×3) | `docs/SPEC_saga_campaign.md` | `[Done]` |
 | `FEAT-04-FIX` | Исправление визуальных и логических дефектов Карты-саги | `docs/SPEC_FEAT-04.md` | `[Done]` |
-| `FEAT-05` | Уровни 3–4 (5×5, 4 в ряд) | `docs/SPEC_feat05_5x5.md` | `[Backlog]` |
+| `FEAT-04-R3` | Стабилизация, UX-полиш и задел под 5x5/9x9 | `docs/SPEC_FEAT-04_R3.md` | `[In Progress]` |
 | `FEAT-06` | Уровни 5–6 (9×9, 5 в ряд) | `docs/SPEC_feat06_9x9.md` | `[Backlog]` |
 | `FEAT-07` | Уровень 7 (Гомоку) | `docs/SPEC_feat07_gomoku.md` | `[Backlog]` |
 

@@ -112,8 +112,8 @@ class ScreenSnapshotsTest {
         assertNull(state.livesLostBadge)
         // AC-14: levelsProgress формат ${completedLevels.size}/7
         assertEquals("0/7", state.levelsProgress)
-        // AC-12: levelInfoText формат
-        assertEquals("Уровень 1 • Классика 3×3", state.levelInfoText)
+        // AC-12: levelInfoText формат (сокращено для HUD)
+        assertEquals("Ур. 1 • Классика 3×3", state.levelInfoText)
 
         paparazzi.snapshot("feat04_07_hud_hearts_count") {
             CampaignContent(state = state, onIntent = {})
@@ -258,8 +258,13 @@ class ScreenSnapshotsTest {
         val win = state.status as GameStatus.Win
         assertFalse(win.winner == state.playerSide)
 
+        // AC-06: при 0 жизнях на КАРТЕ — плашка «Жизни закончились!» и кнопка «Начать заново»
+        val mapState = CampaignUiState(
+            currentScreen = GameScreen.CampaignMap,
+            campaignState = CampaignState(lives = 0, currentLevel = 1)
+        )
         paparazzi.snapshot("feat04_06_zero_lives") {
-            CampaignContent(state = state, onIntent = {})
+            CampaignContent(state = mapState, onIntent = {})
         }
     }
 }

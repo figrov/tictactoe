@@ -1,0 +1,35 @@
+{
+  "$schema": "https://kilo.ai",
+  "default_agent": "delivarable-man",
+  "snapshot": false,
+  "permission": {
+    "edit": "allow",
+    "bash": "allow",
+    "task": "allow",
+    "agent_manager": "deny",
+    "external_directory": "allow",
+    "doom_loop": "ask"
+  },
+  "agent": {
+    "delivarable-man": {
+      "model": "pollinationsai/meta/llama-3.3-70b-instruct",
+      "steps": 60
+    },
+    "game-analyst": {
+      "model": "pollinationsai/meta/llama-4-maverick",
+      "steps": 15
+    },
+    "android-dev": {
+      "model": "pollinationsai/mistralai/mistral-large-3",
+      "steps": 60
+    },
+    "build-controller": {
+      "model": "pollinationsai/meta/llama-3.3-70b-instruct",
+      "steps": 35
+    },
+    "qa-engineer": {
+      "model": "pollinationsai/x-ai/grok-4.20",
+      "steps": 45
+    }
+  }
+}
