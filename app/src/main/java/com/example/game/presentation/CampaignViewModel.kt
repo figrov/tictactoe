@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.game.domain.engine.BotEngine
 import com.example.game.domain.engine.CampaignEngine
+import com.example.game.domain.engine.CampaignEngineResult
 import com.example.game.domain.engine.GameRules
 import com.example.game.domain.model.CampaignState
 import com.example.game.domain.model.CellState
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Job
 import kotlin.random.Random
 
 class CampaignViewModel(
@@ -36,6 +38,7 @@ class CampaignViewModel(
     val uiState: StateFlow<CampaignUiState> = _uiState.asStateFlow()
     
     private var selectedLevel: LevelInfo? = null
+    private var botJob: Job? = null
 
     init {
         resumePendingBotMoveIfNeeded()
@@ -121,10 +124,14 @@ when (intent) {
         val current = _uiState.value
         if (current.gameMode == null) return
         if (current.gameMode == GameMode.PVE && current.difficulty == null) return
+        // AC-02: полный сброс ходов и блокировки при рематче
+        botJob?.cancel()
         _uiState.value = current.copy(
             board = emptyBoard(),
             status = GameStatus.Playing(Player.X),
             isBoardLocked = false,
+            xMoves = emptyList(),
+            oMoves = emptyList(),
             currentScreen = GameScreen.GameBoard
         )
         maybeScheduleBotMove()
@@ -160,8 +167,16 @@ when (intent) {
     }
 
     private fun handleCampaignBackToMap() {
-        _uiState.value = _uiState.value.copy(
-            currentScreen = GameScreen.CampaignMap
+        val current = _uiState.value
+        // AC-03: полный сброс состояния при выходе на карту, включая отмену бота
+        botJob?.cancel()
+        _uiState.value = current.copy(
+            currentScreen = GameScreen.CampaignMap,
+            board = emptyBoard(),
+            status = GameStatus.Idle,
+            isBoardLocked = false,
+            xMoves = emptyList(),
+            oMoves = emptyList()
         )
     }
     
@@ -189,7 +204,8 @@ when (intent) {
         val current = _uiState.value
         val levelInfo = CampaignEngine.getLevelInfo(levelNumber)
         selectedLevel = levelInfo
-        
+
+        botJob?.cancel()
         _uiState.value = current.copy(
             currentScreen = GameScreen.GameBoard,
             board = emptyBoard(),
@@ -211,7 +227,15 @@ when (intent) {
         val playing = current.status as? GameStatus.Playing ?: return
         if (current.gameMode == GameMode.PVE && playing.currentPlayer != current.playerSide) return
 
-        val nextBoard = when (current.selectedLevel?.type) {
+if (current.board[index] != CellState.EMPTY) {
+            // Игрок ходит в занятую клетку (например, после отмены корутины бота на исчезающем уровне) — игнорируем
+            return
+        }
+        if (current.board[index] != CellState.EMPTY) {
+            // Игрок ходит в занятую клетку — игнорируем
+            return
+        }
+        val engineResult = when (current.selectedLevel?.type) {
             LevelType.VANISHING_3X3, LevelType.VANISHING_5X5, LevelType.VANISHING_9X9 -> {
                 val moveHistory = if (playing.currentPlayer == Player.X) current.xMoves else current.oMoves
                 CampaignEngine.evaluateVanishingBoard(
@@ -222,16 +246,42 @@ when (intent) {
                     moveHistory
                 )
             }
-            else -> GameRules.applyMove(current.board, index, playing.currentPlayer)
+            else -> GameRules.applyMove(current.board, index, playing.currentPlayer)?.let { 
+                CampaignEngineResult(it, null) 
+            }
         } ?: return
         
-        val nextStatus = GameRules.evaluate(nextBoard)
+        val nextBoard = engineResult.board
+        val nextStatus = GameRules.evaluate(nextBoard, playing.currentPlayer)
+        println("DEBUG: handleCellClick - currentPlayer: ${playing.currentPlayer}, nextStatus: $nextStatus")
         
         // Обновляем историю ходов
         val (xMoves, oMoves) = if (playing.currentPlayer == Player.X) {
-            Pair(current.xMoves + index, current.oMoves)
+// Если была удалена фигура, удаляем самый старый ход (FIFO)
+                val updatedMoves = if (engineResult?.removedFigureIndex != null) {
+                    val updatedList = current.xMoves.toMutableList()
+                    // Удаляем самый старый ход (первый элемент) - FIFO принцип
+                    if (updatedList.isNotEmpty()) {
+                        updatedList.removeAt(0)
+                    }
+                    updatedList + index
+                } else {
+                    current.xMoves + index
+                }
+            Pair(updatedMoves, current.oMoves)
         } else {
-            Pair(current.xMoves, current.oMoves + index)
+// Если была удалена фигура, удаляем самый старый ход (FIFO)
+                val updatedMoves = if (engineResult?.removedFigureIndex != null) {
+                    val updatedList = current.oMoves.toMutableList()
+                    // Удаляем самый старый ход (первый элемент) - FIFO принцип
+                    if (updatedList.isNotEmpty()) {
+                        updatedList.removeAt(0)
+                    }
+                    updatedList + index
+                } else {
+                    current.oMoves + index
+                }
+            Pair(current.xMoves, updatedMoves)
         }
         
         _uiState.value = applyScore(
@@ -252,11 +302,17 @@ when (intent) {
         if (previousStatus is GameStatus.Win || previousStatus is GameStatus.Draw) return next
         return when (val status = next.status) {
             is GameStatus.Win -> {
-                val levelResult = if (status.winner == Player.X) LevelResult.WIN else LevelResult.LOSS
+                // AC-01: универсальная проверка через playerSide, не хардкодим Player.X
+                val levelResult = if (status.winner == next.playerSide) LevelResult.WIN else LevelResult.LOSS
+                println("DEBUG applyScore: winner=${status.winner}, playerSide=${next.playerSide}, levelResult=$levelResult")
+                println("DEBUG applyScore: currentLevel=${next.campaignState.currentLevel}, selectedLevel=${next.selectedLevel?.number}")
+                
+                // Всегда используем номер выбранного уровня, чтобы избежать проблем с mismatch
+                val levelNumber = next.selectedLevel?.number ?: next.campaignState.currentLevel
                 val newCampaignState = CampaignEngine.applyLevelResult(
                     next.campaignState, 
                     levelResult, 
-                    next.selectedLevel?.number ?: next.campaignState.currentLevel
+                    levelNumber
                 )
                 next.copy(
                     campaignState = newCampaignState,
@@ -266,10 +322,11 @@ when (intent) {
             }
             GameStatus.Draw -> {
                 val levelResult = LevelResult.DRAW
+                val levelNumber = next.selectedLevel?.number ?: next.campaignState.currentLevel
                 val newCampaignState = CampaignEngine.applyLevelResult(
                     next.campaignState, 
                     levelResult, 
-                    next.selectedLevel?.number ?: next.campaignState.currentLevel
+                    levelNumber
                 )
                 next.copy(
                     campaignState = newCampaignState,
@@ -288,7 +345,9 @@ when (intent) {
         if (playing.currentPlayer != current.botPlayer) return
 
         _uiState.value = current.copy(isBoardLocked = true)
-        viewModelScope.launch {
+        // Отменяем предыдущую корутину перед запуском новой
+        botJob?.cancel()
+        botJob = viewModelScope.launch {
             delay(botDelayMs)
             val afterDelay = _uiState.value
             val stillPlaying = afterDelay.status as? GameStatus.Playing
@@ -322,7 +381,7 @@ when (intent) {
                 return@launch
             }
             
-            val nextBoard = when (latest.selectedLevel?.type) {
+            val engineResult = when (latest.selectedLevel?.type) {
                 LevelType.VANISHING_3X3, LevelType.VANISHING_5X5, LevelType.VANISHING_9X9 -> {
                     val moveHistory = if (botPlayer == Player.X) latest.xMoves else latest.oMoves
                     CampaignEngine.evaluateVanishingBoard(
@@ -333,16 +392,51 @@ when (intent) {
                         moveHistory
                     )
                 }
-                else -> GameRules.applyMove(latest.board, move, botPlayer)
-            } ?: return@launch
+                else -> GameRules.applyMove(latest.board, move, botPlayer)?.let { 
+                    CampaignEngineResult(it, null) 
+                }
+            }
             
-            val nextStatus = GameRules.evaluate(nextBoard)
+            if (engineResult == null) {
+                // Бот выбрал невалидную клетку (занята) — снимаем блокировку и повторяем ход
+                _uiState.value = latest.copy(isBoardLocked = false)
+                saveState()
+                maybeScheduleBotMove()
+                return@launch
+            }
+            
+val nextBoard = engineResult.board
+              
+              val nextStatus = GameRules.evaluate(nextBoard, botPlayer)
+             println("DEBUG: maybeScheduleBotMove - botPlayer: $botPlayer, move: $move, nextStatus: $nextStatus")
             
             // Обновляем историю ходов
             val (xMoves, oMoves) = if (botPlayer == Player.X) {
-                Pair(latest.xMoves + move, latest.oMoves)
+                // Если была удалена фигура, удаляем самый старый ход (FIFO)
+                val updatedMoves = if (engineResult?.removedFigureIndex != null) {
+                    val updatedList = latest.xMoves.toMutableList()
+                    // Удаляем самый старый ход (первый элемент) - FIFO принцип
+                    if (updatedList.isNotEmpty()) {
+                        updatedList.removeAt(0)
+                    }
+                    updatedList + move
+                } else {
+                    latest.xMoves + move
+                }
+                Pair(updatedMoves, latest.oMoves)
             } else {
-                Pair(latest.xMoves, latest.oMoves + move)
+                // Если была удалена фигура, удаляем самый старый ход (FIFO)
+                val updatedMoves = if (engineResult?.removedFigureIndex != null) {
+                    val updatedList = latest.oMoves.toMutableList()
+                    // Удаляем самый старый ход (первый элемент) - FIFO принцип
+                    if (updatedList.isNotEmpty()) {
+                        updatedList.removeAt(0)
+                    }
+                    updatedList + move
+                } else {
+                    latest.oMoves + move
+                }
+                Pair(latest.xMoves, updatedMoves)
             }
             
             _uiState.value = applyScore(

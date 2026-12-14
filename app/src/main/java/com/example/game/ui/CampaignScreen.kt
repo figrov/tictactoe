@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -58,6 +59,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -190,25 +193,65 @@ fun CampaignMapScreen(
         // Level nodes layer
         CampaignLevelNodes(state, onIntent)
         
-        // Play button layer
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp)
-                .fillMaxWidth()
-        ) {
-            PressableButton(
-                text = "Играть",
-                onClick = { onIntent(UiIntent.CampaignPlayCurrent) },
+        // Play button layer / Game over overlay
+        if (state.campaignState.lives <= 0) {
+            // AC-06: экран «Жизни закончились!»
+            Box(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 16.dp)
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .testTag(UiTags.BTN_PLAY_CURRENT),
-                enabled = state.campaignState.canPlayCurrent,
-                containerColor = AccentYellow,
-                contentColor = BgDark
-            )
+            ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = WinRed.copy(alpha = 0.9f)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Жизни закончились!",
+                            color = Color.White,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        PressableButton(
+                            text = "Начать заново",
+                            onClick = { onIntent(UiIntent.ResetCampaign) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            containerColor = AccentYellow,
+                            contentColor = BgDark
+                        )
+                    }
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 16.dp)
+                    .fillMaxWidth()
+            ) {
+                PressableButton(
+                    text = "Играть",
+                    onClick = { onIntent(UiIntent.CampaignPlayCurrent) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .testTag(UiTags.BTN_PLAY_CURRENT),
+                    enabled = state.campaignState.canPlayCurrent,
+                    containerColor = AccentYellow,
+                    contentColor = BgDark
+                )
+            }
         }
     }
 }
@@ -233,8 +276,8 @@ fun CampaignLevelNodes(
             Triple(3, 0.49f, 0.54f),
             Triple(4, 0.63f, 0.42f),
             Triple(5, 0.48f, 0.34f),
-            Triple(6, 0.76f, 0.29f),
-            Triple(7, 0.68f, 0.23f)
+            Triple(6, 0.76f, 0.31f),
+            Triple(7, 0.68f, 0.25f)
         )
         val tags = listOf(
             UiTags.LEVEL_NODE_1, UiTags.LEVEL_NODE_2, UiTags.LEVEL_NODE_3,
@@ -391,160 +434,177 @@ fun GameBoardSection(
     state: CampaignUiState,
     onIntent: (UiIntent) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Top
-    ) {
-        // HUD Layer
+    Box(modifier = Modifier.fillMaxSize()) {
+        // AC-04: Фон с картой-сагой + тёмный оверлей вместо #101820
+        Image(
+            painter = painterResource(id = com.example.game.R.drawable.bg_saga_map),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        // Темный оверлей для контраста X/O и сетки
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xA6101820))
+        )
+        
+        // Main content column
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(bottom = 16.dp),
+                .fillMaxSize()
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top
         ) {
-            Card(
+            // HUD Layer
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag(UiTags.HUD_LIVES_CONTAINER),
-                colors = CardDefaults.cardColors(containerColor = Color(0xCC101820)),
-                shape = RoundedCornerShape(16.dp)
+                    .statusBarsPadding()
+                    .padding(bottom = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Top
             ) {
-                Row(
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .testTag(UiTags.HUD_LIVES_CONTAINER),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xCC101820)),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Image(
-                            painter = painterResource(id = com.example.game.R.drawable.heart),
-                            contentDescription = "Жизни",
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Text(
-                            text = state.heartsCount,
-                            color = Color.White,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.testTag(UiTags.HEARTS_COUNT)
-                        )
-                        val livesBadge = state.livesLostBadge
-                        if (livesBadge != null) {
-                            Text(
-                                text = livesBadge,
-                                color = WinRed,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.testTag(UiTags.LIVES_LOST_BADGE)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = com.example.game.R.drawable.heart),
+                                contentDescription = "Жизни",
+                                modifier = Modifier.size(24.dp)
                             )
+                            Text(
+                                text = state.heartsCount,
+                                color = Color.White,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.testTag(UiTags.HEARTS_COUNT)
+                            )
+                            val livesBadge = state.livesLostBadge
+                            if (livesBadge != null) {
+                                Text(
+                                    text = livesBadge,
+                                    color = WinRed,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.testTag(UiTags.LIVES_LOST_BADGE)
+                                )
+                            }
                         }
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = state.levelInfoText,
+                            color = SecondaryText,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag(UiTags.HUD_LEVEL_INFO)
+                        )
                     }
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = state.levelInfoText,
-                        color = SecondaryText,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.testTag(UiTags.HUD_LEVEL_INFO)
-                    )
                 }
             }
-        }
-        
-        // Level info
-        state.selectedLevel?.let { level ->
+            
+            // Status text
             Text(
-                text = level.name,
-                style = MaterialTheme.typography.headlineMedium,
-                color = AccentYellow,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-        
-        // Status text
-        Text(
-            text = state.statusText,
-            modifier = Modifier
-                .testTag(UiTags.STATUS_TEXT)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-            color = Color.White,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center
-        )
-
-        if (state.isBotThinking) {
-            Spacer(modifier = Modifier.height(8.dp))
-            LinearProgressIndicator(
+                text = state.statusText,
                 modifier = Modifier
-                    .fillMaxWidth(0.6f)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .testTag(UiTags.BOT_THINKING_INDICATOR),
-                color = AccentBlue,
-                trackColor = Color(0xFF2C3E50)
+                    .testTag(UiTags.STATUS_TEXT)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                color = Color.White,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
             )
-        } else {
-            Spacer(modifier = Modifier.height(12.dp))
-        }
 
-        Spacer(modifier = Modifier.height(12.dp))
+            if (state.isBotThinking) {
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth(0.6f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .testTag(UiTags.BOT_THINKING_INDICATOR),
+                    color = AccentBlue,
+                    trackColor = Color(0xFF2C3E50)
+                )
+            } else {
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
         // Game board
+        val boardSize = state.selectedLevel?.boardSize ?: 3
         BoardGrid(
             board = state.board,
+            boardSize = boardSize,
             winningLine = (state.status as? GameStatus.Win)?.winningLine,
             isLocked = state.isBoardLocked || !state.isGameActive || state.isGameOver,
             onCellClick = { onIntent(UiIntent.CellClicked(it)) }
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
-        // Action buttons
+            // Action buttons
+            if (!state.isGameOver) {
+                PressableOutlinedButton(
+                    text = "К карте",
+                    onClick = { onIntent(UiIntent.CampaignBackToMap) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag(UiTags.BTN_MENU),
+                    color = AccentYellow
+                )
+            }
+        }
+
+        // Modal dialog overlay (AC-05)
         if (state.isGameOver) {
-            // Show completion dialog
-            when (state.status) {
-                is GameStatus.Win -> {
-                    val win = state.status as GameStatus.Win
-                    if (win.winner == state.playerSide) {
-                        WinDialog(onIntent = onIntent)
-                    } else {
-                        LossDialog(
-                            onIntent = onIntent,
-                            canRematch = state.campaignState.lives > 0
-                        )
+            // Dark overlay
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xB8000000))
+                    .clickable(enabled = false) {} // block clicks
+            ) {
+                when (val status = state.status) {
+                    is GameStatus.Win -> {
+                        if (status.winner == state.playerSide) {
+                            WinDialog(onIntent = onIntent)
+                        } else {
+                            LossDialog(
+                                onIntent = onIntent,
+                                canRematch = state.campaignState.lives > 0,
+                                livesRemaining = state.campaignState.lives
+                            )
+                        }
+                    }
+                    is GameStatus.Draw -> {
+                        DrawDialog(onIntent = onIntent)
+                    }
+                    else -> {
+                        // Should not happen but fallback
                     }
                 }
-                is GameStatus.Draw -> {
-                    DrawDialog(onIntent = onIntent)
-                }
-                else -> {
-                    LossDialog(
-                        onIntent = onIntent,
-                        canRematch = state.campaignState.lives > 0
-                    )
-                }
             }
-        } else {
-            PressableOutlinedButton(
-                text = "К карте",
-                onClick = { onIntent(UiIntent.CampaignBackToMap) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag(UiTags.BTN_MENU),
-                color = AccentYellow
-            )
         }
     }
 }
@@ -552,6 +612,7 @@ fun GameBoardSection(
 @Composable
 fun BoardGrid(
     board: List<CellState>,
+    boardSize: Int = 3,
     winningLine: List<Int>?,
     isLocked: Boolean,
     onCellClick: (Int) -> Unit
@@ -563,18 +624,31 @@ fun BoardGrid(
             .testTag(UiTags.BOARD)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            for (row in 0 until 3) {
+            repeat(boardSize) { row ->
                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    for (col in 0 until 3) {
-                        val index = row * 3 + col
+                    repeat(boardSize) { col ->
+                        val index = row * boardSize + col
+                        val cellPadding = when (boardSize) {
+                            5 -> 6.dp
+                            9 -> 2.dp
+                            else -> 4.dp // 3x3
+                        }
+                        val cellRadius = when (boardSize) {
+                            5 -> 8.dp
+                            9 -> 4.dp
+                            else -> 12.dp // 3x3
+                        }
                         BoardCell(
                             index = index,
                             row = row,
                             col = col,
-                            cellState = board[index],
-                            enabled = !isLocked && board[index] == CellState.EMPTY,
+                            boardSize = boardSize,
+                            cellState = board.getOrElse(index) { CellState.EMPTY },
+                            enabled = !isLocked && index < board.size && board[index] == CellState.EMPTY,
                             onClick = { onCellClick(index) },
-                            modifier = Modifier.weight(1f).fillMaxSize()
+                            modifier = Modifier.weight(1f).fillMaxSize(),
+                            padding = cellPadding,
+                            radius = cellRadius
                         )
                     }
                 }
@@ -582,7 +656,7 @@ fun BoardGrid(
         }
 
         if (winningLine != null) {
-            WinLineOverlay(winningLine = winningLine)
+            WinLineOverlay(winningLine = winningLine, boardSize = boardSize)
         }
     }
 }
@@ -592,10 +666,13 @@ fun BoardCell(
     index: Int,
     row: Int,
     col: Int,
+    boardSize: Int = 3,
     cellState: CellState,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    padding: Dp = 4.dp,
+    radius: Dp = 12.dp
 ) {
     val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -605,6 +682,12 @@ fun BoardCell(
         CellState.X -> AccentYellow
         CellState.O -> AccentBlue
         CellState.EMPTY -> Color.Transparent
+    }
+    // AC-07: адаптивный шрифт для разных размеров поля
+    val fontSize = when (boardSize) {
+        5 -> 28.sp
+        9 -> 16.sp
+        else -> 48.sp // 3x3
     }
     val stateLabel = when (cellState) {
         CellState.EMPTY -> "пусто"
@@ -616,14 +699,14 @@ fun BoardCell(
         modifier = modifier
             .testTag(UiTags.CELL_PREFIX + index)
             .semantics { contentDescription = "Ряд ${row + 1}, колонка ${col + 1}, $stateLabel" }
-            .padding(4.dp)
+            .padding(padding)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(radius))
             .background(CellDark)
-            .border(2.dp, BorderLight, RoundedCornerShape(12.dp))
+            .border(2.dp, BorderLight, RoundedCornerShape(radius))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -639,7 +722,7 @@ fun BoardCell(
             Text(
                 text = cellState.name,
                 color = symbolColor,
-                fontSize = 48.sp,
+                fontSize = fontSize,
                 fontWeight = FontWeight.ExtraBold
             )
         }
@@ -647,14 +730,14 @@ fun BoardCell(
 }
 
 @Composable
-fun WinLineOverlay(winningLine: List<Int>) {
+fun WinLineOverlay(winningLine: List<Int>, boardSize: Int = 3) {
     androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
         if (winningLine.size < 2) return@Canvas
-        val cellW = size.width / 3f
-        val cellH = size.height / 3f
+        val cellW = size.width / boardSize
+        val cellH = size.height / boardSize
         fun center(index: Int): Offset {
-            val r = index / 3
-            val c = index % 3
+            val r = index / boardSize
+            val c = index % boardSize
             return Offset(c * cellW + cellW / 2f, r * cellH + cellH / 2f)
         }
         val start = center(winningLine.first())
@@ -688,8 +771,7 @@ fun PressableButton(
             onClick()
         },
         modifier = modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .testTag(UiTags.BTN_PLAY_CURRENT),
+            .graphicsLayer { scaleX = scale; scaleY = scale },
         enabled = enabled,
         interactionSource = interactionSource,
         shape = RoundedCornerShape(14.dp),
@@ -705,7 +787,7 @@ fun WinDialog(
 ) {
     Card(
         modifier = Modifier
-            .fillMaxWidth()
+            .wrapContentSize()
             .padding(24.dp)
             .testTag(UiTags.DIALOG_WIN),
         colors = CardDefaults.cardColors(containerColor = Color(0xCC1E88E5)),
@@ -713,15 +795,15 @@ fun WinDialog(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
+                .padding(24.dp)
+                .widthIn(min = 280.dp, max = 360.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = "Победа! Уровень пройден! (+1 ❤️)",
                 color = Color.White,
-                fontSize = 24.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(bottom = 24.dp)
@@ -732,8 +814,7 @@ fun WinDialog(
                 onClick = { onIntent(UiIntent.CampaignBackToMap) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag(UiTags.BTN_TO_MAP),
+                    .heightIn(min = 48.dp),
                 containerColor = Color(0xFF4CAF50),
                 contentColor = Color.White
             )
@@ -744,11 +825,12 @@ fun WinDialog(
 @Composable
 fun LossDialog(
     onIntent: (UiIntent) -> Unit,
-    canRematch: Boolean
+    canRematch: Boolean,
+    livesRemaining: Int = 0
 ) {
     Card(
         modifier = Modifier
-            .fillMaxWidth()
+            .wrapContentSize()
             .padding(24.dp)
             .testTag(UiTags.DIALOG_LOSS),
         colors = CardDefaults.cardColors(containerColor = Color(0xFFEF5350)),
@@ -756,22 +838,23 @@ fun LossDialog(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
+                .padding(24.dp)
+                .widthIn(min = 280.dp, max = 360.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = "Поражение! Потеряна 1 жизнь (-1 ❤️)",
+                text = "Поражение! Потеряна 1 жизнь (-1 ❤️)\nОсталось жизней: $livesRemaining",
                 color = Color.White,
-                fontSize = 24.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(bottom = 24.dp)
             )
             
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 if (canRematch) {
                     PressableButton(
@@ -779,8 +862,7 @@ fun LossDialog(
                         onClick = { onIntent(UiIntent.Rematch) },
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag(UiTags.BTN_REMATCH),
+                            .heightIn(min = 48.dp),
                         containerColor = AccentYellow,
                         contentColor = BgDark
                     )
@@ -802,8 +884,7 @@ fun LossDialog(
                     onClick = { onIntent(UiIntent.CampaignBackToMap) },
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag(UiTags.BTN_TO_MAP),
+                        .heightIn(min = 48.dp),
                     containerColor = Color(0xFF757575),
                     contentColor = Color.White
                 )
@@ -818,7 +899,7 @@ fun DrawDialog(
 ) {
     Card(
         modifier = Modifier
-            .fillMaxWidth()
+            .wrapContentSize()
             .padding(24.dp)
             .testTag(UiTags.DIALOG_DRAW),
         colors = CardDefaults.cardColors(containerColor = Color(0xFFFFA726)),
@@ -826,30 +907,30 @@ fun DrawDialog(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
+                .padding(24.dp)
+                .widthIn(min = 280.dp, max = 360.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = "Ничья! Не получилось заработать жизнь (+0 ❤️)",
                 color = Color.White,
-                fontSize = 24.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(bottom = 24.dp)
             )
             
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 PressableButton(
                     text = "Заново",
                     onClick = { onIntent(UiIntent.Rematch) },
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag(UiTags.BTN_REMATCH),
+                        .heightIn(min = 48.dp),
                     containerColor = AccentYellow,
                     contentColor = BgDark
                 )
@@ -859,8 +940,7 @@ fun DrawDialog(
                     onClick = { onIntent(UiIntent.CampaignBackToMap) },
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag(UiTags.BTN_TO_MAP),
+                        .heightIn(min = 48.dp),
                     containerColor = Color(0xFF757575),
                     contentColor = Color.White
                 )
