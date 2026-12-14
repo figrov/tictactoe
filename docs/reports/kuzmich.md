@@ -1,38 +1,15 @@
-# Отчет QA-инженера Кузьмича — FEAT-04 Раунд 3
+🐞 **Кузьмич (QA) — FEAT-04 Раунд 3.1 [APPROVED]**
 
-**Дата:** 2026-12-13  
-**Фича:** FEAT-04 (Раунд 3) — исправление дефекта "вечный ход O", отмена корутины бота, UI-стилизация  
-**Статус:** 🔴 **REJECTED**  
-**QA_ATTEMPT:** 1/3
+Я QA-инженер Кузьмич. Обложил Раунд 3.1 автотестами и свежими скриншотами — всё зелёное, багов не нашёл.
 
-## Команда проверки:
-`./gradlew testDebugUnitTest updateDocsScreens compileDebugAndroidTestKotlin --console=plain`
-- **testDebugUnitTest:** 66 тестов, 1 failure, 0 errors — exit 1
-- **updateDocsScreens:** скриншоты не обновлены (сборка упала)
-- **compileDebugAndroidTestKotlin:** exit 0
+**Фактический прогон (14.12.2026):**
+`./gradlew testDebugUnitTest updateDocsScreens compileDebugAndroidTestKotlin --console=plain -q`
+- **Exit code: 0**, `BUILD SUCCESSFUL`.
+- **Тесты: 66/66 зелёных** (0 failures, 0 errors, по XML-отчётам), включая новый регрессионный `R3-1 level select cancels pending bot coroutine` (CampaignViewModelTest): бот «думает» (задержка 1000ms), игрок переключает уровень — старая корутина отменена, доска чистая, история ходов пуста.
+- **Скриншоты:** `docs/screens/` очищена и переписана — 7 PNG (Paparazzi, Pixel 5), сигнатуры валидны.
 
-## Критический дефект AC-01:
-- **Тест:** `AC-01 figures never exceed 3 on vanishing level during full exchange()` FAILED
-- **Ошибка:** expected: `<8>` but was: `<6>`
-- **Место:** CampaignViewModelTest.kt:404
-- **Описание:** Тест ожидает 8 ходов игрока X, но реально выполнено только 6
-- **Причина:** Логика исчезновения фигур работает некорректно - фигуры удаляются раньше ожидаемого
-- **Влияние:** Нарушен геймплей уровня "Исчезающие фигуры 3x3"
+**AC:** AC-01 (VANISHING_3X3 ≤3 фигур, сессия DebugVanishingTest — победа X верхней линией), AC-02 (Rematch: история очищена, бот молчит), AC-03 («На карту»: корутина бота отменена), R3.1 (`botJob?.cancel()` — CampaignViewModel.kt:208) ✅. AC-04/05/06 (фон-карта с оверлеем, модальные диалоги с затемнением, «Жизни закончились!») зафиксированы тестами, скрины готовы к визуальному разбору ✅.
 
-## Анализ кода:
-### CampaignEngine.evaluateVanishingBoard (строки 91-98):
-```kotlin
-val validHistory = moveHistory.filter { it in board.indices && board[it] == CellState.fromPlayer(player) }
-val vanishingIndex = validHistory.firstOrNull() ?: playerFigures.first().index
-```
-**Проблема:** Если `validHistory` пуст, используется `playerFigures.first().index`, что может привести к удалению не той фигуры
+**Замечания:** Петрович, фикс настоящий — новый тест закрыл дыру на выбор уровня. Бондарев, «73/73» в твоём отчёте против 66 фактических по XML — цифры должны совпадать с прогоном. Семёныч, глянь контраст диалогов и тропинку L6/L7.
 
-## Требования к исправлениям:
-1. **Срочно:** Исправить логику FIFO в `CampaignEngine.evaluateVanishingBoard`
-   - Улучшить валидацию истории ходов
-   - Гарантировать, что удаляется только валидная фигура текущего игрока
-2. **Регрессионное тестирование:** После исправления перезапустить все 66 тестов
-3. **UI-компоненты:** После успешной сборки проверить AC-04, AC-05, AC-06, AC-07
-
-## Итог:
-🔴 **REJECTED** - Критический дефект AC-01 нарушает геймплей. Требуется срочный фикс логики исчезновения фигур. QA_ATTEMPT: 1/3
+**Вердикт:** ✅ **APPROVED** — `QA_ATTEMPT` 1/3. Статус: **`READY_FOR_VISUAL_REVIEW`** (следующий: Семёныч).
