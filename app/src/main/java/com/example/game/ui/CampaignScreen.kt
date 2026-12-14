@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -557,7 +559,8 @@ fun GameBoardSection(
             boardSize = boardSize,
             winningLine = (state.status as? GameStatus.Win)?.winningLine,
             isLocked = state.isBoardLocked || !state.isGameActive || state.isGameOver,
-            onCellClick = { onIntent(UiIntent.CellClicked(it)) }
+            onCellClick = { onIntent(UiIntent.CellClicked(it)) },
+            vanishingOldestFigureIndex = state.vanishingOldestFigureIndex
         )
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -615,7 +618,8 @@ fun BoardGrid(
     boardSize: Int = 3,
     winningLine: List<Int>?,
     isLocked: Boolean,
-    onCellClick: (Int) -> Unit
+    onCellClick: (Int) -> Unit,
+    vanishingOldestFigureIndex: Int? = null
 ) {
     Box(
         modifier = Modifier
@@ -648,7 +652,8 @@ fun BoardGrid(
                             onClick = { onCellClick(index) },
                             modifier = Modifier.weight(1f).fillMaxSize(),
                             padding = cellPadding,
-                            radius = cellRadius
+                            radius = cellRadius,
+                            isVanishingCandidate = (index == vanishingOldestFigureIndex)
                         )
                     }
                 }
@@ -672,12 +677,26 @@ fun BoardCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     padding: Dp = 4.dp,
-    radius: Dp = 12.dp
+    radius: Dp = 12.dp,
+    isVanishingCandidate: Boolean = false
 ) {
     val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(targetValue = if (pressed && enabled) 0.96f else 1f, label = "cell_scale")
+    
+    // AC-04: Пульсация старейшей фигуры (опции от 0.4 до 1.0 opacity)
+    val alpha by if (isVanishingCandidate && cellState != CellState.EMPTY) {
+        androidx.compose.animation.core.animateFloatAsState(
+            targetValue = 0.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(800),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+            ),
+            label = "vanish_alpha"
+        )
+    } else androidx.compose.animation.core.animateFloatAsState(1f, label = "static_alpha")
+    
     val symbolColor = when (cellState) {
         CellState.X -> AccentYellow
         CellState.O -> AccentBlue
@@ -703,10 +722,15 @@ fun BoardCell(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+                this.alpha = alpha
             }
             .clip(RoundedCornerShape(radius))
-            .background(CellDark)
-            .border(2.dp, BorderLight, RoundedCornerShape(radius))
+            .background(if (isVanishingCandidate && cellState != CellState.EMPTY) CellDark.copy(alpha = 0.7f) else CellDark)
+            .border(
+                2.dp, 
+                if (isVanishingCandidate) WinRed.copy(alpha = 0.6f) else BorderLight, 
+                RoundedCornerShape(radius)
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

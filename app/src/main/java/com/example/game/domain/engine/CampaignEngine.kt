@@ -12,7 +12,8 @@ import kotlin.random.Random
 
 data class CampaignEngineResult(
     val board: List<CellState>,
-    val removedFigureIndex: Int? = null
+    val removedFigureIndex: Int? = null,
+    val isGameOver: Boolean = false // AC-01: флаг завершения игры (все фигуры удалены)
 )
 
 object CampaignEngine {
@@ -22,10 +23,6 @@ object CampaignEngine {
         result: LevelResult,
         levelNumber: Int
     ): CampaignState {
-        // Убираем строгую проверку levelNumber == current.currentLevel
-        // Это позволяет применять результаты для пройденных уровней и автоматически обновлять currentLevel
-        
-        // Защита при 0 жизней - не начисляем жизни и не открываем уровни
         if (current.lives <= 0) {
             return current
         }
@@ -64,6 +61,10 @@ object CampaignEngine {
         return LevelInfo.all().first { it.number == levelNumber }
     }
     
+    /**
+     * Оценка доски с FIFO-удалением фигур для VANISHING уровней.
+     * Поддерживает boardSize = 3, 5, 9 с соответствующими лимитами фигур.
+     */
     fun evaluateVanishingBoard(
         board: List<CellState>,
         player: Player,
@@ -71,71 +72,70 @@ object CampaignEngine {
         levelType: LevelType,
         moveHistory: List<Int> = emptyList()
     ): CampaignEngineResult? {
-        println("DEBUG evaluateVanishingBoard: player=$player, index=$index, levelType=$levelType")
-        println("DEBUG board: $board")
-        println("DEBUG moveHistory: $moveHistory")
-        // Для классического уровня 1 механика FIFO не применяется
+        // Классический уровень без FIFO
         if (levelType == LevelType.CLASSIC_3X3) {
-            return GameRules.applyMove(board, index, player)?.let { CampaignEngineResult(it, null) }
+            return GameRules.applyMove(board, index, player)?.let { CampaignEngineResult(it, null, false) }
         }
         
-        // Для исчезающих уровней применяем механику FIFO при необходимости
+        // Только VANISHING уровни
         if (levelType !in listOf(
             LevelType.VANISHING_3X3,
             LevelType.VANISHING_5X5,
             LevelType.VANISHING_9X9
         )) {
-            return GameRules.applyMove(board, index, player)?.let { CampaignEngineResult(it, null) }
+            return GameRules.applyMove(board, index, player)?.let { CampaignEngineResult(it, null, false) }
         }
         
-        // Убираем привязку к номерам уровней, используем только LevelType
         val levelInfo = LevelInfo.all().first { it.type == levelType }
         val maxFigures = levelInfo.maxFigures ?: return null
+        val boardSize = levelInfo.boardSize
         
-        // Проверяем, что клетка не занята
-        if (board[index] != CellState.EMPTY) {
-            println("DEBUG Cell $index is not empty: ${board[index]}")
+        // Проверка валидности индекса
+        if (index !in board.indices || board[index] != CellState.EMPTY) {
             return null
         }
         
-        // Создаем копию доски и ставим новую фигуру
+        // Создаем копию и ставим новую фигуру
         val boardCopy = board.toMutableList()
         boardCopy[index] = CellState.fromPlayer(player)
-        val playerFigures = boardCopy.withIndex().filter { it.value == CellState.fromPlayer(player) }
+        
         var removedFigureIndex: Int? = null
-        if (playerFigures.size > maxFigures) {
-            val validHistory = moveHistory.filter { it in boardCopy.indices && boardCopy[it] == CellState.fromPlayer(player) }
+        var isGameOver = false
+        
+        // Проверяем лимит фигур и применяем FIFO при необходимости
+        val playerCell = CellState.fromPlayer(player)
+        val playerFiguresAfter = boardCopy.count { it == playerCell }
+        
+        if (playerFiguresAfter > maxFigures) {
+            // FIFO: удаляем самую старую фигуру из истории
+            val validHistory = moveHistory.filter { 
+                it in boardCopy.indices && boardCopy[it] == playerCell 
+            }
+            
             if (validHistory.isNotEmpty()) {
                 val vanishingIndex = validHistory.first()
                 boardCopy[vanishingIndex] = CellState.EMPTY
                 removedFigureIndex = vanishingIndex
-                println("DEBUG Removed figure at index $vanishingIndex (FIFO from move history)")
             } else {
-                val currentPlayerFigures = boardCopy.withIndex()
-                    .filter { it.value == CellState.fromPlayer(player) && it.index != index }
+                // Fallback: ищем фигуры на доске (кроме новой)
+                val currentFigures = boardCopy.withIndex()
+                    .filter { it.value == playerCell && it.index != index }
                     .map { it.index }
                     .sorted()
-                if (currentPlayerFigures.isNotEmpty()) {
-                    val vanishingIndex = currentPlayerFigures.first()
+                
+                if (currentFigures.isNotEmpty()) {
+                    val vanishingIndex = currentFigures.first()
                     boardCopy[vanishingIndex] = CellState.EMPTY
                     removedFigureIndex = vanishingIndex
-                    println("DEBUG Removed figure at index $vanishingIndex (FIFO from current figures)")
                 }
             }
+            
+            // AC-01: если после удаления не осталось фигур игрока — игра завершена
+            if (!boardCopy.any { it == playerCell }) {
+                isGameOver = true
+            }
         }
-
-        val result = CampaignEngineResult(boardCopy, removedFigureIndex)
-        // AC-01: победа засчитывается только после проверки ограничения фигур
-        if (removedFigureIndex != null && !boardCopy.any { it == CellState.fromPlayer(player) }) {
-            return null
-        }
-        return result
-    }
-    
-    private fun List<CellState>.applyMove(index: Int, player: Player): List<CellState>? {
-        if (index !in indices) return null
-        if (this[index] != CellState.EMPTY) return null
         
-        return toMutableList().also { it[index] = CellState.fromPlayer(player) }
+        return CampaignEngineResult(boardCopy.toList(), removedFigureIndex, isGameOver)
     }
 }

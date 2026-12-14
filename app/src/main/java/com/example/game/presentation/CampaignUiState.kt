@@ -8,6 +8,7 @@ import com.example.game.domain.model.CellState
 import com.example.game.domain.model.Difficulty
 import com.example.game.domain.model.GameMode
 import com.example.game.domain.model.GameStatus
+import com.example.game.domain.model.LevelType
 import com.example.game.domain.engine.CampaignEngine
 
 sealed class UiIntent {
@@ -58,6 +59,32 @@ data class CampaignUiState(
     val isGameOver: Boolean get() = status is GameStatus.Win || status is GameStatus.Draw
     val isBotThinking: Boolean get() = isGameActive && gameMode == GameMode.PVE && isBoardLocked
     val botPlayer: Player get() = if (playerSide == Player.X) Player.O else Player.X
+    
+    /**
+     * AC-04: Индекс старейшей фигуры игрока для пульсации (VANISHING уровни).
+     */
+    val vanishingOldestFigureIndex: Int? get() {
+        val levelType = selectedLevel?.type ?: return null
+        if (levelType !in listOf(LevelType.VANISHING_3X3, LevelType.VANISHING_5X5, LevelType.VANISHING_9X9)) return null
+        val maxFigures = selectedLevel?.maxFigures ?: return null
+        
+        val currentPlayerHistory = when ((status as? GameStatus.Playing)?.currentPlayer) {
+            Player.X -> xMoves
+            Player.O -> oMoves
+            else -> emptyList()
+        }
+        
+        val figuresOnBoard = if ((status as? GameStatus.Playing)?.currentPlayer == Player.X) {
+            board.count { it == CellState.X }
+        } else {
+            board.count { it == CellState.O }
+        }
+        
+        return if (figuresOnBoard == maxFigures && (status is GameStatus.Playing)) {
+            currentPlayerHistory.firstOrNull()
+        } else null
+    }
+    
     val statusText: String get() = when (status) {
         GameStatus.Idle -> "Выберите режим игры"
         is GameStatus.Playing -> "Ход: ${status.currentPlayer.name}"
