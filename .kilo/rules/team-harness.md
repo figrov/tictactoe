@@ -39,9 +39,12 @@
    - **Если найден баг в `src/main/`:** оформляет `docs/qa/PROTOCOL_<feature>.md`, перезаписывает `docs/reports/kuzmich.md`, увеличивает `QA_ATTEMPT` и ставит `REJECTED` (возврат **Петровичу**), затем пушит в Git **только отчёт и протокол** (`git add docs/reports/ docs/qa/ && git commit -m "docs(qa): Kuzmich bug report" && git push origin HEAD`).
    - **Если 100% тестов зелёные и скриншоты обновлены:** переводит статус в `READY_FOR_VISUAL_REVIEW` (следующий: **Семёныч**) и пушит отчёты и скриншоты (`git add docs/reports/ docs/qa/ docs/screens/ && git commit -m "docs(qa): Kuzmich tests passed, ready for UX review" && git push origin HEAD`).
 6. **Этап 5 — Визуальный UX-аудит скриншотов (`game-analyst` / Семёныч):**
-   - Просматривает ключевые PNG-скрины в `docs/screens/` критическим взглядом: если есть замечания к композиции, цветам, отступам или русскому тексту -> пишет UX-отчёт в `docs/reports/semyonich.md` и возвращает **Петровичу** (`REJECTED`). Если всё отлично -> ставит `READY_FOR_RELEASE`, после чего **Кузьмич** делает финальный `git push` всей ветки и открывает PR.
-7. **Финал — Деливери (`delivarable-man`):**
-   - Записывает итоговую сводку в `docs/reports/timlead.md` и просит **Бондарева** запушить `docs/reports/timlead.md` в Git.
+   - Просматривает ключевые PNG-скрины в `docs/screens/` критическим взглядом (центрирование диалогов, читаемость сетки, отступы, русский текст): если есть замечания -> пишет UX-отчёт в `docs/reports/semyonich.md` и возвращает **Петровичу** (`REJECTED`).
+   - Если всё отлично -> ставит `READY_FOR_RELEASE` (следующий: **Петрович**), а Деливери просит **Бондарева** запушить `docs/reports/semyonich.md` в Git.
+7. **Этап 6 — Финальный релиз (`android-dev` / Петрович):**
+   - Получив статус `READY_FOR_RELEASE`, проверяет чистоту рабочего дерева, обновляет `docs/STATE.md` на `APPROVED`, записывает финальный отчёт в `docs/reports/petrovich.md`, делает полный коммит и `git push` всей ветки (код, тесты, скриншоты и документацию) и создаёт Pull Request.
+8. **Финал — Деливери (`delivarable-man`):**
+   - Записывает итоговую сводку в `docs/reports/timlead.md`, просит **Бондарева** запушить `docs/reports/timlead.md` в Git и выводит отчёт пользователю.
 
 ## 4. Защита от бесконечного цикла (Circuit Breaker)
 - Максимум **3 круга исправлений** (`QA_ATTEMPT <= 3`) после QA -> далее `ESCALATED_TO_USER`.
