@@ -1,17 +1,16 @@
 # Текущее состояние разработки (Handoff State)
 
 - **Активная ветка:** `feat/saga-map-7-levels`
-- **Текущая фича:** `FEAT-05` — Уровни 3–4 (поле 5×5: победа 4 в ряд; исчезающие фигуры с лимитом 4)
-- **Спецификация:** `docs/SPEC_feat05_5x5.md`
+- **Текущая фича:** `FEAT-06` — Уровни 5–6 (9×9 большое поле: 5 в ряд; исчезающие фигуры, лимит 5)
+- **Спецификация:** `docs/SPEC_feat06_9x9.md`
 - **Протокол QA:** —
-- **Текущий статус:** `APPROVED`
-- **Следующий агент:** `ESCALATED_TO_USER`
+- **Текущий статус:** `IN_PROGRESS`
+- **Следующий агент:** `game-analyst` (Семёныч)
 - **Счетчик попыток QA (`QA_ATTEMPT`):** `0 / 3`
 
-## История: FEAT-05 исправлен — CI passed (15.12.2026)
-- Исправление Петровича: guard `index !in current.board.indices`, `emptyBoard()` → динамический размер доски.
-- CI Бондарева: **Exit code: 0**, `BUILD SUCCESSFUL in 3m 27s`, 66/66 тестов зелёных.
-- Кузьмич: 66/66 тестов зелёных, 5 PNG feat05 обновлены, статус `READY_FOR_VISUAL_REVIEW`.
+## История: FEAT-05 завершена — `APPROVED` (15.12.2026)
+- Семёныч: `[VISUAL_APPROVED]`, Петрович — финальный релизный пуш, CI: `Exit code: 0`, 66/66 тестов.
+- Аудит FEAT-05: дефекты (центрирование диалогов, UiTags-константы, восстановление 9×9, перф ИИ) взяты в scope FEAT-06.
 
 ## История: FEAT-04 (R3.1) завершена — `APPROVED` (14.12.2026)
 - CI Бондарева: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain` — **Exit code: 0**, `BUILD SUCCESSFUL`.
