@@ -12,7 +12,6 @@ import com.example.game.domain.model.CellState
 import com.example.game.domain.model.Difficulty
 import com.example.game.domain.model.GameMode
 import com.example.game.domain.model.GameStatus
-import com.example.game.domain.model.LevelInfo
 import com.example.game.domain.model.LevelResult
 import com.example.game.domain.model.LevelType
 import com.example.game.domain.model.Player
@@ -37,7 +36,8 @@ class CampaignViewModel(
     private val _uiState = MutableStateFlow(restoreState())
     val uiState: StateFlow<CampaignUiState> = _uiState.asStateFlow()
     
-    private var selectedLevel: LevelInfo? = null
+    // AC-B3 (FEAT-06): дублирующее поле selectedLevel УДАЛЕНО.
+    // Единственный источник истины о размере доски — CampaignUiState.selectedLevel.
     private var botJob: Job? = null
 
     init {
@@ -146,9 +146,11 @@ when (intent) {
         if (!current.campaignState.canPlayCurrent) return
         
         // Get level info for current level
-        selectedLevel = CampaignEngine.getLevelInfo(current.campaignState.currentLevel.coerceIn(1, 7))
+        val levelInfo = CampaignEngine.getLevelInfo(current.campaignState.currentLevel.coerceIn(1, 7))
         
-        _uiState.value = current.copy(
+        // AC-B3: сначала фиксируем selectedLevel в UiState, чтобы emptyBoard() взял размер оттуда
+        _uiState.value = current.copy(selectedLevel = levelInfo)
+        _uiState.value = _uiState.value.copy(
             currentScreen = GameScreen.GameBoard,
             board = emptyBoard(),
             status = GameStatus.Playing(Player.X),
@@ -156,8 +158,7 @@ when (intent) {
             gameMode = GameMode.PVE,
             difficulty = Difficulty.MEDIUM,
             xMoves = emptyList(),
-            oMoves = emptyList(),
-            selectedLevel = selectedLevel
+            oMoves = emptyList()
         )
         maybeScheduleBotMove()
     }
@@ -203,15 +204,15 @@ when (intent) {
     private fun handleCampaignLevelSelect(levelNumber: Int) {
         val current = _uiState.value
         val levelInfo = CampaignEngine.getLevelInfo(levelNumber)
-        selectedLevel = levelInfo
 
         botJob?.cancel()
-        _uiState.value = current.copy(
+        // AC-B3: selectedLevel сначала в UiState, затем emptyBoard() читает boardSize оттуда
+        _uiState.value = current.copy(selectedLevel = levelInfo)
+        _uiState.value = _uiState.value.copy(
             currentScreen = GameScreen.GameBoard,
             board = emptyBoard(),
             status = GameStatus.Playing(Player.X),
             isBoardLocked = false,
-            selectedLevel = levelInfo,
             gameMode = GameMode.PVE,
             difficulty = Difficulty.MEDIUM,
             xMoves = emptyList(),
@@ -361,7 +362,9 @@ when (intent) {
                     activeDifficulty,
                     botPlayer,
                     levelType = afterDelay.selectedLevel?.type,
-                    moveHistory = if (botPlayer == Player.X) afterDelay.xMoves else afterDelay.oMoves
+                    moveHistory = if (botPlayer == Player.X) afterDelay.xMoves else afterDelay.oMoves,
+                    // AC-B4 (FEAT-06): реальная история оппонента для точной FIFO-симуляции
+                    opponentHistory = if (botPlayer == Player.X) afterDelay.oMoves else afterDelay.xMoves
                 )
             }
             val latest = _uiState.value
@@ -497,6 +500,12 @@ val nextBoard = engineResult.board
         )
         
         val boardNames = savedStateHandle.get<Array<String>>(KEY_BOARD) ?: return CampaignUiState(campaignState = campaignState)
+        // AC-B3 (FEAT-06): восстанавливаем selectedLevel ДО расчёта размера доски —
+        // иначе после поворота экрана 9×9 схлопывалась в 3×3 (рассинхрон restored board size).
+        val selectedLevelNumber = savedStateHandle.get<Int>(KEY_SELECTED_LEVEL)
+        val selectedLevel = selectedLevelNumber?.let { num ->
+            runCatching { CampaignEngine.getLevelInfo(num) }.getOrNull()
+        }
         val side = selectedLevel?.boardSize ?: 3
         val expectedSize = side * side
         val board = boardNames.map { runCatching { CellState.valueOf(it) }.getOrDefault(CellState.EMPTY) }
@@ -511,8 +520,6 @@ val nextBoard = engineResult.board
         val currentScreen = savedStateHandle.get<String>(KEY_CURRENT_SCREEN)
             ?.let { runCatching { GameScreen.valueOf(it) }.getOrNull() }
             ?: GameScreen.CampaignMap
-        val selectedLevelNumber = savedStateHandle.get<Int>(KEY_SELECTED_LEVEL)
-        val selectedLevel = selectedLevelNumber?.let { CampaignEngine.getLevelInfo(it) }
         val xMoves = savedStateHandle.get<IntArray>(KEY_X_MOVES)?.toList() ?: emptyList()
         val oMoves = savedStateHandle.get<IntArray>(KEY_O_MOVES)?.toList() ?: emptyList()
         
@@ -576,8 +583,9 @@ val nextBoard = engineResult.board
     }
 
     private fun emptyBoard(): List<CellState> {
-        // AC-06: размер доски = boardSize^2 (3×3=9, 5×5=25, 9×9=81)
-        val side = selectedLevel?.boardSize ?: 3
+        // AC-06 + AC-B3: размер доски СТРОГО из UiState.selectedLevel (3×3=9, 5×5=25, 9×9=81).
+        // Никаких дублирующих приватных полей — после рестарта/поворота 9×9 остаётся 9×9.
+        val side = _uiState.value.selectedLevel?.boardSize ?: 3
         return GameRules.emptyBoard(side * side)
     }
 

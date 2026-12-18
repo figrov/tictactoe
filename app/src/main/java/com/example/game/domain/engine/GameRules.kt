@@ -13,8 +13,8 @@ object GameRules {
      * @param currentPlayer текущий игрок для переключения хода
      */
     fun evaluate(board: List<CellState>, winCondition: Int = 3, currentPlayer: Player? = null): GameStatus {
-        // Проверка победы по генерированным линиям
-        val lines = WinLines.generateWinLines(board.size, winCondition)
+        // Проверка победы по кэшированным линиям (AC-B4: не генерируем линии на каждый вызов)
+        val lines = WinLines.cachedWinLines(board.size, winCondition)
         for (line in lines) {
             if (line.any { it >= board.size }) continue // Защита от выхода за границы
             val cells = line.map { board[it] }

@@ -455,7 +455,8 @@ fun GameBoardSection(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(24.dp)
+                .navigationBarsPadding(), // системная панель не перекрывает кнопку «К карте»
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top
         ) {
@@ -579,14 +580,20 @@ fun GameBoardSection(
             }
         }
 
-        // Modal dialog overlay (AC-05)
+        // Modal dialog overlay (AC-05 / AC-B1 FEAT-06: строгое центрирование диалогов)
         if (state.isGameOver) {
-            // Dark overlay
+            val scrimInteraction = remember { MutableInteractionSource() }
+            // Dark overlay: затемнение 0xB8000000 + строгое центрирование диалога (AC-B1)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color(0xB8000000))
-                    .clickable(enabled = false) {} // block clicks
+                    .clickable(
+                        interactionSource = scrimInteraction,
+                        indication = null,
+                        enabled = true
+                    ) {}, // реально блокируем клики под модалкой, без ripple
+                contentAlignment = Alignment.Center
             ) {
                 when (val status = state.status) {
                     is GameStatus.Win -> {
@@ -838,7 +845,8 @@ fun WinDialog(
                 onClick = { onIntent(UiIntent.CampaignBackToMap) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp),
+                    .heightIn(min = 48.dp)
+                    .testTag(UiTags.BTN_TO_MAP), // AC-B2: константа вместо литерала
                 containerColor = Color(0xFF4CAF50),
                 contentColor = Color.White
             )
@@ -908,7 +916,8 @@ fun LossDialog(
                     onClick = { onIntent(UiIntent.CampaignBackToMap) },
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 48.dp)
+                        .testTag(UiTags.BTN_TO_MAP), // AC-B2
                     containerColor = Color(0xFF757575),
                     contentColor = Color.White
                 )
@@ -964,7 +973,8 @@ fun DrawDialog(
                     onClick = { onIntent(UiIntent.CampaignBackToMap) },
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 48.dp)
+                        .testTag(UiTags.BTN_TO_MAP), // AC-B2
                     containerColor = Color(0xFF757575),
                     contentColor = Color.White
                 )
@@ -991,7 +1001,7 @@ fun PressableOutlinedButton(
         },
         modifier = modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .testTag("btn_back"),
+            .testTag(UiTags.BTN_BACK), // AC-B2: константа из единого справочника тегов
         interactionSource = interactionSource,
         shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = color)

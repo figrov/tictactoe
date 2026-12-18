@@ -12,12 +12,12 @@
 ## 3. Реестр ключевых классов
 - `MainActivity.kt` — точка входа (CampaignScreen).
 - `CampaignEngine.kt` — логика кампании и уровней с FIFO механикой для VANISHING уровней, поддержка boardSize 3/5/9.
-- `CampaignViewModel.kt` — управление состоянием кампании с историей ходов (`xMoves`, `oMoves`), сохранением через `SavedStateHandle`.
+- `CampaignViewModel.kt` — управление состоянием кампании с историей ходов (`xMoves`, `oMoves`), сохранением через `SavedStateHandle`. AC-B3 (FEAT-06): дублирующего `private var selectedLevel` НЕТ — размер доски только из `_uiState.value.selectedLevel?.boardSize ?: 3`; `restoreState()` восстанавливает `selectedLevel` из handle ДО расчёта размера (9×9 выживает после поворота/рестарта).
 - `CampaignUiState.kt` — состояние UI с полями HUD, ботом, экранами, `vanishingOldestFigureIndex` для пульсации AC-04.
-- `CampaignScreen.kt` — экран карты-саги с S-образной кривой, адаптивная сетка 3×3/5×5/9×9, фон сага-карты + оверлей `0xA6101820`.
-- `GameRules.kt` — обобщённые правила: `evaluate(board, winCondition, currentPlayer)` для любого размера доски.
-- `WinLines.kt` — генератор `generateWinLines(boardSize, winCondition)`: горизонтали/вертикали/диагонали любой длины.
-- `BotEngine.kt` — ИИ-оппонент: minimax с alpha-beta (глубина ≤3), эвристика оценки позиций (линии 2–4 символов), Dispatchers.Default.
+- `CampaignScreen.kt` — экран карты-саги с S-образной кривой, адаптивная сетка 3×3/5×5/9×9, фон сага-карты + оверлей `0xA6101820`. FEAT-06: оверлей модалок `contentAlignment = Alignment.Center` (AC-B1), scrim реально блокирует клики, `testTag(UiTags.BTN_TO_MAP)` на кнопках «На карту» и `UiTags.BTN_BACK` вместо литералов (AC-B2), `navigationBarsPadding()` на игровом экране.
+- `GameRules.kt` — обобщённые правила: `evaluate(board, winCondition, currentPlayer)` для любого размера доски; использует кэш линий `WinLines.cachedWinLines`.
+- `WinLines.kt` — генератор `generateWinLines(boardSize, winCondition)`: горизонтали/вертикали/диагонали любой длины. AC-B4 (FEAT-06): кэш `cachedWinLines(boardSize, winCondition)` на `ConcurrentHashMap` — для 9×9/win=5 это 140 линий, вычисляемых один раз.
+- `BotEngine.kt` — ИИ-оппонент: minimax с alpha-beta, эвристика оценки позиций (линии 2–4 символов), Dispatchers.Default. FEAT-06 (AC-B4): параметр `opponentHistory` в `chooseMove()` — реальная история `xMoves`/`oMoves` оппонента для точной FIFO-симуляции (fallback `historyFromBoard`); `candidateMoves()` — кандидаты радиусом 2 (Чебышёв) от стоящих фигур для полей ≥5×5; `depthLimit()` — глубина 2 на 9×9 / 3 на малых полях; `prioritizedMoves()` сортирует список кандидатов (центр → углы).
 - `WinDialog/LossDialog/DrawDialog.kt` — модальные диалоги в оверлее с затемнением `0xB8000000`.
 - `BoardGrid/BoardCell/WinLineOverlay` — адаптивная сетка под `boardSize` (3×3 → 48.sp/4.dp/12dp; 5×5 → 28.sp/6.dp/8dp; 9×9 → 16.sp/2.dp/4dp).
 
@@ -33,7 +33,8 @@
 - `dialog_win` — диалог победы
 - `dialog_loss` — диалог поражения
 - `dialog_draw` — диалог ничьей
-- `btn_to_map` — кнопка "На карту"
+- `btn_to_map` — кнопка "На карту" (WinDialog/LossDialog/DrawDialog, из `UiTags.kt`)
+- `btn_back` — кнопка "Назад" (из `UiTags.kt`, FEAT-06: литерал `"btn_back"` заменён на константу)
 - `btn_rematch` — кнопка "Заново"
 - `game_board` — игровое поле
 - `status_text` — текст состояния игры
@@ -74,4 +75,19 @@
 - `CampaignViewModelTest` (сценарии 1-4) — стабильность прогона обеспечена отменой `botJob` при выборе уровня; `advanceUntilIdle()` после `Rematch` не находит «затесавшуюся» корутину бота.
 - `DebugVanishingTest` — проходит: 8 ходов X на `VANISHING_3X3` с FIFO, финальная победа X верхней линией, ограничение ≤3 фигур каждого игрока соблюдается.
 
-</content>
+## 7. FEAT-06 — Уровни 5–6 (9×9: 5 в ряд; исчезающие фигуры, лимит 5)
+
+**Конфигурация уровней (дополнение к таблице FEAT-05):**
+
+| Ур. | Type | boardSize | winCondition | maxFigures | Описание |
+|-----|------|-----------|--------------|------------|----------|
+| 5 | LARGE_9X9 | 9 | 5 | null | Большая классика 9×9, победа 5 в ряд (AC-01) |
+| 6 | VANISHING_9X9 | 9 | 5 | 5 | Исчезающие фигуры 9×9: FIFO — на 6-м ходу игрока старейшая фигура стирается ПЕРЕД установкой новой; на 5-м ходу (ровно 5 фигур, ход игрока) старейшая пульсирует (`vanishingOldestFigureIndex`, AC-02/AC-03) |
+
+**Баг-фиксы аудита FEAT-05 (AC-B1..B4):**
+- **AC-B1:** оверлей модальных диалогов в `GameBoardSection` — `contentAlignment = Alignment.Center`; scrim (`0xB8000000`) реально блокирует клики (`clickable(indication = null)`, без ripple).
+- **AC-B2:** `UiTags.BTN_TO_MAP` на кнопках «На карту» всех трёх диалогов; `UiTags.BTN_BACK` вместо строкового литерала в `PressableOutlinedButton`. Магических строк в `testTag` не осталось.
+- **AC-B3:** `CampaignViewModel` — единственное хранилище выбранного уровня это `CampaignUiState.selectedLevel` (приватного дубля нет); `emptyBoard()` читает `_uiState.value.selectedLevel?.boardSize ?: 3`; `restoreState()` поднимает `selectedLevel` из `SavedStateHandle` до вычисления `expectedSize` — после поворота экрана 9×9 остаётся 9×9.
+- **AC-B4:** `WinLines.cachedWinLines` (ConcurrentHashMap по паре boardSize/winCondition); `BotEngine.candidateMoves()` — радиус 2 (Чебышёв) от фигур для сторон ≥5; `depthLimit()` — 2 на 9×9, 3 на 3×3/5×5; `chooseMove(opponentHistory)` — реальная история оппонента для FIFO в ветках minimax. Бюджет: < 300 мс/ход на `Dispatchers.Default`.
+- Сетка 9×9: `fontSize=16.sp`, `cellPadding=2.dp`, `radius=4.dp`; X `#FEE715`, O `#4FC3F7`; теги ячеек `cell_0`..`cell_80` (индекс `row * 9 + col`).
+- Тесты: MockK-стабы `chooseMove` расширены до 6 `any()` (новый параметр `opponentHistory`); golden-PNG Paparazzi перезаписаны (`recordPaparazziDebug`) из-за центрирования диалогов; прогон `testDebugUnitTest` — 99/99 зелёных.
