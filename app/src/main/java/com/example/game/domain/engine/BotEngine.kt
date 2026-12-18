@@ -6,6 +6,7 @@ import com.example.game.domain.model.GameStatus
 import com.example.game.domain.model.LevelInfo
 import com.example.game.domain.model.LevelType
 import com.example.game.domain.model.Player
+import kotlin.math.abs
 import kotlin.random.Random
 
 class BotEngine(
@@ -13,19 +14,22 @@ class BotEngine(
 ) {
     /**
      * Выбор хода бота для поля любого размера.
-     * 
+     *
      * Для VANISHING уровней симуляция FIFO через [CampaignEngine.evaluateVanishingBoard].
-     * 
+     *
      * @param boardSize размер поля (9 для 3×3, 25 для 5×5, 81 для 9×9)
      * @param winCondition количество символов в ряд для победы
      * @param maxFigures лимит фигур игрока на поле (null для CLASSIC)
+     * @param opponentHistory AC-B4: реальная история ходов оппонента (xMoves/oMoves)
+     *   для точной FIFO-симуляции в minimax; при пустой списке — fallback из доски
      */
     fun chooseMove(
         board: List<CellState>,
         difficulty: Difficulty,
         botPlayer: Player = Player.O,
         levelType: LevelType? = null,
-        moveHistory: List<Int> = emptyList()
+        moveHistory: List<Int> = emptyList(),
+        opponentHistory: List<Int> = emptyList()
     ): Int? {
         val moves = availableMoves(board)
         if (moves.isEmpty()) return null
@@ -33,8 +37,8 @@ class BotEngine(
         // AC-03 / AC-05: Fallback на первый ход при отсутствии результата
         return when (difficulty) {
             Difficulty.EASY -> moves[random.nextInt(moves.size)]
-            Difficulty.MEDIUM -> mediumMove(board, moves, botPlayer, levelType, moveHistory) ?: moves.first()
-            Difficulty.UNBEATABLE -> minimaxBestMove(board, botPlayer, levelType, moveHistory) ?: moves.first()
+            Difficulty.MEDIUM -> mediumMove(board, moves, botPlayer, levelType, moveHistory, opponentHistory) ?: moves.first()
+            Difficulty.UNBEATABLE -> minimaxBestMove(board, botPlayer, levelType, moveHistory, opponentHistory) ?: moves.first()
         }
     }
 
@@ -46,16 +50,17 @@ class BotEngine(
         moves: List<Int>,
         botPlayer: Player,
         levelType: LevelType?,
-        moveHistory: List<Int>
+        moveHistory: List<Int>,
+        opponentHistory: List<Int>
     ): Int {
         val opponent = botPlayer.opponent()
         
         // 1. Выиграть сейчас
         findWinningMove(board, botPlayer, levelType, moveHistory)?.let { return it }
         
-        // 2. Заблокировать угрозу противника
-        val opponentHistory = historyFromBoard(board, opponent)
-        findWinningMove(board, opponent, levelType, opponentHistory)?.let { return it }
+        // 2. Заблокировать угрозу противника (AC-B4: реальная история оппонента для FIFO)
+        val oppHistory = opponentHistory.ifEmpty { historyFromBoard(board, opponent) }
+        findWinningMove(board, opponent, levelType, oppHistory)?.let { return it }
         
         // 3. Приоритет центру (если доступен)
         val center = board.size / 2
@@ -84,23 +89,27 @@ class BotEngine(
 
     /**
      * Минимакс с Alpha-Beta отсечением, глубина ≤3 для производительности на 5×5.
+     * AC-B4 (FEAT-06): на 9×9 глубина 2 + кандидаты в радиусе 2 клеток от фигур,
+     * чтобы уложиться в бюджет < 300 мс на ход.
      */
     private fun minimaxBestMove(
         board: List<CellState>,
         botPlayer: Player,
         levelType: LevelType?,
-        moveHistory: List<Int>
+        moveHistory: List<Int>,
+        opponentHistory: List<Int>
     ): Int? {
         val opponent = botPlayer.opponent()
         val initialBotHistory = moveHistory
-        val initialOppHistory = historyFromBoard(board, opponent)
-        val winCond = getWinCondition(levelType)
+        // AC-B4: реальная история оппонента вместо historyFromBoard — точный FIFO в ветках симуляции
+        val initialOppHistory = opponentHistory.ifEmpty { historyFromBoard(board, opponent) }
+        val maxDepth = depthLimit(board.size)
         
         var bestScore = Int.MIN_VALUE
         var bestMove: Int? = null
         
-        // AC-05: приоритет центра для быстреего поиска
-        val moves = prioritizedMoves(board, botPlayer)
+        // AC-05: приоритет центра для более раннего отсева; AC-B4: сужение до кандидатов
+        val moves = prioritizedMoves(board, candidateMoves(board))
         
         for (index in moves) {
             val next = simulateMove(board, index, botPlayer, levelType, initialBotHistory) ?: continue
@@ -114,7 +123,8 @@ class BotEngine(
                 botHistory = initialBotHistory + index,
                 oppHistory = initialOppHistory,
                 alpha = Int.MIN_VALUE,
-                beta = Int.MAX_VALUE
+                beta = Int.MAX_VALUE,
+                maxDepth = maxDepth
             )
             if (score > bestScore) {
                 bestScore = score
@@ -125,7 +135,7 @@ class BotEngine(
     }
 
     /**
-     * Minimax с Alpha-Beta pruning. Глубина ограничена MINIMAX_MAX_DEPTH (=3).
+     * Minimax с Alpha-Beta pruning. Глубина ограничена [maxDepth] (3 для малых полей, 2 для 9×9).
      */
     private fun minimax(
         board: List<CellState>,
@@ -137,7 +147,8 @@ class BotEngine(
         botHistory: List<Int>,
         oppHistory: List<Int>,
         alpha: Int,
-        beta: Int
+        beta: Int,
+        maxDepth: Int
     ): Int {
         val status = GameRules.evaluate(board, getWinCondition(levelType))
         
@@ -149,16 +160,16 @@ class BotEngine(
         }
         
         // AC-05: Ограничение глубины для производительности на больших полях
-        if (depth >= MINIMAX_MAX_DEPTH) {
+        if (depth >= maxDepth) {
             return evaluatePosition(board, botPlayer, getWinCondition(levelType))
         }
 
         return if (isMaximizing) {
             var best = Int.MIN_VALUE
             var currentAlpha = alpha
-            for (index in availableMoves(board)) {
+            for (index in candidateMoves(board)) {
                 val next = simulateMove(board, index, botPlayer, levelType, botHistory) ?: continue
-                best = maxOf(best, minimax(next, false, botPlayer, opponent, depth + 1, levelType, botHistory + index, oppHistory, currentAlpha, beta))
+                best = maxOf(best, minimax(next, false, botPlayer, opponent, depth + 1, levelType, botHistory + index, oppHistory, currentAlpha, beta, maxDepth))
                 currentAlpha = maxOf(currentAlpha, best)
                 if (beta <= currentAlpha) break // Alpha-beta pruning
             }
@@ -166,9 +177,9 @@ class BotEngine(
         } else {
             var best = Int.MAX_VALUE
             var currentBeta = beta
-            for (index in availableMoves(board)) {
+            for (index in candidateMoves(board)) {
                 val next = simulateMove(board, index, opponent, levelType, oppHistory) ?: continue
-                best = minOf(best, minimax(next, true, botPlayer, opponent, depth + 1, levelType, botHistory, oppHistory + index, alpha, currentBeta))
+                best = minOf(best, minimax(next, true, botPlayer, opponent, depth + 1, levelType, botHistory, oppHistory + index, alpha, currentBeta, maxDepth))
                 currentBeta = minOf(currentBeta, best)
                 if (currentBeta <= alpha) break // Alpha-beta pruning
             }
@@ -179,10 +190,11 @@ class BotEngine(
     /**
      * Эвристическая оценка позиции (используется при достижении максимальной глубины).
      * Score = (Свои_почти_готовые * 10) + (Свои_открытые * 5) - (Враги_почти_готовые * 15)
+     * AC-B4: линии берутся из кэша WinLines, а не генерируются заново.
      */
     private fun evaluatePosition(board: List<CellState>, player: Player, winCondition: Int): Int {
         val opponent = player.opponent()
-        val lines = WinLines.generateWinLines(board.size, winCondition)
+        val lines = WinLines.cachedWinLines(board.size, winCondition)
         
         var score = 0
         
@@ -238,19 +250,43 @@ class BotEngine(
     }
 
     /**
-     * Приоритезированные ходы: центр, углы, затем остальные.
+     * AC-B4: кандидаты хода для больших полей (сторона ≥ 5) — пустые клетки в радиусе
+     * [CANDIDATE_RADIUS] ( Чебышёвское расстояние) от уже стоящих фигур.
+     * На 9×9 это срезает перебор всех 81 клетки на каждом узле minimax.
+     * Для 3×3 и пустой доски возвращаются все пустые клетки.
      */
-    private fun prioritizedMoves(board: List<CellState>, player: Player): List<Int> {
-        val moves = availableMoves(board)
+    private fun candidateMoves(board: List<CellState>): List<Int> {
+        val empty = availableMoves(board)
+        if (empty.isEmpty()) return empty
+        val side = sqrt(board.size.toDouble()).toInt()
+        if (side < CANDIDATE_RADIUS_MIN_SIDE) return empty
+        val occupied = board.withIndex().filter { it.value != CellState.EMPTY }.map { it.index }
+        if (occupied.isEmpty()) return empty
+        val candidates = empty.filter { idx ->
+            val r = idx / side
+            val c = idx % side
+            occupied.any { o ->
+                maxOf(abs(r - o / side), abs(c - o % side)) <= CANDIDATE_RADIUS
+            }
+        }
+        // Safety-fallback: если радиус ничего не поймал — все пустые клетки
+        return candidates.ifEmpty { empty }
+    }
+
+    /**
+     * AC-B4: бюджет глубины — 3 для 3×3/5×5, 2 для 9×9 (< 300 мс на ход).
+     */
+    private fun depthLimit(boardCells: Int): Int =
+        if (boardCells >= LARGE_BOARD_SIZE) MINIMAX_MAX_DEPTH_LARGE else MINIMAX_MAX_DEPTH
+
+    /**
+     * Приоритезированные кандидаты: центр, углы, затем остальные.
+     */
+    private fun prioritizedMoves(board: List<CellState>, candidates: List<Int>): List<Int> {
         val center = board.size / 2
-        
-        val sorted = moves.sortedWith(compareBy({ it != center }, { 
-            // Углы
-            val side = sqrt(board.size.toDouble()).toInt()
-            val corners = setOf(0, side - 1, (side - 1) * side, side * side - 1)
-            it !in corners
-        }))
-        return sorted
+        val side = sqrt(board.size.toDouble()).toInt()
+        val corners = setOf(0, side - 1, (side - 1) * side, side * side - 1)
+        return candidates.sortedWith(compareBy({ it != center }, { it !in corners }))
     }
 
     private fun availableMoves(board: List<CellState>): List<Int> =
@@ -270,6 +306,10 @@ class BotEngine(
             LevelType.VANISHING_9X9
         )
         private const val MINIMAX_MAX_DEPTH = 3 // AC-05: ограничение глубины для 5×5
+        private const val MINIMAX_MAX_DEPTH_LARGE = 2 // AC-B4: 9×9 — глубина 2 в рамках бюджета 300 мс
+        private const val LARGE_BOARD_SIZE = 81 // 9×9
+        private const val CANDIDATE_RADIUS = 2 // AC-B4: радиус кандидатов в клетках
+        private const val CANDIDATE_RADIUS_MIN_SIDE = 5 // сужение кандидатов только для полей ≥ 5×5
         private const val WIN_SCORE = 1000
     }
 }

@@ -48,7 +48,7 @@ class Feat05CampaignViewModelTest {
 
     private fun mockBot(vararg moves: Int): BotEngine {
         val bot = mockk<BotEngine>()
-        every { bot.chooseMove(any(), any(), any(), any(), any()) } answers {
+        every { bot.chooseMove(any(), any(), any(), any(), any(), any()) } answers {
             val board = arg<List<CellState>>(0)
             val availableMoves = board.indices.filter { board[it] == CellState.EMPTY }
             moves.filter { it in availableMoves }.firstOrNull() ?: availableMoves.firstOrNull()

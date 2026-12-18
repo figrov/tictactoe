@@ -1,10 +1,24 @@
 ﻿package com.example.game.domain.engine
 
+import java.util.concurrent.ConcurrentHashMap
+
 /**
  * Генератор выигрышных линий для поля любого размера.
  * Поддерживает 3×3 (win=3), 5×5 (win=3 или win=4), 9×9 (win=5).
+ *
+ * AC-B4 (FEAT-06): кэширование сгенерированных линий по паре (boardSize, winCondition),
+ * чтобы minimax не пересчитывал ~140 линий 9×9 на каждом узле дерева.
  */
 object WinLines {
+
+    private val lineCache = ConcurrentHashMap<Pair<Int, Int>, List<List<Int>>>()
+
+    /**
+     * Кэшированная генерация линий: первый вызов считает, остальные берут из cache.
+     * Потокобезопасно (ConcurrentHashMap.getOrPut).
+     */
+    fun cachedWinLines(boardSize: Int, winCondition: Int): List<List<Int>> =
+        lineCache.getOrPut(boardSize to winCondition) { generateWinLines(boardSize, winCondition) }
     
     /**
      * Generate all winning lines for a board of given size with win condition N in a row.
