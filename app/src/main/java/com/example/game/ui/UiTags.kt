@@ -50,6 +50,7 @@ object UiTags {
     const val DIALOG_DRAW = "dialog_draw"
     const val BTN_TO_MAP = "btn_to_map"
     const val BTN_NEXT_LEVEL = "btn_next_level"
-    
-    
+
+    // FEAT-07 (Гомоку): индикатор масштаба поля 11×11+ в зоне HUD
+    const val BOARD_ZOOM_LEVEL = "board_zoom_level"
 }

@@ -1,26 +1,21 @@
-﻿# Бондарев CI Report — FEAT-06 + фиксы аудита FEAT-05
+﻿# Бондарев CI Report — FEAT-06-FIX + FEAT-07 (Гомоку)
 
-Я контролёр сборки Бондарев. Полная CI БЕЗ `-q` по свежим правкам Петровича в working tree (`feat/saga-map-7-levels`). Diff разобран, воды нет.
+Я контролёр сборки Бондарев. Петрович «154/154» — цифрам не верю, верю терминалу.
 
 ## Фактический лог CI (Exit code: 0)
-
-`./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain`
 ```
-BUILD SUCCESSFUL in 2m 41s
-84 actionable tasks: 26 executed, 58 up-to-date
+BUILD SUCCESSFUL in 2m 1s
+EXITCODE=0
 ```
-**Exit code: 0** | Тесты: **99 total, 0 failed, 0 errors, 0 skipped** (JUnit-XML, свежие от 18.12 23:21). Релизный APK собран.
+`testDebugUnitTest`: **154 tests, 0 failures, 0 errors, 0 skipped** (20 сьютов, JUnit XML). `compileDebugAndroidTestKotlin` чисто; `assembleRelease`: `tictactoe-1.0.253-release.apk` (7.42 МБ).
 
-## Аудит 4 фиксов (git diff)
-- **AC-B3 — НА МЕСТЕ.** Дубль `private var selectedLevel` удалён; `emptyBoard()` — строго `_uiState.value.selectedLevel?.boardSize ?: 3`; в `restoreState()` уровень восстанавливается ДО расчёта `side`. 9×9 после поворота больше не схлопывается в 3×3.
-- **AC-B1/B2 — НА МЕСТЕ.** `contentAlignment = Alignment.Center` на оверлее модалки; `UiTags.BTN_TO_MAP` на «На карту» (Win/Loss/Draw), `UiTags.BTN_BACK` вместо литерала `"btn_back"`; константы в `UiTags.kt` на месте.
-- **AC-B4 (кэш) — НА МЕСТЕ.** `cachedWinLines` в `ConcurrentHashMap` по паре (boardSize, winCondition); через кэш идут и `GameRules.evaluate`, и `BotEngine`.
-- **AC-B4 (бот) — НА МЕСТЕ.** Кандидаты радиусом Чебышёва ≤2 для полей ≥5×5 (с fallback), глубина 2 на 9×9; реальный `opponentHistory` из `xMoves`/`oMoves` в FIFO-симуляции.
+## Аудит diff (11 AC)
+- FEAT-06-FIX ✅: F1 доска = min(maxWidth, maxHeight−196dp) через `BoxWithConstraints`; F2 Landscape-Row; F3 карта 1:1 `Fit`, узлы не съезжают; F4 `rememberInfiniteTransition` 0.35→1.0 + пунктир `#FF5252` (не блокирует клики); F5 вспышка 300 мс + автосброс, отступы 8.dp на ≥9×9.
+- FEAT-07 ✅: G1 L7 11×11 win=5; G2 11→15 (margin ≤2, offset 2, сдвиг +32, без сжатия, переживает поворот); G3 ячейки 44.dp, touch-slop ~8dp, `board_zoom_level`; G4 победа/блок до minimax, ветвление 16/12, <300 мс (тесты 11×11/15×15); G5 L6/L7 UNBEATABLE из `levelInfo.difficulty`; G6 тег только через `BTN_TO_MAP`.
+- Не блокирующие: SPEC L2=CLASSIC_3X3, в коде VANISHING_3X3 (старая строка, Семёнычу); `saveState()` на кадр пана; EOF-newline в `CampaignEngine.kt`.
 
-Черновик `PetrovichSmokeTest.kt` в `app/src/test` отсутствует — как и положено.
-
-## Verdict
-**CI PASSED**: `Exit code: 0`, `BUILD SUCCESSFUL`, 99/99. Статус `READY_FOR_QA` — Кузьмичу (`qa-engineer`) смотреть PNG с холодным глазом.
+## Вердикт
+**Статус сборки: [OK]** — Exit code: 0, `BUILD SUCCESSFUL in 2m 1s`, 154/154. Статус `READY_FOR_QA`, следующий — Кузьмич (`qa-engineer`).
 
 ---
-18.12.2026 | `feat/saga-map-7-levels` | QA_ATTEMPT 0/3 | STATUS: `READY_FOR_QA`
+20.12.2026 | `feat/saga-map-7-levels` | QA 0/3 | `READY_FOR_QA`

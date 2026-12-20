@@ -39,6 +39,8 @@ class CampaignViewModel(
     // AC-B3 (FEAT-06): дублирующее поле selectedLevel УДАЛЕНО.
     // Единственный источник истины о размере доски — CampaignUiState.selectedLevel.
     private var botJob: Job? = null
+    // AC-F5: одноразовая корутина автосброса вспышки исчезновения (300 мс)
+    private var vanishFlashJob: Job? = null
 
     init {
         resumePendingBotMoveIfNeeded()
@@ -61,6 +63,7 @@ when (intent) {
             is UiIntent.CampaignBackToMap -> handleCampaignBackToMap()
             is UiIntent.CampaignLevelSelect -> handleCampaignLevelSelect(intent.levelNumber)
             UiIntent.CampaignPlayCurrent -> handleCampaignPlayCurrent()
+            is UiIntent.BoardPan -> handleBoardPan(intent.xDp, intent.yDp)
         }
         saveState()
     }
@@ -132,6 +135,9 @@ when (intent) {
             isBoardLocked = false,
             xMoves = emptyList(),
             oMoves = emptyList(),
+            vanishFlashCellIndex = null,
+            boardPanX = 0,
+            boardPanY = 0,
             currentScreen = GameScreen.GameBoard
         )
         maybeScheduleBotMove()
@@ -150,15 +156,19 @@ when (intent) {
         
         // AC-B3: сначала фиксируем selectedLevel в UiState, чтобы emptyBoard() взял размер оттуда
         _uiState.value = current.copy(selectedLevel = levelInfo)
+        // AC-G5 (FEAT-07): сложность бота — из таблицы SPEC (L6/L7 = UNBEATABLE), а не хардкод MEDIUM
         _uiState.value = _uiState.value.copy(
             currentScreen = GameScreen.GameBoard,
             board = emptyBoard(),
             status = GameStatus.Playing(Player.X),
             isBoardLocked = false,
             gameMode = GameMode.PVE,
-            difficulty = Difficulty.MEDIUM,
+            difficulty = levelInfo.difficulty,
             xMoves = emptyList(),
-            oMoves = emptyList()
+            oMoves = emptyList(),
+            vanishFlashCellIndex = null,
+            boardPanX = 0,
+            boardPanY = 0
         )
         maybeScheduleBotMove()
     }
@@ -171,13 +181,17 @@ when (intent) {
         val current = _uiState.value
         // AC-03: полный сброс состояния при выходе на карту, включая отмену бота
         botJob?.cancel()
+        vanishFlashJob?.cancel()
         _uiState.value = current.copy(
             currentScreen = GameScreen.CampaignMap,
             board = emptyBoard(),
             status = GameStatus.Idle,
             isBoardLocked = false,
             xMoves = emptyList(),
-            oMoves = emptyList()
+            oMoves = emptyList(),
+            vanishFlashCellIndex = null,
+            boardPanX = 0,
+            boardPanY = 0
         )
     }
     
@@ -208,17 +222,26 @@ when (intent) {
         botJob?.cancel()
         // AC-B3: selectedLevel сначала в UiState, затем emptyBoard() читает boardSize оттуда
         _uiState.value = current.copy(selectedLevel = levelInfo)
+        // AC-G5 (FEAT-07): сложность из конфигурации уровня (L7 Гомоку = UNBEATABLE)
         _uiState.value = _uiState.value.copy(
             currentScreen = GameScreen.GameBoard,
             board = emptyBoard(),
             status = GameStatus.Playing(Player.X),
             isBoardLocked = false,
             gameMode = GameMode.PVE,
-            difficulty = Difficulty.MEDIUM,
+            difficulty = levelInfo.difficulty,
             xMoves = emptyList(),
-            oMoves = emptyList()
+            oMoves = emptyList(),
+            vanishFlashCellIndex = null,
+            boardPanX = 0,
+            boardPanY = 0
         )
         maybeScheduleBotMove()
+    }
+
+    // AC-G3 (FEAT-07): панорамирование поля 11×11+ — абсолютный offset в dp уже закламплен UI
+    private fun handleBoardPan(xDp: Int, yDp: Int) {
+        _uiState.value = _uiState.value.copy(boardPanX = xDp, boardPanY = yDp)
     }
 
     private fun handleCellClick(index: Int) {
@@ -247,52 +270,89 @@ when (intent) {
             }
         } ?: return
         
-        val nextBoard = engineResult.board
-        val winCond = current.selectedLevel?.winCondition ?: 3
-        val nextStatus = GameRules.evaluate(nextBoard, winCond, playing.currentPlayer)
-        println("DEBUG: handleCellClick - currentPlayer: ${playing.currentPlayer}, nextStatus: $nextStatus")
-        
-        // Обновляем историю ходов
-        val (xMoves, oMoves) = if (playing.currentPlayer == Player.X) {
-// Если была удалена фигура, удаляем самый старый ход (FIFO)
-                val updatedMoves = if (engineResult?.removedFigureIndex != null) {
-                    val updatedList = current.xMoves.toMutableList()
-                    // Удаляем самый старый ход (первый элемент) - FIFO принцип
-                    if (updatedList.isNotEmpty()) {
-                        updatedList.removeAt(0)
-                    }
-                    updatedList + index
-                } else {
-                    current.xMoves + index
-                }
-            Pair(updatedMoves, current.oMoves)
-        } else {
-// Если была удалена фигура, удаляем самый старый ход (FIFO)
-                val updatedMoves = if (engineResult?.removedFigureIndex != null) {
-                    val updatedList = current.oMoves.toMutableList()
-                    // Удаляем самый старый ход (первый элемент) - FIFO принцип
-                    if (updatedList.isNotEmpty()) {
-                        updatedList.removeAt(0)
-                    }
-                    updatedList + index
-                } else {
-                    current.oMoves + index
-                }
-            Pair(current.xMoves, updatedMoves)
-        }
-        
-        _uiState.value = applyScore(
-            current.copy(
-                board = nextBoard, 
-                status = nextStatus, 
-                isBoardLocked = false,
-                xMoves = xMoves,
-                oMoves = oMoves
-            ), 
-            current.status
-        )
+        // AC-G2/AC-F5: единая точка коммита хода (история, расширение 11→15, вспышка исчезновения)
+        val updated = commitMove(current, playing.currentPlayer, index, engineResult)
+        _uiState.value = applyScore(updated, current.status)
+        scheduleVanishFlashClear(updated.vanishFlashCellIndex)
 
         maybeScheduleBotMove()
+    }
+
+    /**
+     * Единый коммит хода для игрока и бота:
+     * 1) FIFO-обновление истории ходов (удаление старейшего при исчезновении фигуры);
+     * 2) AC-G2: расширение Гомоку 11×11 → 15×15 с центрированием фигур и сдвигом истории;
+     * 3) AC-F5: индекс клетки-вспышки исчезновения для fade-out 300 мс.
+     */
+    private fun commitMove(
+        current: CampaignUiState,
+        player: Player,
+        move: Int,
+        result: CampaignEngineResult
+    ): CampaignUiState {
+        var board = result.board
+        var xMoves = current.xMoves
+        var oMoves = current.oMoves
+
+        // FIFO: при исчезновении фигуры убираем старейший ход и добавляем новый
+        val history = if (player == Player.X) xMoves else oMoves
+        val updatedHistory = if (result.removedFigureIndex != null) {
+            history.toMutableList().apply {
+                if (isNotEmpty()) removeAt(0)
+                add(move)
+            }
+        } else {
+            history + move
+        }
+        if (player == Player.X) xMoves = updatedHistory else oMoves = updatedHistory
+
+        // AC-G2 (FEAT-07): расширение поля Гомоку у края видимой области (назад не сжимается)
+        val level = current.selectedLevel
+        if (level?.type == LevelType.GOMOKU) {
+            val side = CampaignEngine.sideOf(board)
+            if (CampaignEngine.needsBoardExpansion(move, side)) {
+                val expanded = CampaignEngine.expandBoard(
+                    board,
+                    CampaignEngine.GOMOKU_EXPANDED_SIDE
+                )
+                if (expanded != null) {
+                    val shift = CampaignEngine.expansionHistoryShift(side, CampaignEngine.GOMOKU_EXPANDED_SIDE)
+                    board = expanded
+                    xMoves = xMoves.map { it + shift }
+                    oMoves = oMoves.map { it + shift }
+                }
+            }
+        }
+
+        val winCond = level?.winCondition ?: 3
+        val nextStatus = GameRules.evaluate(board, winCond, player)
+
+        return current.copy(
+            board = board,
+            status = nextStatus,
+            isBoardLocked = false,
+            xMoves = xMoves,
+            oMoves = oMoves,
+            vanishFlashCellIndex = result.removedFigureIndex
+        )
+    }
+
+    /**
+     * AC-F5: автосброс вспышки исчезновения через 300 мс (после завершения fade-out).
+     * Одноразовая корутина (не бесконечный коллектор) — корутинные тесты не ломает.
+     */
+    private fun scheduleVanishFlashClear(index: Int?) {
+        if (index == null) return
+        vanishFlashJob?.cancel()
+        vanishFlashJob = viewModelScope.launch {
+            delay(VANISH_FLASH_DURATION_MS)
+            val state = _uiState.value
+            if (state.vanishFlashCellIndex == index) {
+                _uiState.value = state.copy(vanishFlashCellIndex = null)
+                saveState()
+            }
+            vanishFlashJob = null
+        }
     }
 
     private fun applyScore(next: CampaignUiState, previousStatus: GameStatus): CampaignUiState {
@@ -301,9 +361,6 @@ when (intent) {
             is GameStatus.Win -> {
                 // AC-01: универсальная проверка через playerSide, не хардкодим Player.X
                 val levelResult = if (status.winner == next.playerSide) LevelResult.WIN else LevelResult.LOSS
-                println("DEBUG applyScore: winner=${status.winner}, playerSide=${next.playerSide}, levelResult=$levelResult")
-                println("DEBUG applyScore: currentLevel=${next.campaignState.currentLevel}, selectedLevel=${next.selectedLevel?.number}")
-                
                 // Всегда используем номер выбранного уровня, чтобы избежать проблем с mismatch
                 val levelNumber = next.selectedLevel?.number ?: next.campaignState.currentLevel
                 val newCampaignState = CampaignEngine.applyLevelResult(
@@ -404,51 +461,10 @@ when (intent) {
                 return@launch
             }
             
-val nextBoard = engineResult.board
-              
-              val winCond = latest.selectedLevel?.winCondition ?: 3
-              val nextStatus = GameRules.evaluate(nextBoard, winCond, botPlayer)
-             println("DEBUG: maybeScheduleBotMove - botPlayer: $botPlayer, move: $move, nextStatus: $nextStatus")
-            
-            // Обновляем историю ходов
-            val (xMoves, oMoves) = if (botPlayer == Player.X) {
-                // Если была удалена фигура, удаляем самый старый ход (FIFO)
-                val updatedMoves = if (engineResult?.removedFigureIndex != null) {
-                    val updatedList = latest.xMoves.toMutableList()
-                    // Удаляем самый старый ход (первый элемент) - FIFO принцип
-                    if (updatedList.isNotEmpty()) {
-                        updatedList.removeAt(0)
-                    }
-                    updatedList + move
-                } else {
-                    latest.xMoves + move
-                }
-                Pair(updatedMoves, latest.oMoves)
-            } else {
-                // Если была удалена фигура, удаляем самый старый ход (FIFO)
-                val updatedMoves = if (engineResult?.removedFigureIndex != null) {
-                    val updatedList = latest.oMoves.toMutableList()
-                    // Удаляем самый старый ход (первый элемент) - FIFO принцип
-                    if (updatedList.isNotEmpty()) {
-                        updatedList.removeAt(0)
-                    }
-                    updatedList + move
-                } else {
-                    latest.oMoves + move
-                }
-                Pair(latest.xMoves, updatedMoves)
-            }
-            
-            _uiState.value = applyScore(
-                latest.copy(
-                    board = nextBoard, 
-                    status = nextStatus, 
-                    isBoardLocked = false,
-                    xMoves = xMoves,
-                    oMoves = oMoves
-                ),
-                latest.status
-            )
+            // AC-G2/AC-F5: единый коммит хода бота (история, расширение 11→15, вспышка исчезновения)
+            val updated = commitMove(latest, botPlayer, move, engineResult)
+            _uiState.value = applyScore(updated, latest.status)
+            scheduleVanishFlashClear(updated.vanishFlashCellIndex)
             saveState()
         }
     }
@@ -477,6 +493,10 @@ val nextBoard = engineResult.board
         savedStateHandle[KEY_SELECTED_LEVEL] = state.selectedLevel?.number
         savedStateHandle[KEY_X_MOVES] = state.xMoves.toIntArray()
         savedStateHandle[KEY_O_MOVES] = state.oMoves.toIntArray()
+        // AC-F5/AC-G3: вспышка исчезновения и offset панорамы выживают поворот экрана
+        savedStateHandle[KEY_VANISH_FLASH] = state.vanishFlashCellIndex ?: NO_FLASH
+        savedStateHandle[KEY_BOARD_PAN_X] = state.boardPanX
+        savedStateHandle[KEY_BOARD_PAN_Y] = state.boardPanY
     }
 
     private fun restoreState(): CampaignUiState {
@@ -509,7 +529,15 @@ val nextBoard = engineResult.board
         val side = selectedLevel?.boardSize ?: 3
         val expectedSize = side * side
         val board = boardNames.map { runCatching { CellState.valueOf(it) }.getOrDefault(CellState.EMPTY) }
-            .let { if (it.size == expectedSize) it else GameRules.emptyBoard(expectedSize) }
+            .let { saved ->
+                when {
+                    saved.size == expectedSize -> saved
+                    // AC-G2 (FEAT-07): расширенное поле Гомоку 15×15 переживает поворот экрана —
+                    // принимаем любую квадратную доску больше базовой стороны уровня
+                    saved.size > expectedSize && isPerfectSquare(saved.size) -> saved
+                    else -> GameRules.emptyBoard(expectedSize)
+                }
+            }
         val status = restoreStatus(savedStateHandle, board)
         val mode = savedStateHandle.get<String>(KEY_MODE)?.let { runCatching { GameMode.valueOf(it) }.getOrNull() }
         val difficulty = savedStateHandle.get<String>(KEY_DIFFICULTY)?.let { runCatching { Difficulty.valueOf(it) }.getOrNull() }
@@ -537,8 +565,17 @@ val nextBoard = engineResult.board
             currentScreen = currentScreen,
             selectedLevel = selectedLevel,
             xMoves = xMoves,
-            oMoves = oMoves
+            oMoves = oMoves,
+            vanishFlashCellIndex = savedStateHandle.get<Int>(KEY_VANISH_FLASH)
+                ?.takeIf { it != NO_FLASH },
+            boardPanX = savedStateHandle.get<Int>(KEY_BOARD_PAN_X) ?: 0,
+            boardPanY = savedStateHandle.get<Int>(KEY_BOARD_PAN_Y) ?: 0
         )
+    }
+
+    private fun isPerfectSquare(size: Int): Boolean {
+        val side = kotlin.math.sqrt(size.toDouble()).toInt()
+        return side > 0 && side * side == size
     }
 
     private fun resumePendingBotMoveIfNeeded() {
@@ -592,6 +629,9 @@ val nextBoard = engineResult.board
     companion object {
         const val BOT_DELAY_MS = 300L
 
+        // AC-F5: единая константа длительности вспышки исчезновения (fade-out 300 мс)
+        const val VANISH_FLASH_DURATION_MS = 300L
+
         private const val KEY_LIVES = "campaign.lives"
         private const val KEY_CURRENT_LEVEL = "campaign.currentLevel"
         private const val KEY_COMPLETED_LEVELS = "campaign.completedLevels"
@@ -612,6 +652,11 @@ val nextBoard = engineResult.board
         private const val KEY_SELECTED_LEVEL = "game.selectedLevel"
         private const val KEY_X_MOVES = "game.xMoves"
         private const val KEY_O_MOVES = "game.oMoves"
+        // FEAT-06-FIX / FEAT-07: вспышка исчезновения и offset панорамы живут в SavedStateHandle
+        private const val KEY_VANISH_FLASH = "game.vanishFlashCell"
+        private const val KEY_BOARD_PAN_X = "game.boardPanX"
+        private const val KEY_BOARD_PAN_Y = "game.boardPanY"
+        private const val NO_FLASH = -1
 
         private const val STATUS_IDLE = "idle"
         private const val STATUS_PLAYING = "playing"

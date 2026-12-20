@@ -11,21 +11,25 @@
     "doom_loop": "ask"
   },
   "agent": {
-    "delivarable-man": {
-      "steps": 30
-    },
-    "game-analyst": {
-      "model": "cloudflare-workers-ai/@cf/google/gemma-4-26b-a4b-it",
-      "steps": 15
-    },
-    "android-dev": {
-      "steps": 30
-    },
-    "build-controller": {
-      "steps": 20
-    },
-    "qa-engineer": {
-      "steps": 30
-    }
+	  "delivarable-man": {
+	    "model": "modelscopeai/Qwen/Qwen3.8-27B",
+	    "steps": 25
+	  },
+	  "game-analyst": {
+	    "model": "cloudflare-workers-ai/@cf/google/gemma-4-26b-a4b-it",
+	    "steps": 15
+	  },
+	  "android-dev": {
+	    "model": "modelscopeai/Qwen/Qwen4-35B-A3B",
+	    "steps": 40
+	  },
+	  "build-controller": {
+	    "model": "modelscopeai/Qwen/Qwen3.8-27B",
+	    "steps": 12
+	  },
+	  "qa-engineer": {
+	    "model": "modelscopeai/Qwen/Qwen4-35B-A3B",
+	    "steps": 30
+	  }
   }
 }

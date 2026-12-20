@@ -29,6 +29,9 @@ sealed class UiIntent {
     object CampaignPlayCurrent : UiIntent()
     object CampaignBackToMap : UiIntent()
     data class CampaignLevelSelect(val levelNumber: Int) : UiIntent()
+
+    // AC-G3 (FEAT-07): абсолютный offset панорамы поля 11×11+ в dp (панорамирование drag-жестом)
+    data class BoardPan(val xDp: Int, val yDp: Int) : UiIntent()
 }
 
 enum class GameScreen {
@@ -53,36 +56,46 @@ data class CampaignUiState(
     val currentScreen: GameScreen = GameScreen.CampaignMap,
     val selectedLevel: LevelInfo? = null,
     val xMoves: List<Int> = emptyList(),
-    val oMoves: List<Int> = emptyList()
+    val oMoves: List<Int> = emptyList(),
+    // AC-F5 (FEAT-06-FIX): индекс клетки, с которой только что исчезла фигура (fade-out 300 мс)
+    val vanishFlashCellIndex: Int? = null,
+    // AC-G3 (FEAT-07): offset панорамы поля 11×11+ в dp (реставрируется после поворота)
+    val boardPanX: Int = 0,
+    val boardPanY: Int = 0
 ) {
     val isGameActive: Boolean get() = status is GameStatus.Playing
     val isGameOver: Boolean get() = status is GameStatus.Win || status is GameStatus.Draw
     val isBotThinking: Boolean get() = isGameActive && gameMode == GameMode.PVE && isBoardLocked
     val botPlayer: Player get() = if (playerSide == Player.X) Player.O else Player.X
-    
+
     /**
-     * AC-04: Индекс старейшей фигуры игрока для пульсации (VANISHING уровни).
+     * Сторона текущего квадратного поля (3/5/9/11/15). После расширения Гомоку
+     * 11×11 → 15×15 автоматически становится 15.
+     */
+    val boardSide: Int get() {
+        val side = kotlin.math.sqrt(board.size.toDouble()).toInt()
+        return if (side * side == board.size && side > 0) side else 3
+    }
+
+    /**
+     * AC-04 / AC-F4: индекс старейшей фигуры игрока для пульсации (VANISHING уровни).
+     * Возвращается ВСЕГДА, пока у текущего игрока набрано ровно [LevelInfo.maxFigures]
+     * фигур на доске и его ход — не «в долю секунды до клика».
+     * Индекс гарантированно указывает на фигуру, реально стоящую на доске
+     * (устойчивость к рассинхрону истории после FIFO).
      */
     val vanishingOldestFigureIndex: Int? get() {
         val levelType = selectedLevel?.type ?: return null
         if (levelType !in listOf(LevelType.VANISHING_3X3, LevelType.VANISHING_5X5, LevelType.VANISHING_9X9)) return null
         val maxFigures = selectedLevel?.maxFigures ?: return null
-        
-        val currentPlayerHistory = when ((status as? GameStatus.Playing)?.currentPlayer) {
-            Player.X -> xMoves
-            Player.O -> oMoves
-            else -> emptyList()
-        }
-        
-        val figuresOnBoard = if ((status as? GameStatus.Playing)?.currentPlayer == Player.X) {
-            board.count { it == CellState.X }
-        } else {
-            board.count { it == CellState.O }
-        }
-        
-        return if (figuresOnBoard == maxFigures && (status is GameStatus.Playing)) {
-            currentPlayerHistory.firstOrNull()
-        } else null
+        val currentPlayer = (status as? GameStatus.Playing)?.currentPlayer ?: return null
+
+        val cell = CellState.fromPlayer(currentPlayer)
+        val figuresOnBoard = board.count { it == cell }
+        if (figuresOnBoard != maxFigures) return null
+
+        val history = if (currentPlayer == Player.X) xMoves else oMoves
+        return history.firstOrNull { it in board.indices && board[it] == cell }
     }
     
     val statusText: String get() = when (status) {

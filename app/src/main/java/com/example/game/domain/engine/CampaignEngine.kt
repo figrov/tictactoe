@@ -138,4 +138,61 @@ object CampaignEngine {
         
         return CampaignEngineResult(boardCopy.toList(), removedFigureIndex, isGameOver)
     }
+
+    // ===== AC-G2 (FEAT-07): расширение поля Гомоку 11×11 → 15×15 =====
+
+    /**
+     * Сторона квадратного поля по длине списка клеток (0 — если доска не квадратная).
+     */
+    fun sideOf(board: List<CellState>): Int {
+        val side = kotlin.math.sqrt(board.size.toDouble()).toInt()
+        return if (side * side == board.size) side else 0
+    }
+
+    /**
+     * AC-G2: нужен ли расширение доски после хода [index] на поле со стороной [side].
+     * Условие: ход совершён в ≤ [EXPANSION_EDGE_MARGIN] клетках от границы ТЕКУЩЕЙ
+     * видимой области (ряд/колонка ≤ margin или ≥ side − 1 − margin).
+     * Расширяется только базовое поле Гомоку 11×11; 15×15 — максимум, назад не сжимается.
+     */
+    fun needsBoardExpansion(index: Int, side: Int): Boolean {
+        if (side != GOMOKU_BASE_SIDE || index !in 0 until side * side) return false
+        val row = index / side
+        val col = index % side
+        val nearEdge = row <= EXPANSION_EDGE_MARGIN || row >= side - 1 - EXPANSION_EDGE_MARGIN ||
+            col <= EXPANSION_EDGE_MARGIN || col >= side - 1 - EXPANSION_EDGE_MARGIN
+        return nearEdge
+    }
+
+    /**
+     * AC-G2: расширить доску до [newSide]×[newSide] с центрированием существующих фигур.
+     * Возвращает null, если [newSide] ≤ текущей стороны (доска никогда не сжимается).
+     */
+    fun expandBoard(board: List<CellState>, newSide: Int): List<CellState>? {
+        val oldSide = sideOf(board)
+        if (oldSide <= 0 || newSide <= oldSide) return null
+        val offset = (newSide - oldSide) / 2
+        val newBoard = MutableList(newSide * newSide) { CellState.EMPTY }
+        board.forEachIndexed { index, cell ->
+            if (cell != CellState.EMPTY) {
+                val r = index / oldSide + offset
+                val c = index % oldSide + offset
+                newBoard[r * newSide + c] = cell
+            }
+        }
+        return newBoard
+    }
+
+    /**
+     * AC-G2: смещение индексов истории ходов после центрирующего расширения
+     * oldSide×oldSide → newSide×newSide (offset строк и offset колонок).
+     */
+    fun expansionHistoryShift(oldSide: Int, newSide: Int): Int {
+        val offset = (newSide - oldSide) / 2
+        return offset * newSide + offset
+    }
+
+    const val GOMOKU_BASE_SIDE = 11
+    const val GOMOKU_EXPANDED_SIDE = 15
+    const val EXPANSION_EDGE_MARGIN = 2
 }
