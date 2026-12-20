@@ -33,17 +33,19 @@ data class LevelInfo(
     val name: String,
     val boardSize: Int,
     val winCondition: Int,
-    val maxFigures: Int? = null
+    val maxFigures: Int? = null,
+    // AC-G5 (FEAT-07): прогрессия сложности из таблицы SPEC — L1 EASY, L2–L5 MEDIUM, L6–L7 UNBEATABLE
+    val difficulty: Difficulty = Difficulty.MEDIUM
 ) {
     companion object {
         fun all(): List<LevelInfo> = listOf(
-            LevelInfo(1, LevelType.CLASSIC_3X3, "Классика 3×3", 3, 3),
+            LevelInfo(1, LevelType.CLASSIC_3X3, "Классика 3×3", 3, 3, difficulty = Difficulty.EASY),
             LevelInfo(2, LevelType.VANISHING_3X3, "Исчезающие фигуры 3×3", 3, 3, 3),
             LevelInfo(3, LevelType.MEDIUM_5X5, "Среднее поле 5×5", 5, 4),
             LevelInfo(4, LevelType.VANISHING_5X5, "Исчезающие фигуры 5×5", 5, 4, 4),
             LevelInfo(5, LevelType.LARGE_9X9, "Большое поле 9×9", 9, 5),
-            LevelInfo(6, LevelType.VANISHING_9X9, "Исчезающие фигуры 9×9", 9, 5, 5),
-            LevelInfo(7, LevelType.GOMOKU, "Бесконечное поле (Гомоку)", 11, 5)
+            LevelInfo(6, LevelType.VANISHING_9X9, "Исчезающие фигуры 9×9", 9, 5, 5, Difficulty.UNBEATABLE),
+            LevelInfo(7, LevelType.GOMOKU, "Бесконечное поле (Гомоку)", 11, 5, null, Difficulty.UNBEATABLE)
         )
     }
 }

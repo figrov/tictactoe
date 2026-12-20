@@ -338,7 +338,7 @@ private fun BackButton(onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .testTag("btn_back"),
+            .testTag(UiTags.BTN_BACK), // FEAT-06-FIX (AC-G6): константа из единого справочника вместо литерала
         color = SecondaryText
     )
 }
@@ -390,7 +390,11 @@ private fun GameBoardSection(
         board = state.board,
         winningLine = state.winningLine,
         isLocked = state.isBoardLocked || !state.isGameActive || state.status is GameStatus.Win || state.status is GameStatus.Draw,
-        onCellClick = { onIntent(UiIntent.CellClicked(it)) }
+        onCellClick = { onIntent(UiIntent.CellClicked(it)) },
+        // FEAT-06-FIX (AC-F1): размер задаёт вызывающая сторона явным modifier
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
     )
 
     Spacer(modifier = Modifier.height(24.dp))

@@ -1,10 +1,19 @@
 package com.example.game.ui
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -21,14 +30,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,19 +45,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -78,6 +92,7 @@ import com.example.game.presentation.CampaignUiState
 import com.example.game.presentation.CampaignViewModel
 import com.example.game.presentation.UiIntent
 import com.example.game.presentation.GameScreen
+import kotlin.math.roundToInt
 
 private val BgDark = Color(0xFF101820)
 private val CardDark = Color(0xFF1C2733)
@@ -87,6 +102,15 @@ private val AccentBlue = Color(0xFF4FC3F7)
 private val WinRed = Color(0xFFFF5252)
 private val SecondaryText = Color(0xFFCFD8DC)
 private val BorderLight = Color(0xFF90A4AE)
+
+// FEAT-06-FIX (AC-F5): внешние отступы 24.dp → 8.dp на больших полях (9×9 и больше)
+private const val LARGE_BOARD_SIDE = 9
+
+// FEAT-07 (AC-G3): панорамирование drag-жестом для полей 11×11 и больше
+private const val PAN_MIN_SIDE = 11
+
+// FEAT-07 (AC-G3): минимальный размер ячейки при панорамировании — палец не промахивается
+private val PAN_CELL_SIZE = 44.dp
 
 @Composable
 fun CampaignScreen(
@@ -124,14 +148,26 @@ fun CampaignMapScreen(
     onIntent: (UiIntent) -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
-        // Background
-        Image(
-            painter = painterResource(id = com.example.game.R.drawable.bg_saga_map),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        
+        // AC-F3 (FEAT-06-FIX): центрированный квадратный контейнер карты (bg_saga_map 1024×1024 = 1:1).
+        // Узлы уровней позиционируются долями КВАДРАТА — при повороте экрана не съезжают с тропинки
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            val mapSize = maxWidth.coerceAtMost(maxHeight)
+            Box(modifier = Modifier.size(mapSize)) {
+                Image(
+                    painter = painterResource(id = com.example.game.R.drawable.bg_saga_map),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // Level nodes layer
+                CampaignLevelNodes(state, onIntent)
+            }
+        }
+
         // HUD Layer
         Column(
             modifier = Modifier
@@ -191,10 +227,7 @@ fun CampaignMapScreen(
                 }
             }
         }
-        
-        // Level nodes layer
-        CampaignLevelNodes(state, onIntent)
-        
+
         // Play button layer / Game over overlay
         if (state.campaignState.lives <= 0) {
             // AC-06: экран «Жизни закончились!»
@@ -369,10 +402,27 @@ fun CampaignLevelNode(
                 }
             }
         }
+        // SPEC FEAT-07: звезда на финальной площадке L7 (0.68, 0.25) — золотая подсветка активного уровня.
+        // Декоративный бейдж внутри кликабельного узла — клики по узлу не блокирует
+        if (levelNumber == 7 && isActive) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 12.dp, y = (-8).dp)
+                    .background(BgDark, CircleShape)
+                    .border(1.5.dp, AccentYellow, CircleShape)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "★",
+                    color = AccentYellow,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
-
-
 
 @Composable
 private fun ModeSelection(
@@ -437,7 +487,7 @@ fun GameBoardSection(
     onIntent: (UiIntent) -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
-        // AC-04: Фон с картой-сагой + тёмный оверлей вместо #101820
+        // AC-04: Фон с картой-сагой + тёмный оверлей для контраста X/O и сетки
         Image(
             painter = painterResource(id = com.example.game.R.drawable.bg_saga_map),
             contentDescription = null,
@@ -450,133 +500,102 @@ fun GameBoardSection(
                 .fillMaxSize()
                 .background(Color(0xA6101820))
         )
-        
-        // Main content column
-        Column(
+
+        val configuration = LocalConfiguration.current
+        val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+        // AC-F5 (FEAT-06-FIX): внешние отступы 24.dp → 8.dp на больших полях (9×9+) —
+        // максимальный физический размер ячеек под палец
+        val outerPadding = if (state.boardSide >= LARGE_BOARD_SIDE) 8.dp else 24.dp
+        val isLocked = state.isBoardLocked || !state.isGameActive || state.isGameOver
+        val winningLine = (state.status as? GameStatus.Win)?.winningLine
+
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp)
+                .padding(outerPadding)
                 .navigationBarsPadding(), // системная панель не перекрывает кнопку «К карте»
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Top
         ) {
-            // HUD Layer
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(bottom = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Top
-            ) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(UiTags.HUD_LIVES_CONTAINER),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xCC101820)),
-                    shape = RoundedCornerShape(16.dp)
+            // AC-F1 (FEAT-06-FIX): размер квадратной доски = min(maxWidth, maxHeight − высота HUD/статуса/кнопок).
+            // Высоты HUD и кнопок — фиксированные константы (карточка ~64dp, статус ~32dp, кнопка 48dp + отступы)
+            val hudHeight = 76.dp
+            val statusHeight = 44.dp
+            val controlsHeight = 76.dp
+            val reservedVertical = hudHeight + statusHeight + controlsHeight
+
+            if (isLandscape) {
+                // AC-F2 (FEAT-06-FIX): двухколоночный макет — слева квадратное поле на всю доступную
+                // высоту, справа HUD, статус и кнопки управления. В Landscape всё помещается без обрезания
+                val rightColumnMin = 168.dp
+                val boardSquare = (maxWidth - rightColumnMin).coerceAtMost(maxHeight).coerceAtLeast(120.dp)
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
+                    GameBoardArea(
+                        state = state,
+                        boardSquare = boardSquare,
+                        isLocked = isLocked,
+                        winningLine = winningLine,
+                        onIntent = onIntent
+                    )
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .weight(1f)
+                            .statusBarsPadding(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(id = com.example.game.R.drawable.heart),
-                                contentDescription = "Жизни",
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Text(
-                                text = state.heartsCount,
-                                color = Color.White,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.testTag(UiTags.HEARTS_COUNT)
-                            )
-                            val livesBadge = state.livesLostBadge
-                            if (livesBadge != null) {
-                                Text(
-                                    text = livesBadge,
-                                    color = WinRed,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.testTag(UiTags.LIVES_LOST_BADGE)
-                                )
-                            }
+                        GameHudCard(state)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        GameStatusBlock(state)
+                        if (state.boardSide >= PAN_MIN_SIDE) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            BoardZoomIndicator(state, boardSquare)
                         }
-                        Spacer(modifier = Modifier.weight(1f))
-                        Text(
-                            text = state.levelInfoText,
-                            color = SecondaryText,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag(UiTags.HUD_LEVEL_INFO)
-                        )
+                        if (!state.isGameOver) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            ToMapButton(onIntent)
+                        }
                     }
                 }
-            }
-            
-            // Status text
-            Text(
-                text = state.statusText,
-                modifier = Modifier
-                    .testTag(UiTags.STATUS_TEXT)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-                color = Color.White,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center
-            )
-
-            if (state.isBotThinking) {
-                Spacer(modifier = Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth(0.6f)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .testTag(UiTags.BOT_THINKING_INDICATOR),
-                    color = AccentBlue,
-                    trackColor = Color(0xFF2C3E50)
-                )
             } else {
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-        // Game board
-        val boardSize = state.selectedLevel?.boardSize ?: 3
-        BoardGrid(
-            board = state.board,
-            boardSize = boardSize,
-            winningLine = (state.status as? GameStatus.Win)?.winningLine,
-            isLocked = state.isBoardLocked || !state.isGameActive || state.isGameOver,
-            onCellClick = { onIntent(UiIntent.CellClicked(it)) },
-            vanishingOldestFigureIndex = state.vanishingOldestFigureIndex
-        )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Action buttons
-            if (!state.isGameOver) {
-                PressableOutlinedButton(
-                    text = "К карте",
-                    onClick = { onIntent(UiIntent.CampaignBackToMap) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag(UiTags.BTN_MENU),
-                    color = AccentYellow
-                )
+                // Portrait — вертикальный макет: HUD, статус, доска по центру остатка, кнопки
+                val boardSquare = maxWidth.coerceAtMost(maxHeight - reservedVertical).coerceAtLeast(96.dp)
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                    ) {
+                        GameHudCard(state)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    GameStatusBlock(state)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        GameBoardArea(
+                            state = state,
+                            boardSquare = boardSquare,
+                            isLocked = isLocked,
+                            winningLine = winningLine,
+                            onIntent = onIntent
+                        )
+                    }
+                    if (state.boardSide >= PAN_MIN_SIDE) {
+                        BoardZoomIndicator(state, boardSquare)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (!state.isGameOver) {
+                        ToMapButton(onIntent)
+                    }
+                }
             }
         }
 
@@ -620,19 +639,198 @@ fun GameBoardSection(
 }
 
 @Composable
+private fun GameHudCard(state: CampaignUiState) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(UiTags.HUD_LIVES_CONTAINER),
+        colors = CardDefaults.cardColors(containerColor = Color(0xCC101820)),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = com.example.game.R.drawable.heart),
+                    contentDescription = "Жизни",
+                    modifier = Modifier.size(24.dp)
+                )
+                Text(
+                    text = state.heartsCount,
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag(UiTags.HEARTS_COUNT)
+                )
+                val livesBadge = state.livesLostBadge
+                if (livesBadge != null) {
+                    Text(
+                        text = livesBadge,
+                        color = WinRed,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag(UiTags.LIVES_LOST_BADGE)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = state.levelInfoText,
+                color = SecondaryText,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag(UiTags.HUD_LEVEL_INFO)
+            )
+        }
+    }
+}
+
+@Composable
+private fun GameStatusBlock(state: CampaignUiState) {
+    Text(
+        text = state.statusText,
+        modifier = Modifier
+            .testTag(UiTags.STATUS_TEXT)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        color = Color.White,
+        fontSize = 24.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center
+    )
+    if (state.isBotThinking) {
+        // anti-ui-slop: явный индикатор ожидания вместо молчаливой блокировки
+        Spacer(modifier = Modifier.height(8.dp))
+        LinearProgressIndicator(
+            modifier = Modifier
+                .fillMaxWidth(0.6f)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .testTag(UiTags.BOT_THINKING_INDICATOR),
+            color = AccentBlue,
+            trackColor = Color(0xFF2C3E50)
+        )
+    }
+}
+
+@Composable
+private fun ToMapButton(onIntent: (UiIntent) -> Unit) {
+    PressableOutlinedButton(
+        text = "К карте",
+        onClick = { onIntent(UiIntent.CampaignBackToMap) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag(UiTags.BTN_TO_MAP), // AC-G6 (FEAT-06-FIX): тег только через параметр, единая точка — UiTags.BTN_TO_MAP
+        color = AccentYellow
+    )
+}
+
+@Composable
+private fun BoardZoomIndicator(state: CampaignUiState, boardSquare: Dp) {
+    // SPEC FEAT-07: индикатор масштаба при 11×11+ (отношение фиксированной ячейки к «вписанной»)
+    val fitCell = boardSquare / state.boardSide
+    val zoomPercent = (PAN_CELL_SIZE / fitCell * 100).toInt()
+    Text(
+        text = "Масштаб: $zoomPercent%",
+        modifier = Modifier.testTag(UiTags.BOARD_ZOOM_LEVEL),
+        color = SecondaryText,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold
+    )
+}
+
+@Composable
+private fun GameBoardArea(
+    state: CampaignUiState,
+    boardSquare: Dp,
+    isLocked: Boolean,
+    winningLine: List<Int>?,
+    onIntent: (UiIntent) -> Unit
+) {
+    val side = state.boardSide
+    if (side < PAN_MIN_SIDE) {
+        BoardGrid(
+            board = state.board,
+            boardSize = side,
+            winningLine = winningLine,
+            isLocked = isLocked,
+            onCellClick = { onIntent(UiIntent.CellClicked(it)) },
+            vanishingOldestFigureIndex = state.vanishingOldestFigureIndex,
+            vanishFlashCellIndex = state.vanishFlashCellIndex,
+            modifier = Modifier.size(boardSquare)
+        )
+        return
+    }
+
+    // AC-G3 (FEAT-07): панорамирование для 11×11/15×15 — фиксированные ячейки ≥44.dp,
+    // вид сдвигается drag-жестом. Тап и drag не конфликтуют: detectDragGestures стартует
+    // только после touch-slop (~8dp), а clickable ячеек отменяется, когда жест стал перетаскиванием
+    val contentSize = PAN_CELL_SIZE * side
+    val latestState = rememberUpdatedState(state)
+    val density = LocalDensity.current
+    Box(
+        modifier = Modifier
+            .size(boardSquare)
+            .clip(RoundedCornerShape(8.dp))
+            .pointerInput(side) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    val current = latestState.value
+                    val minPan = (boardSquare - contentSize).coerceAtMost(0.dp)
+                    val dx = with(density) { dragAmount.x.toDp() }
+                    val dy = with(density) { dragAmount.y.toDp() }
+                    val newX = (current.boardPanX.dp + dx).coerceIn(minPan, 0.dp)
+                    val newY = (current.boardPanY.dp + dy).coerceIn(minPan, 0.dp)
+                    onIntent(UiIntent.BoardPan(newX.value.roundToInt(), newY.value.roundToInt()))
+                }
+            }
+    ) {
+        Box(
+            modifier = Modifier.offset(
+                x = state.boardPanX.dp,
+                y = state.boardPanY.dp
+            )
+        ) {
+            BoardGrid(
+                board = state.board,
+                boardSize = side,
+                winningLine = winningLine,
+                isLocked = isLocked,
+                onCellClick = { onIntent(UiIntent.CellClicked(it)) },
+                vanishingOldestFigureIndex = state.vanishingOldestFigureIndex,
+                vanishFlashCellIndex = state.vanishFlashCellIndex,
+                modifier = Modifier.size(contentSize)
+            )
+        }
+    }
+}
+
+@Composable
 fun BoardGrid(
     board: List<CellState>,
     boardSize: Int = 3,
     winningLine: List<Int>?,
     isLocked: Boolean,
     onCellClick: (Int) -> Unit,
-    vanishingOldestFigureIndex: Int? = null
+    vanishingOldestFigureIndex: Int? = null,
+    // AC-F5 (FEAT-06-FIX): клетка-вспышка, с которой только что исчезла фигура
+    vanishFlashCellIndex: Int? = null,
+    // AC-F1 (FEAT-06-FIX): явный размер от вызывающей стороны (BoxWithConstraints),
+    // вместо привязки доски только к fillMaxWidth()
+    modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .testTag(UiTags.BOARD)
+        modifier = modifier.testTag(UiTags.BOARD)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             repeat(boardSize) { row ->
@@ -642,11 +840,15 @@ fun BoardGrid(
                         val cellPadding = when (boardSize) {
                             5 -> 6.dp
                             9 -> 2.dp
+                            11 -> 2.dp
+                            15 -> 1.dp
                             else -> 4.dp // 3x3
                         }
                         val cellRadius = when (boardSize) {
                             5 -> 8.dp
                             9 -> 4.dp
+                            11 -> 4.dp
+                            15 -> 3.dp
                             else -> 12.dp // 3x3
                         }
                         BoardCell(
@@ -660,7 +862,8 @@ fun BoardGrid(
                             modifier = Modifier.weight(1f).fillMaxSize(),
                             padding = cellPadding,
                             radius = cellRadius,
-                            isVanishingCandidate = (index == vanishingOldestFigureIndex)
+                            isVanishingCandidate = (index == vanishingOldestFigureIndex),
+                            isVanishFlash = (index == vanishFlashCellIndex)
                         )
                     }
                 }
@@ -685,34 +888,56 @@ fun BoardCell(
     modifier: Modifier = Modifier,
     padding: Dp = 4.dp,
     radius: Dp = 12.dp,
-    isVanishingCandidate: Boolean = false
+    isVanishingCandidate: Boolean = false,
+    // AC-F5 (FEAT-06-FIX): клетка, с которой только что исчезла фигура (fade-out 300 мс)
+    isVanishFlash: Boolean = false
 ) {
     val view = LocalView.current
+    val density = LocalDensity.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(targetValue = if (pressed && enabled) 0.96f else 1f, label = "cell_scale")
-    
-    // AC-04: Пульсация старейшей фигуры (опции от 0.4 до 1.0 opacity)
-    val alpha by if (isVanishingCandidate && cellState != CellState.EMPTY) {
-        androidx.compose.animation.core.animateFloatAsState(
-            targetValue = 0.6f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(800),
-                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-            ),
-            label = "vanish_alpha"
+
+    val hasFigure = cellState != CellState.EMPTY
+    val isPulsing = isVanishingCandidate && hasFigure
+
+    // AC-F4 (FEAT-06-FIX): rememberInfiniteTransition вместо animateFloatAsState —
+    // пульсация alpha 0.35f→1.0f гарантированно работает при старте партии и после поворота
+    // (infinite transition пересоздаётся при recompose). Транзишен создаётся ТОЛЬКО у пульсирующей
+    // клетки — на доске 15×15 не плодим зомби-анимации в 225 ячейках
+    val alpha = if (isPulsing) {
+        val infiniteTransition = rememberInfiniteTransition(label = "vanish_pulse")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+            label = "vanish_pulse_alpha"
         )
-    } else androidx.compose.animation.core.animateFloatAsState(1f, label = "static_alpha")
-    
+        animated
+    } else {
+        1f
+    }
+
+    // AC-F5: fade-out вспышка — первый кадр 1.0 (Paparazzi-friendly), затухание к 0 за 300 мс
+    val flashAnim = remember(isVanishFlash) { Animatable(if (isVanishFlash) 1f else 0f) }
+    LaunchedEffect(isVanishFlash) {
+        if (isVanishFlash) {
+            flashAnim.snapTo(1f)
+            flashAnim.animateTo(0f, animationSpec = tween(300))
+        }
+    }
+
     val symbolColor = when (cellState) {
         CellState.X -> AccentYellow
         CellState.O -> AccentBlue
         CellState.EMPTY -> Color.Transparent
     }
-    // AC-07: адаптивный шрифт для разных размеров поля
+    // AC-07/FEAT-07: адаптивный шрифт для размеров поля 3×3…15×15
     val fontSize = when (boardSize) {
         5 -> 28.sp
         9 -> 16.sp
+        11 -> 14.sp
+        15 -> 12.sp
         else -> 48.sp // 3x3
     }
     val stateLabel = when (cellState) {
@@ -720,6 +945,8 @@ fun BoardCell(
         CellState.X -> "X"
         CellState.O -> "O"
     }
+    val radiusPx = with(density) { radius.toPx() }
+    val strokePx = with(density) { 3.dp.toPx() }
 
     Box(
         modifier = modifier
@@ -732,10 +959,10 @@ fun BoardCell(
                 this.alpha = alpha
             }
             .clip(RoundedCornerShape(radius))
-            .background(if (isVanishingCandidate && cellState != CellState.EMPTY) CellDark.copy(alpha = 0.7f) else CellDark)
+            .background(CellDark)
             .border(
-                2.dp, 
-                if (isVanishingCandidate) WinRed.copy(alpha = 0.6f) else BorderLight, 
+                2.dp,
+                if (isPulsing) Color.Transparent else BorderLight,
                 RoundedCornerShape(radius)
             )
             .clickable(
@@ -757,12 +984,39 @@ fun BoardCell(
                 fontWeight = FontWeight.ExtraBold
             )
         }
+        // AC-F4: красная ПУНКТИРНАЯ обводка #FF5252 — декоративный Canvas внутри кликабельного
+        // Box, перехват кликов НЕ блокирует (anti-ui-slop)
+        if (isPulsing) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawRoundRect(
+                    color = WinRed,
+                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    cornerRadius = CornerRadius(radiusPx),
+                    style = Stroke(
+                        width = strokePx,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                    )
+                )
+            }
+        }
+        // AC-F5: подсветка fade-out клетки исчезнувшей фигуры
+        if (isVanishFlash && flashAnim.value > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        color = WinRed.copy(alpha = 0.45f * flashAnim.value),
+                        shape = RoundedCornerShape(radius)
+                    )
+            )
+        }
     }
 }
 
 @Composable
 fun WinLineOverlay(winningLine: List<Int>, boardSize: Int = 3) {
-    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
         if (winningLine.size < 2) return@Canvas
         val cellW = size.width / boardSize
         val cellH = size.height / boardSize
@@ -883,7 +1137,7 @@ fun LossDialog(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(bottom = 24.dp)
             )
-            
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -910,7 +1164,7 @@ fun LossDialog(
                             )
                     )
                 }
-                
+
                 PressableButton(
                     text = "На карту",
                     onClick = { onIntent(UiIntent.CampaignBackToMap) },
@@ -953,7 +1207,7 @@ fun DrawDialog(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(bottom = 24.dp)
             )
-            
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -967,7 +1221,7 @@ fun DrawDialog(
                     containerColor = AccentYellow,
                     contentColor = BgDark
                 )
-                
+
                 PressableButton(
                     text = "На карту",
                     onClick = { onIntent(UiIntent.CampaignBackToMap) },
@@ -1000,8 +1254,10 @@ fun PressableOutlinedButton(
             onClick()
         },
         modifier = modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .testTag(UiTags.BTN_BACK), // AC-B2: константа из единого справочника тегов
+            .graphicsLayer { scaleX = scale; scaleY = scale },
+        // AC-G6 (FEAT-06-FIX): внутри компонента testTag БОЛЬШЕ НЕ захардкожен —
+        // кнопка получает тег только через modifier от вызывающей стороны (единая точка — UiTags),
+        // раньше здесь был дубль UiTags.BTN_BACK, перекрывавший тег «К карте»
         interactionSource = interactionSource,
         shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = color)

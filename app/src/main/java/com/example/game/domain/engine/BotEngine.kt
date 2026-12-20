@@ -104,13 +104,25 @@ class BotEngine(
         // AC-B4: реальная история оппонента вместо historyFromBoard — точный FIFO в ветках симуляции
         val initialOppHistory = opponentHistory.ifEmpty { historyFromBoard(board, opponent) }
         val maxDepth = depthLimit(board.size)
-        
+
+        // AC-G4 (FEAT-07): Гомоку — открытая/закрытая четвёрка есть критический приоритет:
+        // сразу выигрываем, иначе блокируем победный ход противника.
+        if (levelType == LevelType.GOMOKU) {
+            findWinningMove(board, botPlayer, levelType, initialBotHistory)?.let { return it }
+            findWinningMove(board, opponent, levelType, initialOppHistory)?.let { return it }
+        }
+
         var bestScore = Int.MIN_VALUE
         var bestMove: Int? = null
-        
+
         // AC-05: приоритет центра для более раннего отсева; AC-B4: сужение до кандидатов
-        val moves = prioritizedMoves(board, candidateMoves(board))
-        
+        // AC-G4: на Гомоку дополнительно режем ветвление по активности соседних клеток
+        val moves = if (levelType == LevelType.GOMOKU) {
+            gomokuCandidates(board, GOMOKU_ROOT_BRANCHING)
+        } else {
+            prioritizedMoves(board, candidateMoves(board))
+        }
+
         for (index in moves) {
             val next = simulateMove(board, index, botPlayer, levelType, initialBotHistory) ?: continue
             val score = minimax(
@@ -161,13 +173,13 @@ class BotEngine(
         
         // AC-05: Ограничение глубины для производительности на больших полях
         if (depth >= maxDepth) {
-            return evaluatePosition(board, botPlayer, getWinCondition(levelType))
+            return evaluatePosition(board, botPlayer, getWinCondition(levelType), levelType)
         }
 
         return if (isMaximizing) {
             var best = Int.MIN_VALUE
             var currentAlpha = alpha
-            for (index in candidateMoves(board)) {
+            for (index in nodeCandidates(board, levelType)) {
                 val next = simulateMove(board, index, botPlayer, levelType, botHistory) ?: continue
                 best = maxOf(best, minimax(next, false, botPlayer, opponent, depth + 1, levelType, botHistory + index, oppHistory, currentAlpha, beta, maxDepth))
                 currentAlpha = maxOf(currentAlpha, best)
@@ -177,7 +189,7 @@ class BotEngine(
         } else {
             var best = Int.MAX_VALUE
             var currentBeta = beta
-            for (index in candidateMoves(board)) {
+            for (index in nodeCandidates(board, levelType)) {
                 val next = simulateMove(board, index, opponent, levelType, oppHistory) ?: continue
                 best = minOf(best, minimax(next, true, botPlayer, opponent, depth + 1, levelType, botHistory, oppHistory + index, alpha, currentBeta, maxDepth))
                 currentBeta = minOf(currentBeta, best)
@@ -191,8 +203,15 @@ class BotEngine(
      * Эвристическая оценка позиции (используется при достижении максимальной глубины).
      * Score = (Свои_почти_готовые * 10) + (Свои_открытые * 5) - (Враги_почти_готовые * 15)
      * AC-B4: линии берутся из кэша WinLines, а не генерируются заново.
+     * AC-G4: для Гомоку — отдельная эвристика (четвёрки/тройки с весами угроз).
      */
-    private fun evaluatePosition(board: List<CellState>, player: Player, winCondition: Int): Int {
+    private fun evaluatePosition(
+        board: List<CellState>,
+        player: Player,
+        winCondition: Int,
+        levelType: LevelType? = null
+    ): Int {
+        if (levelType == LevelType.GOMOKU) return evaluateGomokuPosition(board, player)
         val opponent = player.opponent()
         val lines = WinLines.cachedWinLines(board.size, winCondition)
         
@@ -221,6 +240,58 @@ class BotEngine(
             }
         }
         
+        return score
+    }
+
+    /**
+     * AC-G4 (FEAT-07): эвристика Гомоку по кэшированным линиям «5 в ряд»:
+     * - своя/вражеская четвёрка (4 + пустая) — критический приоритет (выигрывает/блокирует);
+     * - открытая тройка (3 + 2 пустых) — высокий приоритет;
+     * - закрытая четвёрка с упором в край — чуть ниже открытой.
+     */
+    private fun evaluateGomokuPosition(board: List<CellState>, player: Player): Int {
+        val opponent = player.opponent()
+        val mine = CellState.fromPlayer(player)
+        val theirs = CellState.fromPlayer(opponent)
+        val lines = WinLines.cachedWinLines(board.size, GOMOKU_WIN_CONDITION)
+
+        var score = 0
+        for (line in lines) {
+            if (line.any { it >= board.size }) continue
+
+            var mineCount = 0
+            var theirsCount = 0
+            var emptyCount = 0
+            for (i in line) {
+                val cell = board[i]
+                if (cell == mine) {
+                    mineCount++
+                } else if (cell == theirs) {
+                    theirsCount++
+                } else {
+                    emptyCount++
+                }
+            }
+
+            when {
+                // Свои четвёрки — критический приоритет
+                mineCount == 4 && theirsCount == 0 ->
+                    score += if (emptyCount == 1) OPEN_FOUR_SCORE else CLOSED_FOUR_SCORE
+                // Открытая тройка
+                mineCount == 3 && theirsCount == 0 && emptyCount == 2 -> score += OPEN_THREE_SCORE
+                mineCount == 2 && theirsCount == 0 && emptyCount == 3 -> score += 60
+                mineCount == 1 && theirsCount == 0 -> score += 10
+            }
+
+            when {
+                // Вражеские четвёрки — блокируем обязательно
+                theirsCount == 4 && mineCount == 0 ->
+                    score -= if (emptyCount == 1) OPEN_FOUR_SCORE - 1000 else CLOSED_FOUR_SCORE - 1000
+                theirsCount == 3 && mineCount == 0 && emptyCount == 2 -> score -= OPEN_THREE_SCORE + 100
+                theirsCount == 2 && mineCount == 0 && emptyCount == 3 -> score -= 50
+            }
+        }
+
         return score
     }
 
@@ -274,10 +345,61 @@ class BotEngine(
     }
 
     /**
-     * AC-B4: бюджет глубины — 3 для 3×3/5×5, 2 для 9×9 (< 300 мс на ход).
+     * AC-B4: бюджет глубины — 3 для 3×3/5×5, 2 для 9×9/11×11/15×15 (< 300 мс на ход).
      */
     private fun depthLimit(boardCells: Int): Int =
         if (boardCells >= LARGE_BOARD_SIZE) MINIMAX_MAX_DEPTH_LARGE else MINIMAX_MAX_DEPTH
+
+    /**
+     * AC-G4: кандидаты для узлов minimax на Гомоку — с резкой ветвления,
+     * чтобы 11×11/15×15 уложились в бюджет < 300 мс.
+     */
+    private fun nodeCandidates(board: List<CellState>, levelType: LevelType?): List<Int> {
+        val candidates = candidateMoves(board)
+        return if (levelType == LevelType.GOMOKU && candidates.size > GOMOKU_NODE_BRANCHING) {
+            gomokuCandidates(board, GOMOKU_NODE_BRANCHING)
+        } else {
+            candidates
+        }
+    }
+
+    /**
+     * AC-G4: отбор кандидатов Гомоку по «активности соседей» (число занятых клеток
+     * в радиусе 1 по Чебышёву) с привязкой к центру — детерминированно, без Random.
+     */
+    private fun gomokuCandidates(board: List<CellState>, limit: Int): List<Int> {
+        val candidates = candidateMoves(board)
+        if (candidates.size <= limit) return candidates
+        val side = sqrt(board.size.toDouble()).toInt()
+        val center = board.size / 2
+        return candidates
+            .map { idx -> idx to neighborActivity(board, idx, side) }
+            .sortedWith(
+                compareByDescending<Pair<Int, Int>> { it.second }
+                    .thenBy { abs(it.first - center) }
+            )
+            .take(limit)
+            .map { it.first }
+    }
+
+    private fun neighborActivity(board: List<CellState>, index: Int, side: Int): Int {
+        val r = index / side
+        val c = index % side
+        var count = 0
+        for (dr in -1..1) {
+            for (dc in -1..1) {
+                if (dr == 0 && dc == 0) continue
+                val rr = r + dr
+                val cc = c + dc
+                if (rr in 0 until side && cc in 0 until side &&
+                    board[rr * side + cc] != CellState.EMPTY
+                ) {
+                    count++
+                }
+            }
+        }
+        return count
+    }
 
     /**
      * Приоритезированные кандидаты: центр, углы, затем остальные.
@@ -306,10 +428,17 @@ class BotEngine(
             LevelType.VANISHING_9X9
         )
         private const val MINIMAX_MAX_DEPTH = 3 // AC-05: ограничение глубины для 5×5
-        private const val MINIMAX_MAX_DEPTH_LARGE = 2 // AC-B4: 9×9 — глубина 2 в рамках бюджета 300 мс
-        private const val LARGE_BOARD_SIZE = 81 // 9×9
+        private const val MINIMAX_MAX_DEPTH_LARGE = 2 // AC-B4: 9×9+ — глубина 2 в рамках бюджета 300 мс
+        private const val LARGE_BOARD_SIZE = 81 // 9×9 (и больше: 11×11, 15×15)
         private const val CANDIDATE_RADIUS = 2 // AC-B4: радиус кандидатов в клетках
         private const val CANDIDATE_RADIUS_MIN_SIDE = 5 // сужение кандидатов только для полей ≥ 5×5
         private const val WIN_SCORE = 1000
+        // AC-G4 (FEAT-07): Гомоку — веса эвристики и резание ветвления для бюджета < 300 мс
+        private const val GOMOKU_WIN_CONDITION = 5
+        private const val OPEN_FOUR_SCORE = 10000
+        private const val CLOSED_FOUR_SCORE = 8000
+        private const val OPEN_THREE_SCORE = 600
+        private const val GOMOKU_ROOT_BRANCHING = 16
+        private const val GOMOKU_NODE_BRANCHING = 12
     }
 }
