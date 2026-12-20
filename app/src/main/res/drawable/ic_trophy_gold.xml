@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    FEAT-08 (SPEC §4.2/§4.3): Золотой кубок — финальный торжественный экран L7 (7/7).
+    Палитра: #FFD700 (Main), #FFC107 (Shadow). Симметричная геометрия, вертикальный
+    градиент чаша, сияние-лучи позади, блик слева, искра сверху справа.
+    Используется в CampaignScreen: HUD карты-саги (32dp) и final_screen (120dp).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- Лучи сияния позади кубка (симметрично) -->
+    <path android:fillColor="#59FFD700" android:pathData="M24,0.5 L25.6,6.5 L22.4,6.5 Z" />
+    <path android:fillColor="#4DFFC107" android:pathData="M9.5,3.5 L13.5,8.0 L10.5,9.8 Z" />
+    <path android:fillColor="#4DFFC107" android:pathData="M38.5,3.5 L34.5,8.0 L37.5,9.8 Z" />
+    <path android:fillColor="#40FFD700" android:pathData="M3.5,13.0 L8.5,15.5 L6.0,18.0 Z" />
+    <path android:fillColor="#40FFD700" android:pathData="M44.5,13.0 L39.5,15.5 L42.0,18.0 Z" />
+
+    <!-- Ручки — симметричные дуги -->
+    <path
+        android:pathData="M13.5,12 C7,12.5 6.5,20.5 13,22.5"
+        android:strokeColor="#FFC107"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M34.5,12 C41,12.5 41.5,20.5 35,22.5"
+        android:strokeColor="#FFC107"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+
+    <!-- Чаша с вертикальным золотым градиентом -->
+    <path android:pathData="M13,9 L35,9 L35,13.5 C35,21.5 30,26.8 24,27.8 C18,26.8 13,21.5 13,13.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="24"
+                android:startY="9"
+                android:endX="24"
+                android:endY="28"
+                android:type="linear">
+                <item android:offset="0" android:color="#FFE57F" />
+                <item android:offset="0.45" android:color="#FFD700" />
+                <item android:offset="1" android:color="#FFC107" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Блик по верхней кромке -->
+    <path android:fillColor="#59FFFFFF" android:pathData="M13,9 L35,9 L35,11 L13,11 Z" />
+    <!-- Диагональный блик на левой стороне чаши -->
+    <path android:fillColor="#59FFFFFF" android:pathData="M17.5,11 L20.5,11 L17.2,23.5 L15.2,21.5 Z" />
+
+    <!-- Ножка и бачки -->
+    <path android:fillColor="#FFC107" android:pathData="M22,27.5 L26,27.5 L26,33 L22,33 Z" />
+    <path android:fillColor="#FFB300" android:pathData="M19.5,33 L28.5,33 L29.5,36 L18.5,36 Z" />
+
+    <!-- Пьедестал -->
+    <path android:fillColor="#FFC107" android:pathData="M17,36 L31,36 L31,39.5 L17,39.5 Z" />
+    <path android:fillColor="#FFA000" android:pathData="M15,39.5 L33,39.5 L33,43 L15,43 Z" />
+
+    <!-- Искра триумфа сверху справа -->
+    <path android:fillColor="#FFFDE7" android:pathData="M37.5,3 L38.6,6.4 L42,7.5 L38.6,8.6 L37.5,12 L36.4,8.6 L33,7.5 L36.4,6.4 Z" />
+</vector>

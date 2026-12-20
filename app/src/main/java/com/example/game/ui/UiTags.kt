@@ -53,4 +53,24 @@ object UiTags {
 
     // FEAT-07 (Гомоку): индикатор масштаба поля 11×11+ в зоне HUD
     const val BOARD_ZOOM_LEVEL = "board_zoom_level"
+
+    // FEAT-08 (SPEC §4.3): рейтинг, кубки, индикатор исчезающих фигур, управление Гомоку.
+    // Только дополнение справочника — существующие константы и значения переименовывать запрещено.
+    const val BTN_RATING = "btn_rating"
+    const val RATING_SCREEN = "rating_screen"
+    const val RATING_SCORE = "rating_score"
+    const val RATING_PERCENTILE = "rating_percentile"
+    const val RATING_QUOTE = "rating_quote"
+    const val TROPHY_GOLD = "trophy_gold"
+    const val TROPHY_BROKEN_WOOD = "trophy_broken_wood"
+    const val FINAL_SCREEN = "final_screen"
+    const val FIGURES_COUNTER = "figures_counter"
+    const val VANISHING_INDICATOR = "vanishing_indicator"
+    const val GOMOKU_PAN_CONTAINER = "gomoku_pan_container"
+    const val GOMOKU_ZOOM_CONTROLS = "gomoku_zoom_controls"
+    const val GOMOKU_CENTER_BTN = "gomoku_center_btn"
+    const val BTN_CLOSE_RATING = "btn_close_rating"
+    const val BTN_NEW_CAMPAIGN = "btn_new_campaign"
+    const val BTN_ZOOM_OUT = "btn_zoom_out"
+    const val BTN_ZOOM_IN = "btn_zoom_in"
 }

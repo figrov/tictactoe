@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,12 +32,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -57,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -74,6 +80,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -92,6 +99,7 @@ import com.example.game.presentation.CampaignUiState
 import com.example.game.presentation.CampaignViewModel
 import com.example.game.presentation.UiIntent
 import com.example.game.presentation.GameScreen
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private val BgDark = Color(0xFF101820)
@@ -111,6 +119,15 @@ private const val PAN_MIN_SIDE = 11
 
 // FEAT-07 (AC-G3): минимальный размер ячейки при панорамировании — палец не промахивается
 private val PAN_CELL_SIZE = 44.dp
+
+// FEAT-08 (SPEC §5.2): шаг зума Гомоку по кнопкам «+»/«−»
+private const val ZOOM_STEP_PERCENT = 25
+
+// FEAT-08 (SPEC §4.3): палитра кубков
+private val TrophyGold = Color(0xFFFFD700)
+private val TrophyGoldShadow = Color(0xFFFFC107)
+private val StatusGreen = Color(0xFF4CAF50)
+private val StatusAmber = Color(0xFFFFA726)
 
 @Composable
 fun CampaignScreen(
@@ -132,12 +149,18 @@ fun CampaignContent(
         modifier = Modifier.fillMaxSize(),
         color = BgDark
     ) {
-        when (state.currentScreen) {
-            GameScreen.CampaignMap -> CampaignMapScreen(state, onIntent)
-            GameScreen.ModeSelection -> ModeSelection(onIntent = onIntent)
-            GameScreen.DifficultySelection -> DifficultySelection(onIntent = onIntent)
-            GameScreen.SideSelection -> SideSelection(onIntent = onIntent)
-            GameScreen.GameBoard -> GameBoardSection(state = state, onIntent = onIntent)
+        Box(modifier = Modifier.fillMaxSize()) {
+            when (state.currentScreen) {
+                GameScreen.CampaignMap -> CampaignMapScreen(state, onIntent)
+                GameScreen.ModeSelection -> ModeSelection(onIntent = onIntent)
+                GameScreen.DifficultySelection -> DifficultySelection(onIntent = onIntent)
+                GameScreen.SideSelection -> SideSelection(onIntent = onIntent)
+                GameScreen.GameBoard -> GameBoardSection(state = state, onIntent = onIntent)
+            }
+            // FEAT-08 (SPEC §4.1): модалка рейтинга поверх любого экрана (карта / финал L7)
+            if (state.showRatingScreen) {
+                RatingModalOverlay(state = state, onIntent = onIntent)
+            }
         }
     }
 }
@@ -147,28 +170,63 @@ fun CampaignMapScreen(
     state: CampaignUiState,
     onIntent: (UiIntent) -> Unit
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        // AC-F3 (FEAT-06-FIX): центрированный квадратный контейнер карты (bg_saga_map 1024×1024 = 1:1).
-        // Узлы уровней позиционируются долями КВАДРАТА — при повороте экрана не съезжают с тропинки
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            val mapSize = maxWidth.coerceAtMost(maxHeight)
-            Box(modifier = Modifier.size(mapSize)) {
-                Image(
-                    painter = painterResource(id = com.example.game.R.drawable.bg_saga_map),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
 
-                // Level nodes layer
-                CampaignLevelNodes(state, onIntent)
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (isLandscape) {
+            // AC-06 (FEAT-08, SPEC §5.3): Landscape — карта занимает левую зону, а кнопка «Играть»
+            // вынесена в ПРАВУЮ колонку и физически не может перекрыть узел L1 (0.45, 0.82)
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val mapSize = maxWidth.coerceAtMost(maxHeight)
+                    SagaMapBoard(state = state, mapSize = mapSize, onIntent = onIntent)
+                }
+                Column(
+                    modifier = Modifier
+                        .width(176.dp)
+                        .padding(horizontal = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    MapPlayContent(state = state, onIntent = onIntent)
+                }
+            }
+        } else {
+            // AC-F3 (FEAT-06-FIX): центрированный квадратный контейнер карты (bg_saga_map 1024×1024 = 1:1).
+            // Узлы уровней позиционируются долями КВАДРАТА — при повороте экрана не съезжают с тропинки
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                val mapSize = maxWidth.coerceAtMost(maxHeight)
+                SagaMapBoard(state = state, mapSize = mapSize, onIntent = onIntent)
+            }
+
+            // Play button layer / Game over overlay (Portrait — низ по центру)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 16.dp)
+                    .fillMaxWidth()
+            ) {
+                MapPlayContent(state = state, onIntent = onIntent)
             }
         }
 
-        // HUD Layer
+        // HUD Layer — жизни, прогресс и FEAT-08 кнопка «Рейтинг» (кубок 32dp + счёт)
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -185,8 +243,8 @@ fun CampaignMapScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
@@ -224,70 +282,135 @@ fun CampaignMapScreen(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.testTag(UiTags.LEVELS_PROGRESS)
                     )
+                    // FEAT-08 (SPEC §4.1): кнопка «Рейтинг» — кубок 32dp + текущий счёт, тап ≥ 48dp
+                    RatingHudButton(
+                        totalScore = state.rating.totalScore,
+                        onClick = { onIntent(UiIntent.ShowRating) }
+                    )
                 }
             }
         }
+    }
+}
 
-        // Play button layer / Game over overlay
-        if (state.campaignState.lives <= 0) {
-            // AC-06: экран «Жизни закончились!»
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 16.dp)
-                    .fillMaxWidth()
+@Composable
+private fun SagaMapBoard(
+    state: CampaignUiState,
+    mapSize: Dp,
+    onIntent: (UiIntent) -> Unit
+) {
+    Box(modifier = Modifier.size(mapSize)) {
+        Image(
+            painter = painterResource(id = com.example.game.R.drawable.bg_saga_map),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Level nodes layer
+        CampaignLevelNodes(state, onIntent)
+    }
+}
+
+/**
+ * FEAT-08: содержимое зоны «Играть» / «Жизни закончились» — в Portrait внизу по центру,
+ * в Landscape (AC-06) в правой колонке карты.
+ */
+@Composable
+private fun MapPlayContent(
+    state: CampaignUiState,
+    onIntent: (UiIntent) -> Unit
+) {
+    if (state.campaignState.lives <= 0) {
+        // AC-06: экран «Жизни закончились!»
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = WinRed.copy(alpha = 0.9f)),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = WinRed.copy(alpha = 0.9f)),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "Жизни закончились!",
-                            color = Color.White,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        PressableButton(
-                            text = "Начать заново",
-                            onClick = { onIntent(UiIntent.ResetCampaign) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                            containerColor = AccentYellow,
-                            contentColor = BgDark
-                        )
-                    }
-                }
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 16.dp)
-                    .fillMaxWidth()
-            ) {
+                Text(
+                    text = "Жизни закончились!",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(16.dp))
                 PressableButton(
-                    text = "Играть",
-                    onClick = { onIntent(UiIntent.CampaignPlayCurrent) },
+                    text = "Начать заново",
+                    onClick = { onIntent(UiIntent.ResetCampaign) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .testTag(UiTags.BTN_PLAY_CURRENT),
-                    enabled = state.campaignState.canPlayCurrent,
+                        .heightIn(min = 48.dp),
                     containerColor = AccentYellow,
                     contentColor = BgDark
                 )
             }
         }
+    } else {
+        PressableButton(
+            text = "Играть",
+            onClick = { onIntent(UiIntent.CampaignPlayCurrent) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .testTag(UiTags.BTN_PLAY_CURRENT),
+            enabled = state.campaignState.canPlayCurrent,
+            containerColor = AccentYellow,
+            contentColor = BgDark
+        )
+    }
+}
+
+/**
+ * FEAT-08 (SPEC §4.1): кнопка «Рейтинг» в HUD карты-саги — золотой кубок 32dp + счёт.
+ * Контрастная золотая подложка, зона нажатия ≥ 48.dp, scale-on-press 0.96.
+ */
+@Composable
+private fun RatingHudButton(
+    totalScore: Int,
+    onClick: () -> Unit
+) {
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(targetValue = if (pressed) 0.96f else 1f, label = "rating_btn_scale")
+    Row(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(TrophyGold.copy(alpha = 0.16f))
+            .border(1.dp, TrophyGold.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    onClick()
+                }
+            )
+            .semantics { contentDescription = "Открыть рейтинг кампании" }
+            .testTag(UiTags.BTN_RATING)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Image(
+            painter = painterResource(id = com.example.game.R.drawable.ic_trophy_gold),
+            contentDescription = null,
+            modifier = Modifier.size(32.dp)
+        )
+        Text(
+            text = totalScore.toString(),
+            color = TrophyGold,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
@@ -486,6 +609,16 @@ fun GameBoardSection(
     state: CampaignUiState,
     onIntent: (UiIntent) -> Unit
 ) {
+    // FEAT-08 (SPEC §2.1): тик секундомера раз в секунду, пока партия идёт.
+    // При открытии модалки результата (status больше не Playing) и при уходе на карту
+    // корутина отменяется — время не копится (пауза живёт в ViewModel).
+    LaunchedEffect(state.isGameActive, state.isGameOver) {
+        while (state.isGameActive && !state.isGameOver) {
+            delay(1000)
+            onIntent(UiIntent.TimerTick)
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         // AC-04: Фон с картой-сагой + тёмный оверлей для контраста X/O и сетки
         Image(
@@ -526,19 +659,25 @@ fun GameBoardSection(
                 // AC-F2 (FEAT-06-FIX): двухколоночный макет — слева квадратное поле на всю доступную
                 // высоту, справа HUD, статус и кнопки управления. В Landscape всё помещается без обрезания
                 val rightColumnMin = 168.dp
-                val boardSquare = (maxWidth - rightColumnMin).coerceAtMost(maxHeight).coerceAtLeast(120.dp)
+                // FEAT-08 (SPEC §5.3): резерв под строку состояния — левая колонка с доской
+                // получает statusBarsPadding(), чтобы поле не налезало на системные элементы
+                val boardSquare = (maxWidth - rightColumnMin)
+                    .coerceAtMost(maxHeight - 48.dp)
+                    .coerceAtLeast(120.dp)
                 Row(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    GameBoardArea(
-                        state = state,
-                        boardSquare = boardSquare,
-                        isLocked = isLocked,
-                        winningLine = winningLine,
-                        onIntent = onIntent
-                    )
+                    Box(modifier = Modifier.statusBarsPadding()) {
+                        GameBoardArea(
+                            state = state,
+                            boardSquare = boardSquare,
+                            isLocked = isLocked,
+                            winningLine = winningLine,
+                            onIntent = onIntent
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -551,7 +690,7 @@ fun GameBoardSection(
                         GameStatusBlock(state)
                         if (state.boardSide >= PAN_MIN_SIDE) {
                             Spacer(modifier = Modifier.height(8.dp))
-                            BoardZoomIndicator(state, boardSquare)
+                            GomokuZoomControls(state = state, boardSquare = boardSquare, onIntent = onIntent)
                         }
                         if (!state.isGameOver) {
                             Spacer(modifier = Modifier.height(16.dp))
@@ -589,7 +728,7 @@ fun GameBoardSection(
                         )
                     }
                     if (state.boardSide >= PAN_MIN_SIDE) {
-                        BoardZoomIndicator(state, boardSquare)
+                        GomokuZoomControls(state = state, boardSquare = boardSquare, onIntent = onIntent)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     if (!state.isGameOver) {
@@ -617,12 +756,20 @@ fun GameBoardSection(
                 when (val status = state.status) {
                     is GameStatus.Win -> {
                         if (status.winner == state.playerSide) {
-                            WinDialog(onIntent = onIntent)
+                            if (state.isFinalVictory) {
+                                // FEAT-08 (SPEC §4.2): победа на L7 (7/7) — финальный экран с золотым кубком
+                                FinalScreen(state = state, onIntent = onIntent)
+                            } else {
+                                WinDialog(onIntent = onIntent)
+                            }
                         } else {
                             LossDialog(
                                 onIntent = onIntent,
                                 canRematch = state.campaignState.lives > 0,
-                                livesRemaining = state.campaignState.lives
+                                livesRemaining = state.campaignState.lives,
+                                // FEAT-08: сломанный деревянный кубок + текущий рейтинг + фраза Tier 1–2
+                                totalScore = state.rating.totalScore,
+                                quote = state.lossQuote
                             )
                         }
                     }
@@ -697,28 +844,69 @@ private fun GameHudCard(state: CampaignUiState) {
 
 @Composable
 private fun GameStatusBlock(state: CampaignUiState) {
-    Text(
-        text = state.statusText,
-        modifier = Modifier
-            .testTag(UiTags.STATUS_TEXT)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        color = Color.White,
-        fontSize = 24.sp,
-        fontWeight = FontWeight.SemiBold,
-        textAlign = TextAlign.Center
-    )
-    if (state.isBotThinking) {
-        // anti-ui-slop: явный индикатор ожидания вместо молчаливой блокировки
-        Spacer(modifier = Modifier.height(8.dp))
-        LinearProgressIndicator(
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = state.statusText,
             modifier = Modifier
-                .fillMaxWidth(0.6f)
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .testTag(UiTags.BOT_THINKING_INDICATOR),
-            color = AccentBlue,
-            trackColor = Color(0xFF2C3E50)
+                .testTag(UiTags.STATUS_TEXT)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            color = Color.White,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center
         )
+        if (state.isBotThinking) {
+            // anti-ui-slop: явный индикатор ожидания вместо молчаливой блокировки
+            Spacer(modifier = Modifier.height(8.dp))
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth(0.6f)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .testTag(UiTags.BOT_THINKING_INDICATOR),
+                color = AccentBlue,
+                trackColor = Color(0xFF2C3E50)
+            )
+        }
+        // FEAT-08 (SPEC §2.1): секундомер чистого времени уровня + (§5.1) счётчик фигур
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Время: ${state.timerText}",
+                color = SecondaryText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (state.showFiguresCounter) {
+                val limit = state.figuresLimit ?: 0
+                Text(
+                    text = "Фигур на поле: ${state.playerFiguresOnBoard} / $limit",
+                    color = SecondaryText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag(UiTags.FIGURES_COUNTER)
+                )
+            }
+        }
+        // FEAT-08 AC-04: предупреждение о скором исчезновении старейшей фигуры (лимит достигнут)
+        if (state.showVanishingWarning) {
+            Text(
+                text = "Старейшая фигура исчезнет на следующем ходу",
+                color = WinRed,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .testTag(UiTags.VANISHING_INDICATOR)
+            )
+        }
     }
 }
 
@@ -735,18 +923,74 @@ private fun ToMapButton(onIntent: (UiIntent) -> Unit) {
     )
 }
 
+/**
+ * FEAT-08 (SPEC §5.2, AC-05): управление панорамой/зумом Гомоку 11×11+.
+ * Кнопки «−»/«+» (48dp) меняют масштаб в диапазоне 75..150% (кламп в ViewModel),
+ * «Центр» наводит камеру на последний ход ([CampaignUiState.lastMoveIndex]).
+ * Декоративный индикатор «Масштаб» — без перехвата кликов.
+ */
 @Composable
-private fun BoardZoomIndicator(state: CampaignUiState, boardSquare: Dp) {
-    // SPEC FEAT-07: индикатор масштаба при 11×11+ (отношение фиксированной ячейки к «вписанной»)
-    val fitCell = boardSquare / state.boardSide
-    val zoomPercent = (PAN_CELL_SIZE / fitCell * 100).toInt()
-    Text(
-        text = "Масштаб: $zoomPercent%",
-        modifier = Modifier.testTag(UiTags.BOARD_ZOOM_LEVEL),
-        color = SecondaryText,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold
-    )
+private fun GomokuZoomControls(
+    state: CampaignUiState,
+    boardSquare: Dp,
+    onIntent: (UiIntent) -> Unit
+) {
+    val side = state.boardSide
+    val contentSize = PAN_CELL_SIZE * side * (state.boardZoomPercent / 100f)
+    val minPan = (boardSquare - contentSize).coerceAtMost(0.dp)
+
+    Row(
+        modifier = Modifier.testTag(UiTags.GOMOKU_ZOOM_CONTROLS),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PressableButton(
+            text = "−",
+            onClick = { onIntent(UiIntent.BoardZoom(-ZOOM_STEP_PERCENT)) },
+            modifier = Modifier.size(48.dp),
+            containerColor = CardDark,
+            contentColor = Color.White
+        )
+        Text(
+            text = "Масштаб: ${state.boardZoomPercent}%",
+            modifier = Modifier.testTag(UiTags.BOARD_ZOOM_LEVEL),
+            color = SecondaryText,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        PressableButton(
+            text = "+",
+            onClick = { onIntent(UiIntent.BoardZoom(ZOOM_STEP_PERCENT)) },
+            modifier = Modifier.size(48.dp),
+            containerColor = CardDark,
+            contentColor = Color.White
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        PressableOutlinedButton(
+            text = "Центр",
+            onClick = {
+                val lastMove = state.lastMoveIndex
+                if (lastMove != null && lastMove in state.board.indices) {
+                    // Камера к последнему ходу: центр клетки в viewport
+                    val cell = contentSize / side
+                    val cellCenterX = cell * ((lastMove % side) + 0.5f)
+                    val cellCenterY = cell * ((lastMove / side) + 0.5f)
+                    val targetX = (boardSquare / 2 - cellCenterX).coerceIn(minPan, 0.dp)
+                    val targetY = (boardSquare / 2 - cellCenterY).coerceIn(minPan, 0.dp)
+                    onIntent(UiIntent.BoardPan(targetX.value.roundToInt(), targetY.value.roundToInt()))
+                } else {
+                    // Ходов ещё не было — центрируем всё поле
+                    val targetX = ((boardSquare - contentSize) / 2).coerceIn(minPan, 0.dp)
+                    val targetY = ((boardSquare - contentSize) / 2).coerceIn(minPan, 0.dp)
+                    onIntent(UiIntent.BoardPan(targetX.value.roundToInt(), targetY.value.roundToInt()))
+                }
+            },
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag(UiTags.GOMOKU_CENTER_BTN),
+            color = AccentBlue
+        )
+    }
 }
 
 @Composable
@@ -772,17 +1016,20 @@ private fun GameBoardArea(
         return
     }
 
-    // AC-G3 (FEAT-07): панорамирование для 11×11/15×15 — фиксированные ячейки ≥44.dp,
-    // вид сдвигается drag-жестом. Тап и drag не конфликтуют: detectDragGestures стартует
-    // только после touch-slop (~8dp), а clickable ячеек отменяется, когда жест стал перетаскиванием
-    val contentSize = PAN_CELL_SIZE * side
+    // AC-G3 (FEAT-07) + FEAT-08 (AC-05): панорамирование и зум для 11×11/15×15 —
+    // фиксированные ячейки ≥44.dp при 100%, масштаб 75..150%, вид сдвигается 2D-drag-жестом.
+    // Тап и drag не конфликтуют: detectDragGestures стартует только после touch-slop (~8dp),
+    // а clickable ячеек отменяется, когда жест стал перетаскиванием
+    val zoomFactor = state.boardZoomPercent / 100f
+    val contentSize = PAN_CELL_SIZE * side * zoomFactor
     val latestState = rememberUpdatedState(state)
     val density = LocalDensity.current
     Box(
         modifier = Modifier
             .size(boardSquare)
             .clip(RoundedCornerShape(8.dp))
-            .pointerInput(side) {
+            .testTag(UiTags.GOMOKU_PAN_CONTAINER)
+            .pointerInput(side, state.boardZoomPercent) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
                     val current = latestState.value
@@ -795,10 +1042,14 @@ private fun GameBoardArea(
                 }
             }
     ) {
+        // При зуме < 100% контент меньше вьюпорта — центрируем, иначе якорим в левый верхний угол
+        val contentFitsViewport = contentSize <= boardSquare
+        val offsetX = if (contentFitsViewport) (boardSquare - contentSize) / 2 else state.boardPanX.dp
+        val offsetY = if (contentFitsViewport) (boardSquare - contentSize) / 2 else state.boardPanY.dp
         Box(
             modifier = Modifier.offset(
-                x = state.boardPanX.dp,
-                y = state.boardPanY.dp
+                x = offsetX,
+                y = offsetY
             )
         ) {
             BoardGrid(
@@ -1112,31 +1363,62 @@ fun WinDialog(
 fun LossDialog(
     onIntent: (UiIntent) -> Unit,
     canRematch: Boolean,
-    livesRemaining: Int = 0
+    livesRemaining: Int = 0,
+    // FEAT-08 (SPEC §4.2): текущий рейтинг + едкая фраза Tier 1–2 под сломанным кубком
+    totalScore: Int = 0,
+    quote: String? = null
 ) {
     Card(
         modifier = Modifier
             .wrapContentSize()
             .padding(24.dp)
             .testTag(UiTags.DIALOG_LOSS),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFEF5350)),
+        // Тёмно-красный фон — контраст для деревянного кубка и белого текста (ui-ux-pro-max)
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFB71C1C)),
         shape = RoundedCornerShape(20.dp)
     ) {
         Column(
             modifier = Modifier
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp)
                 .widthIn(min = 280.dp, max = 360.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            // FEAT-08: сломанный деревянный кубок 120dp (арт-спека §4.3)
+            Image(
+                painter = painterResource(id = com.example.game.R.drawable.ic_trophy_broken_wood),
+                contentDescription = "Сломанный деревянный кубок",
+                modifier = Modifier
+                    .size(120.dp)
+                    .testTag(UiTags.TROPHY_BROKEN_WOOD)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "Поражение! Потеряна 1 жизнь (-1 ❤️)\nОсталось жизней: $livesRemaining",
                 color = Color.White,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(bottom = 24.dp)
+                textAlign = TextAlign.Center
             )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Рейтинг: $totalScore",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (quote != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = quote,
+                    color = Color(0xFFFFE0E0),
+                    fontSize = 14.sp,
+                    fontStyle = FontStyle.Italic,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1177,6 +1459,277 @@ fun LossDialog(
                 )
             }
         }
+    }
+}
+
+/**
+ * FEAT-08 (SPEC §4.2): финальный торжественный экран при победе на L7 (7/7).
+ * Золотой кубок 120dp с сиянием, итоговый рейтинг, процентиль, цитата Tier 6,
+ * кнопки «Рейтинг» и «Начать новую кампанию». Сияние — декоративный Canvas,
+ * клики по кнопкам не блокирует (anti-ui-slop).
+ */
+@Composable
+fun FinalScreen(
+    state: CampaignUiState,
+    onIntent: (UiIntent) -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .wrapContentSize()
+            .padding(16.dp)
+            .testTag(UiTags.FINAL_SCREEN),
+        colors = CardDefaults.cardColors(containerColor = Color(0xF0101820)),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(2.dp, TrophyGold.copy(alpha = 0.7f))
+    ) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(28.dp)
+                .widthIn(min = 300.dp, max = 380.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Сияние-ореол за кубком (статичный радиальный градиент — Paparazzi-friendly)
+            Box(
+                modifier = Modifier.size(160.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                TrophyGold.copy(alpha = 0.45f),
+                                TrophyGoldShadow.copy(alpha = 0.12f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width / 2f, size.height / 2f),
+                            radius = size.minDimension / 2f
+                        )
+                    )
+                }
+                Image(
+                    painter = painterResource(id = com.example.game.R.drawable.ic_trophy_gold),
+                    contentDescription = "Золотой кубок — кампания пройдена",
+                    modifier = Modifier
+                        .size(120.dp)
+                        .testTag(UiTags.TROPHY_GOLD)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Кампания пройдена!",
+                color = TrophyGold,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "Все 7 уровней покорены",
+                color = SecondaryText,
+                fontSize = 14.sp
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Итоговый рейтинг",
+                color = SecondaryText,
+                fontSize = 14.sp
+            )
+            Text(
+                text = state.ratingScoreText,
+                color = TrophyGold,
+                fontSize = 40.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                text = state.ratingPercentileText,
+                color = AccentBlue,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            val quote = state.finalQuote
+            if (quote != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = quote,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontStyle = FontStyle.Italic,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            PressableButton(
+                text = "Рейтинг",
+                onClick = { onIntent(UiIntent.ShowRating) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag(UiTags.BTN_RATING),
+                containerColor = TrophyGold,
+                contentColor = BgDark
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PressableOutlinedButton(
+                text = "Начать новую кампанию",
+                onClick = { onIntent(UiIntent.NewCampaign) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag(UiTags.BTN_NEW_CAMPAIGN),
+                color = AccentBlue
+            )
+        }
+    }
+}
+
+/**
+ * FEAT-08 (SPEC §4.1): модалка «Рейтинг кампании» — общий рейтинг крупно, процентиль,
+ * список уровней 1–7 (время + статус), счётчик побед/поражений/ничьих и саркастичная цитата.
+ * Scrim реально блокирует клики (как у игровых диалогов), контент скроллится на маленьких экранах.
+ */
+@Composable
+fun RatingModalOverlay(
+    state: CampaignUiState,
+    onIntent: (UiIntent) -> Unit
+) {
+    val scrimInteraction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xB8000000))
+            .clickable(
+                interactionSource = scrimInteraction,
+                indication = null,
+                enabled = true
+            ) {},
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            modifier = Modifier
+                .wrapContentSize()
+                .padding(16.dp)
+                .testTag(UiTags.RATING_SCREEN),
+            colors = CardDefaults.cardColors(containerColor = Color(0xF21C2733)),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(2.dp, TrophyGold.copy(alpha = 0.55f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp)
+                    .widthIn(min = 300.dp, max = 400.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Рейтинг кампании",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = state.ratingScoreText,
+                    color = TrophyGold,
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.testTag(UiTags.RATING_SCORE)
+                )
+                Text(
+                    text = state.ratingPercentileText,
+                    color = AccentBlue,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag(UiTags.RATING_PERCENTILE)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Список уровней 1–7: время прохождения + статус
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    for (levelNumber in 1..7) {
+                        RatingLevelRow(levelNumber = levelNumber, state = state)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Побед: ${state.rating.xWins} · Поражений: ${state.rating.oWins} · Ничьих: ${state.rating.draws}",
+                    color = SecondaryText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                val quote = state.ratingQuote
+                if (quote != null) {
+                    Text(
+                        text = quote,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontStyle = FontStyle.Italic,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.testTag(UiTags.RATING_QUOTE)
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+
+                PressableButton(
+                    text = "Закрыть",
+                    onClick = { onIntent(UiIntent.HideRating) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag(UiTags.BTN_CLOSE_RATING),
+                    containerColor = AccentYellow,
+                    contentColor = BgDark
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RatingLevelRow(
+    levelNumber: Int,
+    state: CampaignUiState
+) {
+    val levelInfo = remember(levelNumber) { com.example.game.domain.engine.CampaignEngine.getLevelInfo(levelNumber) }
+    val timeSec = state.rating.levelTimesSec[levelNumber]
+    val result = state.campaignState.levelScores[levelNumber]
+    val timeText = if (timeSec != null) CampaignUiState.formatStopwatch(timeSec) else "—"
+    val (resultText, resultColor) = when (result) {
+        com.example.game.domain.model.LevelResult.WIN -> "Победа" to StatusGreen
+        com.example.game.domain.model.LevelResult.LOSS -> "Поражение" to WinRed
+        com.example.game.domain.model.LevelResult.DRAW -> "Ничья" to StatusAmber
+        null -> "—" to SecondaryText
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Ур. $levelNumber • ${levelInfo.name}",
+            color = Color.White,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = timeText,
+            color = SecondaryText,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = resultText,
+            color = resultColor,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 

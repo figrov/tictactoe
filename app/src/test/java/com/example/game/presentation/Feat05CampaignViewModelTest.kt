@@ -98,50 +98,49 @@ class Feat05CampaignViewModelTest {
     }
 
     @Test
-    fun `level 4 fifth player move removes oldest figure via FIFO`() = runTest(dispatcher) {
-        // O делает 5 ходов (5,13,14,22,9) — чтобы fallback mock-бота не занял освободившуюся клетку 0
-        val viewModel = vm(botEngine = mockBot(5, 13, 14, 22, 9))
+    fun `level 4 fourth player move removes oldest figure via FIFO`() = runTest(dispatcher) {
+        // FEAT-08 §5.1: лимит L4 теперь 3. O делает 4 хода (5,13,14,22) —
+        // чтобы fallback mock-бота не занял освободившуюся клетку 0
+        val viewModel = vm(botEngine = mockBot(5, 13, 14, 22))
         viewModel.onIntent(UiIntent.CampaignLevelSelect(4))
         advanceUntilIdle()
 
-        // X: 0,1,10,11; O: 5,13,14,22(+9) — никто не выигрывает
+        // X: 0,1,10; O: 5,13,14(+22) — никто не выигрывает (победа — 3 в ряд)
         viewModel.onIntent(UiIntent.CellClicked(0)); advanceUntilIdle()
         viewModel.onIntent(UiIntent.CellClicked(1)); advanceUntilIdle()
         viewModel.onIntent(UiIntent.CellClicked(10)); advanceUntilIdle()
-        viewModel.onIntent(UiIntent.CellClicked(11)); advanceUntilIdle()
 
-        val beforeFifth = viewModel.uiState.value
-        // X имеет ровно 4 фигуры (лимит) и его ход — старейшая фигура подсвечивается
-        assertEquals(4, beforeFifth.board.count { it == CellState.X })
-        assertEquals(0, beforeFifth.vanishingOldestFigureIndex, "AC-04: пульсирует старейшая фигура (индекс 0)")
+        val beforeFourth = viewModel.uiState.value
+        // X имеет ровно 3 фигуры (== лимит FEAT-08) и его ход — старейшая фигура подсвечивается
+        assertEquals(3, beforeFourth.board.count { it == CellState.X })
+        assertEquals(0, beforeFourth.vanishingOldestFigureIndex, "AC-04: пульсирует старейшая фигура (индекс 0)")
 
-        // 5-й ход X: фигура в 20, самая старая (0) должна исчезнуть
+        // 4-й ход X: фигура в 20, самая старая (0) исчезает ПЕРЕД установкой новой
         viewModel.onIntent(UiIntent.CellClicked(20)); advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertEquals(CellState.EMPTY, state.board[0], "FIFO: самая старая фигура X (0) удалена")
         assertEquals(CellState.X, state.board[20])
-        assertEquals(4, state.board.count { it == CellState.X }, "Лимит <= 4 фигур каждого игрока")
-        assertEquals(4, state.board.count { it == CellState.O }, "Лимит O <= 4 не тронут")
-        assertEquals(listOf(1, 10, 11, 20), state.xMoves, "История X сдвинута по FIFO")
+        assertEquals(3, state.board.count { it == CellState.X }, "Лимит 3 фигуры каждого игрока (FEAT-08)")
+        assertEquals(3, state.board.count { it == CellState.O }, "У O тоже сработал свой FIFO (лимит 3)")
+        assertEquals(listOf(1, 10, 20), state.xMoves, "История X сдвинута по FIFO")
         assertTrue(state.status is GameStatus.Playing)
     }
 
     @Test
-    fun `level 4 vanishing index is null while player has only 3 figures`() = runTest(dispatcher) {
-        val viewModel = vm(botEngine = mockBot(5, 13, 14))
+    fun `level 4 vanishing index is null while player has only 2 figures`() = runTest(dispatcher) {
+        val viewModel = vm(botEngine = mockBot(5, 13))
         viewModel.onIntent(UiIntent.CampaignLevelSelect(4))
         advanceUntilIdle()
 
-        // X: 0,1,10; O: 5,13,14 — по 3 фигуры, пульсации быть не должно
+        // X: 0,1; O: 5,13 — по 2 фигуры (< лимита 3), пульсации быть не должно
         viewModel.onIntent(UiIntent.CellClicked(0)); advanceUntilIdle()
         viewModel.onIntent(UiIntent.CellClicked(1)); advanceUntilIdle()
-        viewModel.onIntent(UiIntent.CellClicked(10)); advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        assertEquals(3, state.board.count { it == CellState.X })
-        assertEquals(3, state.board.count { it == CellState.O })
-        assertNull(state.vanishingOldestFigureIndex, "С 3 фигурами (< лимита 4) подсвечивать нечего")
+        assertEquals(2, state.board.count { it == CellState.X })
+        assertEquals(2, state.board.count { it == CellState.O })
+        assertNull(state.vanishingOldestFigureIndex, "С 2 фигурами (< лимита 3) подсвечивать нечего")
     }
 
     @Test

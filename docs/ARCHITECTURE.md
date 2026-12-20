@@ -1,4 +1,4 @@
-﻿# Архитектура проекта (Single Source of Truth)
+# Архитектура проекта (Single Source of Truth)
 
 ## 1. Стек
 - Kotlin 2.0.21, Jetpack Compose (Material 3), Clean Architecture + MVI (`StateFlow` + `Channel`).
@@ -63,10 +63,10 @@
 - **FEAT-05 (Уровни 3–4, поле 5×5)**:
   - `vanishingOldestFigureIndex: Int?` — индекс старейшей фигуры игрока для пульсации (AC-04), возвращается когда игрок имеет ровно `maxFigures` фигур на VANISHING уровне и его ход.
   - Конфигурация уровней из `LevelInfo.all()`:
-    | Ур. | Type | boardSize | winCondition | maxFigures | Описание |
-    |-----|------|-----------|--------------|------------|----------|
-    | 3 | MEDIUM_5X5 | 5 | 4 | null | Классика 5×5, победа 4 в ряд |
-    | 4 | VANISHING_5X5 | 5 | 4 | 4 | Исчезающие фигуры, FIFO при >4 |
+  | Ур. | Type | boardSize | winCondition | maxFigures | Описание |
+  |-----|------|-----------|--------------|------------|----------|
+  | 3 | MEDIUM_5X5 | 5 | 4 | null | Классика 5×5, победа 4 в ряд |
+  | 4 | VANISHING_5X5 | 5 | 4 → **3 (FEAT-08)** | 4 → **3 (FEAT-08)** | Исчезающие фигуры, FIFO; баланс пересмотрен в FEAT-08 (см. раздел 9: winCondition=4 при maxFigures=3 делал уровень невыигрываемым) |
   - `GameRules.evaluate(board, winCondition, currentPlayer)` — обобщённая проверка победы для любого размера доски.
   - `WinLines.generateWinLines(boardSize, winCondition)` — генерация линий: горизонтали/вертикали/диагонали любой длины. Для 5×5(win=4): 10 горизонталей + 10 вертикалей + 8 диагоналей = 28 линий.
   - Стратегия бота на 5×5 (AC-05): minimax с alpha-beta pruning, глубина ≤3, эвристика оценки позиций (почти-готовые линии *10, открытые линии *5, вражеские угрозы *-15). Выполнение в `Dispatchers.Default`, UI не фризит.
@@ -119,3 +119,29 @@
 - **AC-G6:** `PressableOutlinedButton` без внутреннего testTag; «К карте» — только `UiTags.BTN_TO_MAP` через modifier.
 
 **Тесты FEAT-07:** `Feat07EngineGomokuTest` (13), `Feat07CampaignViewModelTest` (8), `Feat07ScreenSnapshotsTest` + `Feat07LandscapeSnapshotsTest` (9 сцен feat07_*). Фильтр `updateDocsScreens`: `feat06_|feat07_` → 15 PNG в `docs/screens/`. Прогон `testDebugUnitTest` — 154/154 зелёных.
+
+## 9. FEAT-08 — Рейтинг кампании, кубки, секундомер, фиксы L4/L7 и Landscape
+
+**Новые классы домена (`domain/`):**
+- `domain/engine/RatingEngine.kt` — чистый детерминированный расчёт рейтинга (SPEC §2.2/§2.3). Формула: `LevelScore = (BasePoints × DifficultyCoeff) + SpeedBonus + LivesBonus + WinLossBalance − InefficiencyPenalty`. BasePoints: L1–L2 = 1000, L3–L4 = 1500, L5–L6 = 2500, L7 = 5000; DifficultyCoeff: EASY 1.0 / MEDIUM 1.2 / UNBEATABLE 1.5; `SpeedBonus = Max(0, (ParTime/ActualTime) × 500)` (ParTime: 45/60/90/120/180/240/300 c; время 0 трактуется как ParTime); LivesBonus = жизни × 150 (жизни на момент завершения, ДО инкремента победы); WinLossBalance: WIN +200 / DRAW +100 / LOSS −400, повторный запуск уровня (REMATCH) — ещё −100; InefficiencyPenalty = Max(0, (ActualMoves − ParMoves) × 50). Параметр `enum LevelOutcome { WIN, DRAW, LOSS }`. Параметр таблицы процентилей: <5000 → 5%, ≥15000 → 30%, ≥35000 → 65%, ≥55000 → 90%, ≥75000 → 99.8%; `percentileText` = «Вы лучше XX% игроков»; тиры фраз: ≤20% → T1, ≤40% → T2, ≤60% → T3, ≤80% → T4, ≤95% → T5, иначе T6. **ParMoves (инженерная оценка Петровича, ТЗ фиксирует только L4=12):** L1=5, L2=6, L3=7, L4=12, L5=12, L6=16, L7=12.
+- `domain/engine/PhraseSelector.kt` — `QuoteDatabase`: 60 саркастичных фраз (SPEC §3, дословно), 6 тиров × 10, `tierOfIndex(index) = index/10 + 1`; `PhraseSelector(random)` с анти-повтором (SPEC AC-03): при выборе тира исключаются индексы из окна последних 15 показов, фолбэк — вся база, затем все индексы; `QuoteSelection(index, text, lastShownIndices)`; окно `ANTI_REPEAT_WINDOW = 15`. Random — через конструктор (детерминизм для тестов).
+- `domain/engine/LevelTimer.kt` — секундомер чистого времени уровня: старт с первого хода игрока, `pause()` при открытии модалки результата, `reset()` при уходе на карту/новом запуске; часы `() -> Long` инжектируются.
+- `domain/model/RatingStats.kt` — персистентная модель: `totalScore`, `levelTimesSec: Map<Int, Int>`, `xWins/oWins/draws`, `lastShownIndices` (окно анти-повтора).
+- `domain/storage/RatingStorage.kt` — интерфейс персистентности + `InMemoryRatingStorage` (свежий экземпляр на каждый VM в тестах — никакой изоляции через статические синглтоны).
+- `data/SharedPreferencesRatingStorage.kt` — реализация через SharedPreferences (`campaign_rating_prefs`): переживает перезапуск приложения; времена сериализуются Bundle-safe строкой «1:95,3:120».
+
+**CampaignViewModel (FEAT-08):** конструктор расширен `ratingStorage` (провайдер `CampaignViewModel.ratingStorageProvider` ставит MainActivity), `quoteRandom: Random`, `levelClock: () -> Long`. Новые интенты: `ShowRating`/`HideRating` (модалка рейтинга), `TimerTick` (UI-тикер раз в секунду, не персистится), `BoardZoom(deltaPercent)` (кламп 75..150), `NewCampaign` (прогресс сброшен, рейтинг сохранён). `recordLevelResult()` — пауза таймера → LevelScore по формуле → синхронизация счётчиков → выбор фразы (поражение → Tier 1–2 с коэрсом, победа L7 → Tier 6) → `ratingStorage.save()`. `isRematchAttempt`: Rematch-интент либо повторный выбор уровня с записанным результатом. `saveState()`/`restoreState()` дублируют рейтинг/цитаты/секундомер/зум/[lastMoveIndex]/movesMade в SavedStateHandle (поворот); при пустом handle рейтинг грузится из хранилища (перезапуск).
+
+**CampaignUiState (FEAT-08):** поля `rating`, `showRatingScreen`, `ratingQuote/lossQuote/finalQuote`, `levelElapsedSec`, `boardZoomPercent` (100 по умолчанию), `lastMoveIndex`, `isRematchAttempt`, `movesMade`; производные `figuresLimit`, `playerFiguresOnBoard`, `showFiguresCounter`, `showVanishingWarning`, `isFinalVictory` (победа игрока на L7), `timerText` («м:сс»), `ratingScoreText`, `ratingPercentileText`.
+
+**FEAT-07-FIX — Баланс и UX (решение FEAT-08):**
+- **L4 VANISHING_5X5: maxFigures 4 → 3 (SPEC §5.1/AC-04) и winCondition 4 → 3.** IMPORTANT-обоснование: AC-04 Семёныча («старейшая фигура исчезает ПЕРЕД установкой новой» при 3 фигурах) запрещает 4 фигуры на поле одновременно, а победа «4 в ряд» требует ровно 4 — при winCondition=4 уровень L4 становился математически невыигрываемым (вечная ничья, кампания не доходила до L7, золотой кубок недостижим). Петрович восстановил инвариант «лимит == победа» (как у проверенного VANISHING_3X3: 3/3). Semantica движка «сначала FIFO-удаление, потом проверка победы» НЕ менялась — QA-протокол FEAT-05 цел.
+- HUD-индикатор на ВСЕХ VANISHING-уровнях: «Фигур на поле: X / max» (`figures_counter`) + при достижении лимита и ходе игрока «Старейшая фигура исчезнет на следующем ходу» (`vanishing_indicator`).
+- Гомоку L7: ячейка 44.dp фиксирована, 2D-drag панорама (`gomoku_pan_container`), зум-контролы «−»/«+» шаг 25% с клампом 75..150% (`gomoku_zoom_controls`, кламп в ViewModel), кнопка «Центр» — камера к `lastMoveIndex` (`gomoku_center_btn`); при контенте меньше вьюпорта панорама центрируется.
+- Landscape: карта-сага — «Играть»/game-over в ПРАВОЙ колонке (176.dp), узел L1 не перекрывается (AC-06); игровой экран — `statusBarsPadding()` на левой колонке с доской + резерв 48.dp в расчёте `boardSquare`.
+
+**UI (CampaignScreen.kt, FEAT-08):** кнопка «Рейтинг» в HUD карты (`btn_rating`: кубок 32dp `ic_trophy_gold` + счёт, ≥48dp, scale-on-press 0.96); модалка `RatingModalOverlay` (`rating_screen`: крупный счёт `rating_score`, процентиль `rating_percentile`, список уровней 1–7 с временем и статусом Победа/Поражение/Ничья, счётчик W/L/D, цитата `rating_quote`, кнопка `btn_close_rating`; scrim блокирует клики); финальный экран `FinalScreen` (`final_screen`: золотой кубок 120dp `trophy_gold` со статичным радиальным сиянием — Paparazzi-friendly, итоговый рейтинг, процентиль, цитата Tier 6, кнопки «Рейтинг» и «Начать новую кампанию» `btn_new_campaign`); `LossDialog` — сломанный деревянный кубок 120dp `trophy_broken_wood` + рейтинг + цитата Tier 1–2; тикер `TimerTick` из `LaunchedEffect(isGameActive, isGameOver)`. VectorDrawable: `ic_trophy_gold.xml` (#FFD700/#FFC107, градиент чаши, лучи, блик, симметрия), `ic_trophy_broken_wood.xml` (#795548/#5D4037/#3E2723, трещина с ответвлением, вылом обоко, щепки, годовые кольца).
+
+**Новые теги (`UiTags.kt`, только дополнение):** `btn_rating`, `rating_screen`, `rating_score`, `rating_percentile`, `rating_quote`, `trophy_gold`, `trophy_broken_wood`, `final_screen`, `figures_counter`, `vanishing_indicator`, `gomoku_pan_container`, `gomoku_zoom_controls`, `gomoku_center_btn`, `btn_close_rating`, `btn_new_campaign`, `btn_zoom_out`, `btn_zoom_in`.
+
+**Тесты FEAT-08:** `RatingEngineTest` (11 — пример §2.2: L4 MEDIUM 100s/3 жизни/WIN/15 ходов = 2900), `PhraseSelectorTest` (6 — 60 фраз, анти-повтор last15), `Feat08CampaignViewModelTest` (9 — AC-01 формула+персистентность, Tier 1–2 на поражении, Tier 6+финал на L7, кламп зума, пауза таймера, поворот через SavedStateHandle, REMATCH −100, новая кампания), `Feat08ScreenSnapshotsTest` + `Feat08LandscapeSnapshotsTest` (8 сцен feat08_*). Фильтр `updateDocsScreens`: `feat06_|feat07_|feat08_`. Прогон `testDebugUnitTest` — **188/188** зелёных.
