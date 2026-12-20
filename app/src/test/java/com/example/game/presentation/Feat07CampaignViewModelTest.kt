@@ -180,17 +180,16 @@ class Feat07CampaignViewModelTest {
     @Test
     fun `AC-F5 вспышка исчезновения ставится при FIFO и автосбрасывается через 300 мс`() = runTest(dispatcher) {
         val model = vm(botEngine = mockBot(1, 3, 5, 7))
-        model.onIntent(UiIntent.CampaignLevelSelect(4)) // VANISHING_5X5, лимит 4
+        model.onIntent(UiIntent.CampaignLevelSelect(4)) // VANISHING_5X5, лимит 3 и победа 3 в ряд (FEAT-08)
         advanceUntilIdle()
 
-        // X: 0, 2, 4, 6 — четыре в ряд не собираются (колонки 0,2,4,6 через пробел)
+        // X: 0, 2, 4 — три фигуры (== лимит), по диагонали через клетку победы не собирают
         model.onIntent(UiIntent.CellClicked(0)); advanceUntilIdle()
         model.onIntent(UiIntent.CellClicked(2)); advanceUntilIdle()
         model.onIntent(UiIntent.CellClicked(4)); advanceUntilIdle()
-        model.onIntent(UiIntent.CellClicked(6)); advanceUntilIdle()
 
-        // 5-й ход X в клетку 8 → FIFO стирает старейшую (0) → вспышка на клетке 0
-        model.onIntent(UiIntent.CellClicked(8))
+        // 4-й ход X в клетку 6 → FIFO стирает старейшую (0) → вспышка на клетке 0
+        model.onIntent(UiIntent.CellClicked(6))
         assertEquals(0, model.uiState.value.vanishFlashCellIndex, "AC-F5: вспышка на исчезнувшей клетке")
 
         advanceUntilIdle() // проигрываем корутину 300 мс

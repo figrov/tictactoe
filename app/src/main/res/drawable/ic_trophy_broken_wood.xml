@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    FEAT-08 (SPEC §4.2/§4.3): Сломанный деревянный кубок — LossDialog любого уровня 1–7.
+    Палитра: #795548 (Main), #5D4037 (Mid), #3E2723 (Deep). Потёртая чаша с выломом на
+    обоко, центральная трещина с ответвлением, годовые кольца, щепки у основания.
+    Используется в LossDialog (120dp).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- Деревянные ручки (потёртые) -->
+    <path
+        android:pathData="M13.5,12 C7,12.5 6.5,20.5 13,22.5"
+        android:strokeColor="#5D4037"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M34.5,12 C41,12.5 41.5,20.5 35,22.5"
+        android:strokeColor="#5D4037"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+
+    <!-- Чаша с деревянным градиентом и выломом на обоко (зубчатый правый край) -->
+    <path android:pathData="M13,9 L23,9 L24.5,11.6 L26.5,9.2 L29,11.2 L35,10.2 L35,13.5 C35,21.5 30,26.8 24,27.8 C18,26.8 13,21.5 13,13.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="24"
+                android:startY="9"
+                android:endX="24"
+                android:endY="28"
+                android:type="linear">
+                <item android:offset="0" android:color="#8D6E63" />
+                <item android:offset="0.5" android:color="#795548" />
+                <item android:offset="1" android:color="#5D4037" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Центральная трещина с ответвлением -->
+    <path
+        android:pathData="M24,9.6 L22.6,13.5 L24.4,17.5 L22.8,21.5 L24,27.4"
+        android:strokeColor="#3E2723"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M23.4,15 L20.5,17.6"
+        android:strokeColor="#3E2723"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+
+    <!-- Годовые кольца (деревянная фактура) -->
+    <path
+        android:pathData="M15.5,14.5 C19,13.7 29,13.7 32.5,14.5"
+        android:strokeColor="#664E34"
+        android:strokeWidth="0.7"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M16.5,19.5 C20,18.9 28,18.9 31.5,19.5"
+        android:strokeColor="#664E34"
+        android:strokeWidth="0.7"
+        android:fillColor="#00000000" />
+
+    <!-- Потёртый блик слева -->
+    <path android:fillColor="#33A1887F" android:pathData="M17.5,11 L20,11 L17.2,23 L15.4,21.2 Z" />
+
+    <!-- Ножка и бачки -->
+    <path android:fillColor="#5D4037" android:pathData="M22,27.5 L26,27.5 L26,33 L22,33 Z" />
+    <path android:fillColor="#4E342E" android:pathData="M19.5,33 L28.5,33 L29.5,36 L18.5,36 Z" />
+
+    <!-- Пьедестал -->
+    <path android:fillColor="#5D4037" android:pathData="M17,36 L31,36 L31,39.5 L17,39.5 Z" />
+    <path android:fillColor="#3E2723" android:pathData="M15,39.5 L33,39.5 L33,43 L15,43 Z" />
+
+    <!-- Щепки у основания -->
+    <path android:fillColor="#795548" android:pathData="M10.5,41 L14,39.5 L13.2,43 L10,42.6 Z" />
+    <path android:fillColor="#5D4037" android:pathData="M35,42 L38.2,40.6 L38.8,43.6 L35.4,44 Z" />
+    <path android:fillColor="#8D6E63" android:pathData="M36.5,37.5 L38.6,36.8 L38.2,38.8 Z" />
+</vector>

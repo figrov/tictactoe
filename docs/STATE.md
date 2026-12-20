@@ -3,9 +3,26 @@
 - **Активная ветка:** `feat/rating-and-trophies` (отбита Бондаревым от `feat/saga-map-7-levels`)
 - **Текущая фича:** `FEAT-08` — Сквозной рейтинг кампании, кубки (золотой/сломанный деревянный), таймер уровней, FEAT-07-FIX (баланс/масштаб)
 - **Спецификация:** `docs/SPEC_feat08_rating.md` (готова)
-- **Текущий статус:** `READY_FOR_QA`
-- **Следующий агент:** `qa-engineer` (Кузьмич)
+- **Текущий статус:** `APPROVED`
+- **Следующий агент:** `—` (цикл FEAT-08 закрыт, релиз отгружен)
 - **QA_ATTEMPT:** `0 / 3`
+
+## История: РЕЛИЗ FEAT-08 — финальный пуш Петровича (20.12.2026)
+- Конвейер пройден целиком: CI Бондарева — **Exit code 0, 188/188, BUILD SUCCESSFUL**, APK `tictactoe-1.0.262-release`; QA Кузьмича — **10/10 AC PASS**; UX-аудит Семёныча — **[VISUAL_APPROVED]**.
+- Решение по L4 принято командой: `maxFigures=3` + `winCondition=3` (инвариант «лимит == победа»), ParMoves-таблица зафиксирована в спеке.
+- Релизный коммит ветки `feat/rating-and-trophies`: код FEAT-08, тесты, golden-PNG, скриншоты, документация. Статус `APPROVED`.
+
+## История: UX-аудит Семёныча FEAT-08 (20.12.2026)
+- 👁 **Семёныч — UX-аудит FEAT-08 [VISUAL_APPROVED]** (с оговоркой: Vision-провайдер отклонил PNG — модель без image-входа; проведён строгий аудит кода UI `CampaignScreen.kt` + сверка с протоколом Кузьмича 10/10 и CI Бондарева Exit 0, 188/188).
+- Контраст, состояния, русская локализация, центрирование модалок, кнопки ≥48dp, `statusBarsPadding()`/`navigationBarsPadding()`, отсутствие UI-slop — подтверждены по коду.
+- **Решение по L4 ПРИНЯТО:** `maxFigures=3` + `winCondition=3` (инвариант «лимит == победа»). SPEC §5.1 и GDD обновлены, ParMoves-таблица (L1=5…L7=12) зафиксирована в спеке как эталон.
+- Статус `READY_FOR_RELEASE`, следующий — Петрович. QA_ATTEMPT не увеличен.
+
+## История: QA Кузьмича FEAT-08 (20.12.2026)
+- QA-прогон без `-q`: `./gradlew testDebugUnitTest updateDocsScreens compileDebugAndroidTestKotlin --console=plain` — **Exit code: 0**, `BUILD SUCCESSFUL in 1m 6s`, **188/188** (25 сьютов, 0 failed/errors/skipped).
+- Протокол `docs/qa/PROTOCOL_feat08_rating.md`: **10/10 критериев PASS** (формула §2.2 L4→2900, таймер с паузой, процентиль §2.3, 60 фраз + анти-повтор last15, золотой и сломанный кубки, баланс L4 «лимит == победа» + индикаторы VANISHING, Гомоку 44dp/зум 75–150%/«Центр», Landscape, 8 валидных PNG feat08_*).
+- Проверка кодировки новых файлов: UTF-8 без BOM + LF. Замечание (не блокер): pinch-зум заменён кнопками «+»/«−» — на UX-аудит Семёнычу.
+- Статус `READY_FOR_VISUAL_REVIEW`, следующий — Семёныч (`game-analyst`). QA_ATTEMPT не увеличен.
 
 ## История: CI-контроль Бондарева FEAT-08 (20.12.2026)
 - CI: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain` — **Exit code: 0**, `BUILD SUCCESSFUL in 2m 56s`, **188/188** (25 сьютов, 0 failed/errors/skipped), APK `tictactoe-1.0.262-release.apk`.

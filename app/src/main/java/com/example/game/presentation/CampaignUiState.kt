@@ -9,7 +9,9 @@ import com.example.game.domain.model.Difficulty
 import com.example.game.domain.model.GameMode
 import com.example.game.domain.model.GameStatus
 import com.example.game.domain.model.LevelType
+import com.example.game.domain.model.RatingStats
 import com.example.game.domain.engine.CampaignEngine
+import com.example.game.domain.engine.RatingEngine
 
 sealed class UiIntent {
     data class SelectMode(val mode: GameMode) : UiIntent()
@@ -32,6 +34,19 @@ sealed class UiIntent {
 
     // AC-G3 (FEAT-07): абсолютный offset панорамы поля 11×11+ в dp (панорамирование drag-жестом)
     data class BoardPan(val xDp: Int, val yDp: Int) : UiIntent()
+
+    // FEAT-08 (SPEC §4.1): модальное окно рейтинга кампании
+    object ShowRating : UiIntent()
+    object HideRating : UiIntent()
+
+    // FEAT-08 (SPEC §2.1): тик секундомера уровня (пульсирует из UI раз в секунду)
+    object TimerTick : UiIntent()
+
+    // FEAT-08 (SPEC §5.2, AC-05): зум Гомоку ±deltaPercent с клампом 75..150
+    data class BoardZoom(val deltaPercent: Int) : UiIntent()
+
+    // FEAT-08 (SPEC §4.2): «Начать новую кампанию» — прогресс сброшен, рейтинг сохранён
+    object NewCampaign : UiIntent()
 }
 
 enum class GameScreen {
@@ -61,7 +76,26 @@ data class CampaignUiState(
     val vanishFlashCellIndex: Int? = null,
     // AC-G3 (FEAT-07): offset панорамы поля 11×11+ в dp (реставрируется после поворота)
     val boardPanX: Int = 0,
-    val boardPanY: Int = 0
+    val boardPanY: Int = 0,
+    // ===== FEAT-08 (SPEC §2, §4) =====
+    // Сквозной рейтинг кампании: totalScore, времена уровней, счётчики, окно анти-повтора фраз
+    val rating: RatingStats = RatingStats(),
+    // Модальное окно «Рейтинг кампании» (кнопка в HUD карты-саги и финального экрана)
+    val showRatingScreen: Boolean = false,
+    // Саркастичные цитаты: рейтинг (тир по процентилю), поражение (Tier 1–2), финал L7 (Tier 6)
+    val ratingQuote: String? = null,
+    val lossQuote: String? = null,
+    val finalQuote: String? = null,
+    // Секундомер чистого времени текущего уровня, сек (пауза на модалках и карте)
+    val levelElapsedSec: Int = 0,
+    // Зум Гомоку в процентах (75..150, AC-05)
+    val boardZoomPercent: Int = 100,
+    // Индекс последнего хода (для кнопки «Центр» камеры Гомоку)
+    val lastMoveIndex: Int? = null,
+    // Флаг повторного запуска уровня (штраф REMATCH −100 в формуле рейтинга)
+    val isRematchAttempt: Boolean = false,
+    // Сколько ходов сделал игрок на текущем уровне (для InefficiencyPenalty)
+    val movesMade: Int = 0
 ) {
     val isGameActive: Boolean get() = status is GameStatus.Playing
     val isGameOver: Boolean get() = status is GameStatus.Win || status is GameStatus.Draw
@@ -117,4 +151,55 @@ data class CampaignUiState(
     val livesLostBadge: String? get() =
         if (currentScreen == GameScreen.GameBoard && status is GameStatus.Win && status.winner != playerSide) "-1 ❤️" else null
     val levelInfoText: String get() = selectedLevel?.let { "Ур. ${it.number} • ${it.name}" } ?: "Ур. 1 • Классика 3×3"
+
+    // ===== FEAT-08 производные состояния =====
+
+    /** FEAT-08 §5.1: лимит фигур на VANISHING-уровнях (null — не VANISHING). */
+    val figuresLimit: Int? get() = selectedLevel?.maxFigures
+
+    /** FEAT-08 §5.1: фигур игрока на поле сейчас. */
+    val playerFiguresOnBoard: Int get() = board.count { it == CellState.fromPlayer(playerSide) }
+
+    /** HUD-индикатор «Фигур на поле: X / max» — на всех VANISHING-уровнях во время игры. */
+    val showFiguresCounter: Boolean get() =
+        currentScreen == GameScreen.GameBoard && figuresLimit != null
+
+    /**
+     * FEAT-08 AC-04: подпись «Старейшая фигура исчезнет на следующем ходу» —
+     * когда лимит достигнут и сейчас ход игрока.
+     */
+    val showVanishingWarning: Boolean get() {
+        val max = figuresLimit ?: return false
+        if (currentScreen != GameScreen.GameBoard) return false
+        if (playerFiguresOnBoard < max) return false
+        val playing = status as? GameStatus.Playing ?: return false
+        return playing.currentPlayer == playerSide
+    }
+
+    /**
+     * FEAT-08 §4.2: финальный торжественный экран — победа игрока на L7 (7/7).
+     */
+    val isFinalVictory: Boolean get() =
+        currentScreen == GameScreen.GameBoard &&
+            status is GameStatus.Win &&
+            (status as GameStatus.Win).winner == playerSide &&
+            selectedLevel?.number == FINAL_LEVEL_NUMBER
+
+    /** Секундомер уровня в формате «м:сс». */
+    val timerText: String get() = formatStopwatch(levelElapsedSec)
+
+    /** Крупный итоговый счёт для модалки рейтинга. */
+    val ratingScoreText: String get() = rating.totalScore.toString()
+
+    /** «Вы лучше XX% игроков» (SPEC §2.3). */
+    val ratingPercentileText: String get() = RatingEngine.percentileText(rating.totalScore)
+
+    companion object {
+        const val FINAL_LEVEL_NUMBER = 7
+
+        fun formatStopwatch(totalSec: Int): String {
+            val safe = totalSec.coerceAtLeast(0)
+            return "%d:%02d".format(safe / 60, safe % 60)
+        }
+    }
 }

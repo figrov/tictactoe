@@ -7,6 +7,10 @@ import com.example.game.domain.engine.BotEngine
 import com.example.game.domain.engine.CampaignEngine
 import com.example.game.domain.engine.CampaignEngineResult
 import com.example.game.domain.engine.GameRules
+import com.example.game.domain.engine.LevelOutcome
+import com.example.game.domain.engine.LevelTimer
+import com.example.game.domain.engine.PhraseSelector
+import com.example.game.domain.engine.RatingEngine
 import com.example.game.domain.model.CampaignState
 import com.example.game.domain.model.CellState
 import com.example.game.domain.model.Difficulty
@@ -15,6 +19,9 @@ import com.example.game.domain.model.GameStatus
 import com.example.game.domain.model.LevelResult
 import com.example.game.domain.model.LevelType
 import com.example.game.domain.model.Player
+import com.example.game.domain.model.RatingStats
+import com.example.game.domain.storage.InMemoryRatingStorage
+import com.example.game.domain.storage.RatingStorage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -30,7 +37,12 @@ class CampaignViewModel(
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     private val botEngine: BotEngine = BotEngine(Random(0)),
     private val botDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val botDelayMs: Long = BOT_DELAY_MS
+    private val botDelayMs: Long = BOT_DELAY_MS,
+    // FEAT-08: персистентность рейтинга (MainActivity подставляет SharedPreferences-провайдер),
+    // Random фраз и часы секундомера — через конструктор, ради детерминированных тестов Кузьмича
+    private val ratingStorage: RatingStorage = ratingStorageProvider?.invoke() ?: InMemoryRatingStorage(),
+    private val quoteRandom: Random = Random.Default,
+    private val levelClock: () -> Long = { System.currentTimeMillis() }
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(restoreState())
@@ -41,13 +53,16 @@ class CampaignViewModel(
     private var botJob: Job? = null
     // AC-F5: одноразовая корутина автосброса вспышки исчезновения (300 мс)
     private var vanishFlashJob: Job? = null
+    // FEAT-08: секундомер чистого времени уровня (старт с первого хода, пауза на модалках)
+    private val levelTimer = LevelTimer(levelClock)
+    private val phraseSelector = PhraseSelector(quoteRandom)
 
     init {
         resumePendingBotMoveIfNeeded()
     }
 
     fun onIntent(intent: UiIntent) {
-when (intent) {
+        when (intent) {
             is UiIntent.SelectMode -> handleSelectMode(intent.mode)
             is UiIntent.SelectDifficulty -> handleSelectDifficulty(intent.difficulty)
             is UiIntent.SelectSide -> handleSelectSide(intent.side)
@@ -64,8 +79,16 @@ when (intent) {
             is UiIntent.CampaignLevelSelect -> handleCampaignLevelSelect(intent.levelNumber)
             UiIntent.CampaignPlayCurrent -> handleCampaignPlayCurrent()
             is UiIntent.BoardPan -> handleBoardPan(intent.xDp, intent.yDp)
+            // FEAT-08
+            UiIntent.ShowRating -> handleShowRating()
+            UiIntent.HideRating -> handleHideRating()
+            UiIntent.TimerTick -> handleTimerTick()
+            is UiIntent.BoardZoom -> handleBoardZoom(intent.deltaPercent)
+            UiIntent.NewCampaign -> handleNewCampaign()
         }
-        saveState()
+        // FEAT-08: тик секундомера не пишем в хранилище — состояние обновляется дёшево,
+        // персистентность нужна только на значимых событиях
+        if (intent != UiIntent.TimerTick) saveState()
     }
 
     private fun handleSelectMode(mode: GameMode) {
@@ -129,6 +152,8 @@ when (intent) {
         if (current.gameMode == GameMode.PVE && current.difficulty == null) return
         // AC-02: полный сброс ходов и блокировки при рематче
         botJob?.cancel()
+        // FEAT-08: рематч = повторный запуск уровня → штраф REMATCH −100 + сброс секундомера
+        levelTimer.reset()
         _uiState.value = current.copy(
             board = emptyBoard(),
             status = GameStatus.Playing(Player.X),
@@ -138,6 +163,11 @@ when (intent) {
             vanishFlashCellIndex = null,
             boardPanX = 0,
             boardPanY = 0,
+            levelElapsedSec = 0,
+            lastMoveIndex = null,
+            movesMade = 0,
+            isRematchAttempt = true,
+            lossQuote = null,
             currentScreen = GameScreen.GameBoard
         )
         maybeScheduleBotMove()
@@ -168,8 +198,18 @@ when (intent) {
             oMoves = emptyList(),
             vanishFlashCellIndex = null,
             boardPanX = 0,
-            boardPanY = 0
+            boardPanY = 0,
+            // FEAT-08: новый запуск уровня — секундомер и счётчики ходов с нуля;
+            // повторный запуск уровня с записанным результатом = рематч (штраф −100)
+            levelElapsedSec = 0,
+            lastMoveIndex = null,
+            movesMade = 0,
+            isRematchAttempt = current.campaignState.levelScores.containsKey(levelInfo.number),
+            showRatingScreen = false,
+            lossQuote = null,
+            finalQuote = null
         )
+        levelTimer.reset()
         maybeScheduleBotMove()
     }
 
@@ -182,6 +222,8 @@ when (intent) {
         // AC-03: полный сброс состояния при выходе на карту, включая отмену бота
         botJob?.cancel()
         vanishFlashJob?.cancel()
+        // FEAT-08: уход с экрана = пауза/сброс секундомера (время незачётного уровня не копится)
+        levelTimer.reset()
         _uiState.value = current.copy(
             currentScreen = GameScreen.CampaignMap,
             board = emptyBoard(),
@@ -191,7 +233,11 @@ when (intent) {
             oMoves = emptyList(),
             vanishFlashCellIndex = null,
             boardPanX = 0,
-            boardPanY = 0
+            boardPanY = 0,
+            levelElapsedSec = 0,
+            lastMoveIndex = null,
+            movesMade = 0,
+            showRatingScreen = false
         )
     }
     
@@ -234,8 +280,17 @@ when (intent) {
             oMoves = emptyList(),
             vanishFlashCellIndex = null,
             boardPanX = 0,
-            boardPanY = 0
+            boardPanY = 0,
+            // FEAT-08: секундомер с нуля; уровень с записанным результатом = повторный запуск (REMATCH)
+            levelElapsedSec = 0,
+            lastMoveIndex = null,
+            movesMade = 0,
+            isRematchAttempt = current.campaignState.levelScores.containsKey(levelNumber),
+            showRatingScreen = false,
+            lossQuote = null,
+            finalQuote = null
         )
+        levelTimer.reset()
         maybeScheduleBotMove()
     }
 
@@ -269,6 +324,11 @@ when (intent) {
                 CampaignEngineResult(it, null) 
             }
         } ?: return
+        
+        // FEAT-08 (SPEC §2.1): секундомер стартует с ПЕРВОГО хода игрока
+        if (current.movesMade == 0 && playing.currentPlayer == current.playerSide) {
+            levelTimer.start()
+        }
         
         // AC-G2/AC-F5: единая точка коммита хода (история, расширение 11→15, вспышка исчезновения)
         val updated = commitMove(current, playing.currentPlayer, index, engineResult)
@@ -327,13 +387,18 @@ when (intent) {
         val winCond = level?.winCondition ?: 3
         val nextStatus = GameRules.evaluate(board, winCond, player)
 
+        // FEAT-08: индекс последнего хода (камера «Центр» у Гомоку) + счётчик ходов игрока
+        val updatedMovesMade = current.movesMade + if (player == current.playerSide) 1 else 0
+
         return current.copy(
             board = board,
             status = nextStatus,
             isBoardLocked = false,
             xMoves = xMoves,
             oMoves = oMoves,
-            vanishFlashCellIndex = result.removedFigureIndex
+            vanishFlashCellIndex = result.removedFigureIndex,
+            lastMoveIndex = move,
+            movesMade = updatedMovesMade
         )
     }
 
@@ -363,32 +428,165 @@ when (intent) {
                 val levelResult = if (status.winner == next.playerSide) LevelResult.WIN else LevelResult.LOSS
                 // Всегда используем номер выбранного уровня, чтобы избежать проблем с mismatch
                 val levelNumber = next.selectedLevel?.number ?: next.campaignState.currentLevel
+                val livesBeforeResult = next.campaignState.lives
                 val newCampaignState = CampaignEngine.applyLevelResult(
                     next.campaignState, 
                     levelResult, 
                     levelNumber
                 )
-                next.copy(
+                val withCounters = next.copy(
                     campaignState = newCampaignState,
                     xWins = if (status.winner == Player.X) next.xWins + 1 else next.xWins,
                     oWins = if (status.winner == Player.O) next.oWins + 1 else next.oWins
                 )
+                recordLevelResult(withCounters, levelNumber, levelResult, livesBeforeResult)
             }
             GameStatus.Draw -> {
                 val levelResult = LevelResult.DRAW
                 val levelNumber = next.selectedLevel?.number ?: next.campaignState.currentLevel
+                val livesBeforeResult = next.campaignState.lives
                 val newCampaignState = CampaignEngine.applyLevelResult(
                     next.campaignState, 
                     levelResult, 
                     levelNumber
                 )
-                next.copy(
+                val withCounters = next.copy(
                     campaignState = newCampaignState,
                     draws = next.draws + 1
                 )
+                recordLevelResult(withCounters, levelNumber, levelResult, livesBeforeResult)
             }
             else -> next
         }
+    }
+
+    /**
+     * FEAT-08 (AC-01): регистрация результата уровня.
+     * 1) Пауза секундомера и фиксация чистого времени;
+     * 2) LevelScore по формуле RatingEngine (BasePoints × Coeff + Speed + Lives + Balance − Penalty);
+     * 3) Персистентность RatingStats в хранилище (переживает перезапуск);
+     * 4) Выбор саркастичной фразы с анти-повтором: поражение → Tier 1–2, победа на L7 → Tier 6.
+     */
+    private fun recordLevelResult(
+        state: CampaignUiState,
+        levelNumber: Int,
+        result: LevelResult,
+        livesBeforeResult: Int
+    ): CampaignUiState {
+        levelTimer.pause()
+        val elapsedSec = levelTimer.elapsedSec
+        val outcome = when (result) {
+            LevelResult.WIN -> LevelOutcome.WIN
+            LevelResult.DRAW -> LevelOutcome.DRAW
+            LevelResult.LOSS -> LevelOutcome.LOSS
+        }
+        val score = RatingEngine.levelScore(
+            levelNumber = levelNumber,
+            difficulty = state.difficulty ?: Difficulty.MEDIUM,
+            actualTimeSec = elapsedSec,
+            lives = livesBeforeResult,
+            outcome = outcome,
+            actualMoves = state.movesMade,
+            isRematch = state.isRematchAttempt
+        )
+
+        var stats = state.rating.copy(
+            totalScore = state.rating.totalScore + score,
+            levelTimesSec = state.rating.levelTimesSec + (levelNumber to elapsedSec),
+            xWins = state.xWins,
+            oWins = state.oWins,
+            draws = state.draws
+        )
+
+        var lossQuote: String? = state.lossQuote
+        var finalQuote: String? = state.finalQuote
+        when {
+            result == LevelResult.LOSS -> {
+                // SPEC §4.2: едкая фраза Tier 1–2 (даже если процентиль выше — коэрсим до T2)
+                val tier = RatingEngine.tierForPercentile(
+                    RatingEngine.percentile(stats.totalScore)
+                ).coerceAtMost(2)
+                val selection = phraseSelector.select(tier, stats.lastShownIndices)
+                stats = stats.copy(lastShownIndices = selection.lastShownIndices)
+                lossQuote = selection.text
+            }
+            result == LevelResult.WIN && levelNumber == CampaignUiState.FINAL_LEVEL_NUMBER -> {
+                // SPEC §4.2: финал кампании — высшее признание Tier 6
+                val selection = phraseSelector.select(6, stats.lastShownIndices)
+                stats = stats.copy(lastShownIndices = selection.lastShownIndices)
+                finalQuote = selection.text
+            }
+        }
+
+        ratingStorage.save(stats)
+
+        return state.copy(
+            rating = stats,
+            levelElapsedSec = elapsedSec,
+            lossQuote = lossQuote,
+            finalQuote = finalQuote
+        )
+    }
+
+    // ===== FEAT-08: рейтинг, секундомер, зум, новая кампания =====
+
+    private fun handleShowRating() {
+        val current = _uiState.value
+        // Тиры фраз по текущему процентилю (SPEC §3): 5%→T1 … 99.8%→T6
+        val tier = RatingEngine.tierForPercentile(RatingEngine.percentile(current.rating.totalScore))
+        val selection = phraseSelector.select(tier, current.rating.lastShownIndices)
+        val stats = current.rating.copy(lastShownIndices = selection.lastShownIndices)
+        ratingStorage.save(stats)
+        _uiState.value = current.copy(
+            showRatingScreen = true,
+            ratingQuote = selection.text,
+            rating = stats
+        )
+    }
+
+    private fun handleHideRating() {
+        _uiState.value = _uiState.value.copy(showRatingScreen = false)
+    }
+
+    private fun handleTimerTick() {
+        _uiState.value = _uiState.value.copy(levelElapsedSec = levelTimer.elapsedSec)
+    }
+
+    // AC-05 (FEAT-08): зум Гомоку с жёстким клампом 75..150 процентов
+    private fun handleBoardZoom(deltaPercent: Int) {
+        _uiState.value = _uiState.value.copy(
+            boardZoomPercent = (_uiState.value.boardZoomPercent + deltaPercent)
+                .coerceIn(ZOOM_MIN_PERCENT, ZOOM_MAX_PERCENT)
+        )
+    }
+
+    // SPEC §4.2: «Начать новую кампанию» — прогресс кампании сброшен, сквозной рейтинг сохранён
+    private fun handleNewCampaign() {
+        botJob?.cancel()
+        vanishFlashJob?.cancel()
+        levelTimer.reset()
+        _uiState.value = _uiState.value.copy(
+            campaignState = CampaignEngine.createInitialCampaignState(),
+            board = List(9) { CellState.EMPTY },
+            status = GameStatus.Idle,
+            gameMode = null,
+            difficulty = null,
+            isBoardLocked = false,
+            xMoves = emptyList(),
+            oMoves = emptyList(),
+            vanishFlashCellIndex = null,
+            boardPanX = 0,
+            boardPanY = 0,
+            lastMoveIndex = null,
+            movesMade = 0,
+            isRematchAttempt = false,
+            levelElapsedSec = 0,
+            showRatingScreen = false,
+            ratingQuote = null,
+            lossQuote = null,
+            finalQuote = null,
+            currentScreen = GameScreen.CampaignMap
+        )
     }
 
     private fun maybeScheduleBotMove() {
@@ -497,6 +695,21 @@ when (intent) {
         savedStateHandle[KEY_VANISH_FLASH] = state.vanishFlashCellIndex ?: NO_FLASH
         savedStateHandle[KEY_BOARD_PAN_X] = state.boardPanX
         savedStateHandle[KEY_BOARD_PAN_Y] = state.boardPanY
+        // FEAT-08: рейтинг, цитаты, секундомер, зум и флаги рематча — дубль в SavedStateHandle (поворот)
+        savedStateHandle[KEY_RATING_TOTAL] = state.rating.totalScore
+        savedStateHandle[KEY_RATING_TIMES] = state.rating.levelTimesSec.entries
+            .sortedBy { it.key }
+            .joinToString(",") { "${it.key}:${it.value}" }
+        savedStateHandle[KEY_RATING_LAST_SHOWN] = state.rating.lastShownIndices.toIntArray()
+        savedStateHandle[KEY_SHOW_RATING] = state.showRatingScreen
+        savedStateHandle[KEY_RATING_QUOTE] = state.ratingQuote
+        savedStateHandle[KEY_LOSS_QUOTE] = state.lossQuote
+        savedStateHandle[KEY_FINAL_QUOTE] = state.finalQuote
+        savedStateHandle[KEY_LEVEL_ELAPSED] = state.levelElapsedSec
+        savedStateHandle[KEY_BOARD_ZOOM] = state.boardZoomPercent
+        savedStateHandle[KEY_LAST_MOVE] = state.lastMoveIndex ?: NO_LAST_MOVE
+        savedStateHandle[KEY_REMATCH_ATTEMPT] = state.isRematchAttempt
+        savedStateHandle[KEY_MOVES_MADE] = state.movesMade
     }
 
     private fun restoreState(): CampaignUiState {
@@ -519,7 +732,31 @@ when (intent) {
             levelScores = levelScores
         )
         
-        val boardNames = savedStateHandle.get<Array<String>>(KEY_BOARD) ?: return CampaignUiState(campaignState = campaignState)
+        // FEAT-08 (SPEC §2.1): рейтинг — из SavedStateHandle (поворот) либо из хранилища
+        // (переживает перезапуск приложения). Счётчики X/O/Draw подхватываются из рейтинга,
+        // если handle пуст (хранилище в юнит-тестах всегда свежее — изоляция тестов гарантирована).
+        val storedRating = ratingStorage.load()
+        val rating = if (savedStateHandle.contains(KEY_RATING_TOTAL)) {
+            RatingStats(
+                totalScore = savedStateHandle.get<Int>(KEY_RATING_TOTAL) ?: 0,
+                levelTimesSec = parseLevelTimes(savedStateHandle.get<String>(KEY_RATING_TIMES)),
+                xWins = savedStateHandle.get<Int>(KEY_SCORE_X) ?: 0,
+                oWins = savedStateHandle.get<Int>(KEY_SCORE_O) ?: 0,
+                draws = savedStateHandle.get<Int>(KEY_SCORE_DRAW) ?: 0,
+                lastShownIndices = savedStateHandle.get<IntArray>(KEY_RATING_LAST_SHOWN)?.toList() ?: emptyList()
+            )
+        } else {
+            storedRating
+        }
+        
+        val boardNames = savedStateHandle.get<Array<String>>(KEY_BOARD)
+            ?: return CampaignUiState(
+                campaignState = campaignState,
+                rating = rating,
+                xWins = rating.xWins,
+                oWins = rating.oWins,
+                draws = rating.draws
+            )
         // AC-B3 (FEAT-06): восстанавливаем selectedLevel ДО расчёта размера доски —
         // иначе после поворота экрана 9×9 схлопывалась в 3×3 (рассинхрон restored board size).
         val selectedLevelNumber = savedStateHandle.get<Int>(KEY_SELECTED_LEVEL)
@@ -559,9 +796,9 @@ when (intent) {
             difficulty = difficulty,
             isBoardLocked = if (status is GameStatus.Playing) locked else false,
             playerSide = playerSide,
-            xWins = savedStateHandle.get<Int>(KEY_SCORE_X) ?: 0,
-            oWins = savedStateHandle.get<Int>(KEY_SCORE_O) ?: 0,
-            draws = savedStateHandle.get<Int>(KEY_SCORE_DRAW) ?: 0,
+            xWins = savedStateHandle.get<Int>(KEY_SCORE_X) ?: rating.xWins,
+            oWins = savedStateHandle.get<Int>(KEY_SCORE_O) ?: rating.oWins,
+            draws = savedStateHandle.get<Int>(KEY_SCORE_DRAW) ?: rating.draws,
             currentScreen = currentScreen,
             selectedLevel = selectedLevel,
             xMoves = xMoves,
@@ -569,8 +806,33 @@ when (intent) {
             vanishFlashCellIndex = savedStateHandle.get<Int>(KEY_VANISH_FLASH)
                 ?.takeIf { it != NO_FLASH },
             boardPanX = savedStateHandle.get<Int>(KEY_BOARD_PAN_X) ?: 0,
-            boardPanY = savedStateHandle.get<Int>(KEY_BOARD_PAN_Y) ?: 0
+            boardPanY = savedStateHandle.get<Int>(KEY_BOARD_PAN_Y) ?: 0,
+            rating = rating,
+            showRatingScreen = savedStateHandle.get<Boolean>(KEY_SHOW_RATING) ?: false,
+            ratingQuote = savedStateHandle.get<String>(KEY_RATING_QUOTE),
+            lossQuote = savedStateHandle.get<String>(KEY_LOSS_QUOTE),
+            finalQuote = savedStateHandle.get<String>(KEY_FINAL_QUOTE),
+            levelElapsedSec = savedStateHandle.get<Int>(KEY_LEVEL_ELAPSED) ?: 0,
+            boardZoomPercent = savedStateHandle.get<Int>(KEY_BOARD_ZOOM) ?: 100,
+            lastMoveIndex = savedStateHandle.get<Int>(KEY_LAST_MOVE)?.takeIf { it != NO_LAST_MOVE },
+            isRematchAttempt = savedStateHandle.get<Boolean>(KEY_REMATCH_ATTEMPT) ?: false,
+            movesMade = savedStateHandle.get<Int>(KEY_MOVES_MADE) ?: 0
         )
+    }
+
+    // FEAT-08: парсинг «1:95,3:120» → Map<Int, Int> (Bundle-safe представление времён уровней)
+    private fun parseLevelTimes(raw: String?): Map<Int, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return raw.split(",").mapNotNull { pair ->
+            val parts = pair.split(":")
+            if (parts.size == 2) {
+                val level = parts[0].trim().toIntOrNull()?.takeIf { it > 0 }
+                val seconds = parts[1].trim().toIntOrNull()?.takeIf { it >= 0 }
+                if (level != null && seconds != null) level to seconds else null
+            } else {
+                null
+            }
+        }.toMap()
     }
 
     private fun isPerfectSquare(size: Int): Boolean {
@@ -632,6 +894,16 @@ when (intent) {
         // AC-F5: единая константа длительности вспышки исчезновения (fade-out 300 мс)
         const val VANISH_FLASH_DURATION_MS = 300L
 
+        // FEAT-08: провайдер персистентности рейтинга. MainActivity подставляет SharedPreferences-
+        // хранилище до создания ViewModel; в юнит-тестах провайдер не тронут — каждый VM получает
+        // свежий InMemoryRatingStorage (изоляция тестов, никаких статических синглтонов).
+        @Volatile
+        var ratingStorageProvider: (() -> RatingStorage)? = null
+
+        // AC-05 (FEAT-08): жёсткий кламп зума Гомоку 75..150 процентов
+        const val ZOOM_MIN_PERCENT = 75
+        const val ZOOM_MAX_PERCENT = 150
+
         private const val KEY_LIVES = "campaign.lives"
         private const val KEY_CURRENT_LEVEL = "campaign.currentLevel"
         private const val KEY_COMPLETED_LEVELS = "campaign.completedLevels"
@@ -657,6 +929,21 @@ when (intent) {
         private const val KEY_BOARD_PAN_X = "game.boardPanX"
         private const val KEY_BOARD_PAN_Y = "game.boardPanY"
         private const val NO_FLASH = -1
+
+        // FEAT-08 (SPEC §2.1): рейтинг, цитаты, секундомер, зум и рематч — дубль в SavedStateHandle
+        private const val KEY_RATING_TOTAL = "rating.totalScore"
+        private const val KEY_RATING_TIMES = "rating.levelTimes"
+        private const val KEY_RATING_LAST_SHOWN = "rating.lastShown"
+        private const val KEY_SHOW_RATING = "game.showRating"
+        private const val KEY_RATING_QUOTE = "game.ratingQuote"
+        private const val KEY_LOSS_QUOTE = "game.lossQuote"
+        private const val KEY_FINAL_QUOTE = "game.finalQuote"
+        private const val KEY_LEVEL_ELAPSED = "game.levelElapsedSec"
+        private const val KEY_BOARD_ZOOM = "game.boardZoomPercent"
+        private const val KEY_LAST_MOVE = "game.lastMoveIndex"
+        private const val KEY_REMATCH_ATTEMPT = "game.isRematchAttempt"
+        private const val KEY_MOVES_MADE = "game.movesMade"
+        private const val NO_LAST_MOVE = -1
 
         private const val STATUS_IDLE = "idle"
         private const val STATUS_PLAYING = "playing"

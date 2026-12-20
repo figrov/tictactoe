@@ -122,10 +122,16 @@ abstract class UpdateDocsScreensTask : DefaultTask() {
         }
         val inDir = snapshotsDir.orNull?.asFile
         if (inDir != null && inDir.exists()) {
-            // Копируем ключевые скриншоты активной фичи (FEAT-06 + FEAT-07 Гомоку).
+            // Копируем ключевые скриншоты активной фичи (FEAT-06 + FEAT-07 Гомоку + FEAT-08 рейтинг/кубки).
             // Регрессионные скриншоты (RegressionSnapshotsTest) в docs/screens/ не попадают.
             inDir.listFiles()
-                ?.filter { it.extension == "png" && (it.name.contains("feat06_") || it.name.contains("feat07_")) }
+                ?.filter {
+                    it.extension == "png" && (
+                        it.name.contains("feat06_") ||
+                            it.name.contains("feat07_") ||
+                            it.name.contains("feat08_")
+                        )
+                }
                 ?.forEach { png ->
                     png.copyTo(File(outDir, png.name), overwrite = true)
                 }

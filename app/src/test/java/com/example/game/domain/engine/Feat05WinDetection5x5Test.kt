@@ -14,7 +14,7 @@ import kotlin.random.Random
 
 /**
  * FEAT-05 — QA: победа «4 в ряд» на 5×5 (все направления),
- * VANISHING_5X5 (FIFO, лимит 4), BotEngine на 25-клеточном поле
+ * VANISHING_5X5 (FIFO; FEAT-08 §5.1: лимит 3, победа 3 в ряд), BotEngine на 25-клеточном поле
  * и регрессия 3×3 (Уровни 1–2).
  */
 class Feat05WinDetection5x5Test {
@@ -169,30 +169,41 @@ class Feat05WinDetection5x5Test {
         assertEquals(140, WinLines.generateWinLines(81, 5).size)
     }
 
-    // ===== AC-03: VANISHING_5X5 — FIFO и лимит 4 =====
+    // ===== AC-03: VANISHING_5X5 — FIFO и лимит 3 (FEAT-08 §5.1: баланс L4 ужесточён 4 → 3) =====
 
     @Test
-    fun `vanishing 5x5 moves 1-4 no removal and limit grows 1 to 4`() {
+    fun `vanishing 5x5 moves 1-3 no removal and fourth move triggers FIFO`() {
         var board = empty5x5()
         val history = mutableListOf<Int>()
-        listOf(0, 5, 10, 15).forEach { index ->
+        // Ходы 1–3: удаление не требуется (лимит 3 не превышен)
+        listOf(0, 5, 10).forEach { index ->
             val result = CampaignEngine.evaluateVanishingBoard(
                 board, Player.X, index, LevelType.VANISHING_5X5, history
             )
             assertNotNull(result, "Ход $index должен быть принят")
-            assertNull(result!!.removedFigureIndex, "До 4-й фигуры удаление не требуется")
+            assertNull(result!!.removedFigureIndex, "До превышения лимита удаление не требуется")
             assertEquals(CellState.X, result.board[index])
             assertEquals(history.size + 1, result.board.count { it == CellState.X })
             board = result.board
             history.add(index)
         }
-        assertEquals(4, board.count { it == CellState.X }, "После 4 ходов ровно 4 фигуры")
+        assertEquals(3, board.count { it == CellState.X }, "После 3 ходов ровно 3 фигуры")
+
+        // FEAT-08 AC-04: 4-й ход → старейшая фигура (0) исчезает ПЕРЕД установкой новой
+        val fourth = CampaignEngine.evaluateVanishingBoard(
+            board, Player.X, 15, LevelType.VANISHING_5X5, history
+        )
+        assertNotNull(fourth)
+        assertEquals(0, fourth!!.removedFigureIndex, "FIFO: старейшая фигура (0) исчезает на 4-м ходу")
+        assertEquals(CellState.EMPTY, fourth.board[0])
+        assertEquals(CellState.X, fourth.board[15])
+        assertEquals(3, fourth.board.count { it == CellState.X }, "Лимит 3 фигур соблюдается (FEAT-08)")
     }
 
     @Test
-    fun `vanishing 5x5 fifth move removes oldest figure via FIFO`() {
-        val board = board5(0 to CellState.X, 5 to CellState.X, 10 to CellState.X, 15 to CellState.X)
-        val history = listOf(0, 5, 10, 15)
+    fun `vanishing 5x5 fourth move removes oldest figure via FIFO`() {
+        val board = board5(0 to CellState.X, 5 to CellState.X, 10 to CellState.X)
+        val history = listOf(0, 5, 10)
         val result = CampaignEngine.evaluateVanishingBoard(
             board, Player.X, 20, LevelType.VANISHING_5X5, history
         )
@@ -200,16 +211,16 @@ class Feat05WinDetection5x5Test {
         assertEquals(0, result!!.removedFigureIndex, "FIFO: должна исчезнуть самая старая фигура (0)")
         assertEquals(CellState.EMPTY, result.board[0])
         assertEquals(CellState.X, result.board[20])
-        assertEquals(4, result.board.count { it == CellState.X }, "Лимит <= 4 фигур соблюдается")
+        assertEquals(3, result.board.count { it == CellState.X }, "Лимит 3 фигур (FEAT-08 §5.1) соблюдается")
     }
 
     @Test
     fun `vanishing 5x5 O removal is independent from X figures`() {
         val board = board5(
-            2 to CellState.O, 7 to CellState.O, 12 to CellState.O, 17 to CellState.O,
+            2 to CellState.O, 7 to CellState.O, 12 to CellState.O,
             20 to CellState.X, 21 to CellState.X
         )
-        val history = listOf(2, 7, 12, 17)
+        val history = listOf(2, 7, 12)
         val result = CampaignEngine.evaluateVanishingBoard(
             board, Player.O, 22, LevelType.VANISHING_5X5, history
         )
@@ -217,7 +228,7 @@ class Feat05WinDetection5x5Test {
         assertEquals(2, result!!.removedFigureIndex)
         assertEquals(CellState.EMPTY, result.board[2])
         assertEquals(CellState.O, result.board[22])
-        assertEquals(4, result.board.count { it == CellState.O })
+        assertEquals(3, result.board.count { it == CellState.O }, "Лимит 3 фигур для O (FEAT-08)")
         assertEquals(2, result.board.count { it == CellState.X }, "Фигуры X не должны трогаться")
     }
 
@@ -319,32 +330,30 @@ class Feat05WinDetection5x5Test {
     }
 
     @Test
-    fun `bot medium on vanishing 5x5 does not take phantom win when oldest figure vanishes`() {
-        // O имеет 4 фигуры (лимит). Ход 3 даёт «победу» [0,1,2,3] ТОЛЬКО если симуляция
-        // игнорирует FIFO. С FIFO самая старая фигура (0) исчезает: O = {1,2,3,10} — нет победы.
+    fun `bot medium on vanishing 5x5 takes win created after FIFO removal`() {
+        // FEAT-08 §5.1: лимит 3, победа 3 в ряд. У O 4 фигуры {0,1,2,10} (лимит превышен).
+        // Ход 3: FIFO стирает старейшую (0) → O = {1,2,3,10} — [1,2,3] честная тройка.
+        // Семантика «сначала удаление, потом проверка победы» делает этот ход РЕАЛЬНОЙ победой.
         val board = board5(
             0 to CellState.O, 1 to CellState.O, 2 to CellState.O, 10 to CellState.O,
             17 to CellState.X, 21 to CellState.X, 24 to CellState.X
         )
         val move = BotEngine(Random(0))
             .chooseMove(board, Difficulty.MEDIUM, Player.O, LevelType.VANISHING_5X5, listOf(0, 1, 2, 10))
-        assertNotNull(move)
-        assertTrue(move!! in 0 until 25)
-        assertEquals(CellState.EMPTY, board[move])
-        assertTrue(move != 3, "Ход 3 — псевдо-победа без учёта FIFO; бот обязан её игнорировать")
-        assertEquals(12, move, "Без побед и угроз MEDIUM идёт в центр")
+        assertEquals(3, move, "Победа [1,2,3] после FIFO-удаления — реальная, бот обязан её доиграть")
     }
 
     @Test
     fun `bot medium on vanishing 5x5 takes real win when limit not exceeded`() {
-        // Контроль: у O только 3 фигуры (0,1,2) — ход 3 не трогает FIFO и завершает линию
+        // Контроль (FEAT-08, лимит 3): у O только 2 фигуры (0,1) — ход 2 даёт третью фигуру,
+        // лимит не превышен, FIFO не срабатывает и линия [0,1,2] завершается честно
         val board = board5(
-            0 to CellState.O, 1 to CellState.O, 2 to CellState.O,
+            0 to CellState.O, 1 to CellState.O,
             17 to CellState.X, 21 to CellState.X, 24 to CellState.X
         )
         val move = BotEngine(Random(0))
-            .chooseMove(board, Difficulty.MEDIUM, Player.O, LevelType.VANISHING_5X5, listOf(0, 1, 2))
-        assertEquals(3, move, "Реальная победа (лимит 4 не превышен) должна быть найдена")
+            .chooseMove(board, Difficulty.MEDIUM, Player.O, LevelType.VANISHING_5X5, listOf(0, 1))
+        assertEquals(2, move, "Реальная победа (лимит 3 не превышен) должна быть найдена")
     }
 
     @Test
