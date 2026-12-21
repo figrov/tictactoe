@@ -145,3 +145,46 @@
 **Новые теги (`UiTags.kt`, только дополнение):** `btn_rating`, `rating_screen`, `rating_score`, `rating_percentile`, `rating_quote`, `trophy_gold`, `trophy_broken_wood`, `final_screen`, `figures_counter`, `vanishing_indicator`, `gomoku_pan_container`, `gomoku_zoom_controls`, `gomoku_center_btn`, `btn_close_rating`, `btn_new_campaign`, `btn_zoom_out`, `btn_zoom_in`.
 
 **Тесты FEAT-08:** `RatingEngineTest` (11 — пример §2.2: L4 MEDIUM 100s/3 жизни/WIN/15 ходов = 2900), `PhraseSelectorTest` (6 — 60 фраз, анти-повтор last15), `Feat08CampaignViewModelTest` (9 — AC-01 формула+персистентность, Tier 1–2 на поражении, Tier 6+финал на L7, кламп зума, пауза таймера, поворот через SavedStateHandle, REMATCH −100, новая кампания), `Feat08ScreenSnapshotsTest` + `Feat08LandscapeSnapshotsTest` (8 сцен feat08_*). Фильтр `updateDocsScreens`: `feat06_|feat07_|feat08_`. Прогон `testDebugUnitTest` — **188/188** зелёных.
+## 10. FEAT-09 — Release polish (Threat Search, карта Crop, диалоги, зум, рейтинг-девальвация, звук)
+
+**BotEngine (domain/engine/BotEngine.kt, FEAT-09 SPEC §2):**
+- LevelInfo.all(): **L3–L7 → Difficulty.UNBEATABLE** (L1 EASY, L2 MEDIUM).
+- **Threat Search** (	acticalBestMove) — тактический слой ПЕРЕД minimax для полей ≥5×5 (25+ клеток; на 3×3 точный minimax depth 3). Приоритеты: (1) немедленный победный ход; (2) немедленная блокировка победного хода игрока; (3) создание вилки / открытой пред-победной линии — 	hreatScore = победные_клетки×1000 + пред-победные_линии×100 + открытые×20, порог FORK_THREAT_THRESHOLD = 1000; (4) блокировка вилки/открытой линии игрока (тот же 	hreatScore на симуляции хода оппонента); (5) позиционная оценка — fallback в minimax + Alpha-Beta (depth 3 малые поля / 2 большие).
+- **FIFO VANISHING:** все ветки симулируются через simulateMove → CampaignEngine.evaluateVanishingBoard — угрозы считаются на реальных постанетиях исчезновения (бот не строит стратегий на клетках, которые вот-вот исчезнут).
+- **Бюджет <300 мс (SPEC §2.2):** корневые лимиты кандидатов TACTICAL_ROOT_LIMIT = 24 (не-Гомоку) / TACTICAL_GOMOKU_ROOT = 16 (Гомоку); при найденной тактике minimax пропускается полностью. Юнит-тесты Feat09BotEngineTest (прогрев + System.nanoTime): 9×9, 11×11, 15×15 — все <300 мс.
+- Сигнатура chooseMove НЕ изменена (6 параметров, MockK-стабы сохранены).
+
+**RatingEngine (domain/engine/RatingEngine.kt, FEAT-09 SPEC §6.1/§6.2):**
+- **BasePoints (девальвация):** L1–L2 = 250, L3–L4 = 350, L5 = 450, L6 = 500, L7 = 1400 (таргет: L1–L4 ≈ 2500–4000, L1–L7 идеал ≥ 8500).
+- **SpeedBonus:** Min(150, Max(0, (ParTime/ActualTime) × 500)) — кэп SPEED_BONUS_CAP = 150 за уровень.
+- **LevelScore** (фиксируется при WIN/DRAW): Base × Coeff + SpeedBonus + Lives×150 + ResultBonus(WIN+200/DRAW+100, REMATCH−100) − InefficiencyPenalty. Пример SPEC: L4 UNBEATABLE, 100s, 3 жизни, WIN, 15 ходов → 525 + 150 + 450 + 200 − 150 = 1175.
+- **Loss:** уровень-очков НЕ фиксирует (уровень не пройден); штраф живёт в сквозном рейтинге: LOSS_PENALTY = 150 × losses.
+- **Новая таблица процентилей (piecewise-linear, SPEC §6.2):** <2500 → 5–45%, 2500–4000 → 45–55%, 4000–5500 → 55–70%, 5500–7000 → 70–80%, 7000–8500 → 80–90%, ≥8500 → 90–99.8% (идеальная кампания ≈ 10725 → 99.8%).
+
+**RatingStats (domain/model/RatingStats.kt, FEAT-09 SPEC §6.1):**
+- Перестроена: levelBestScores: Map<Int, Int> (лучший LevelScore за каждый пройденный уровень), losses: Int, levelTimesSec, xWins/oWins/draws, lastShownIndices.
+- 	otalScore — **вычисляемое свойство**: Σ(levelBestScores.values) − LOSS_PENALTY × losses. clearedLevels = число уровней с best-score. Best-per-level **без накрутки** при перепрохождении.
+
+**SoundManager (domain/audio/SoundManager.kt + data/AndroidSoundPlayer.kt, FEAT-09 SPEC §7):**
+- SoundEvent: CLICK_X (440 Гц), CLICK_O (523 Гц), VANISH_SWOOSH (низкочастотный шум), LEVEL_WIN (мажорный аккорд C5-E5-G5), LIFE_LOSS/GAME_LOSS (минорный диссонанс), L7_FINALE (фанфары: восходящая последовательность 523/659/784/1046 Гц + суб-октава).
+- SoundManager(player: SoundPlayer?, enabledProvider: () -> Boolean): player = null (дефолт в unit/Paparazzi) → **гарантированный no-op**, все исключения гасятся unCatching; enabledProvider читает актуальный тумблер.
+- AndroidSoundPlayer: PCM-тоны генерируются кодом (синусоиды 22050 Гц, ADSR-огибающая), AudioTrack в background-потоке, внешних аудиофайлов нет.
+- SoundPreferences (domain/storage) + InMemorySoundPreferences (тесты) + SharedPreferencesSoundPreferences (data, переживает перезапуск).
+- CampaignViewModel: конструктор + soundPreferences, статические провайдеры soundPlayerProvider / soundPreferencesProvider; интент ToggleSound; звук кликов X/O, свуш исчезновения, LEVEL_WIN/L7_FINALE/LIFE_LOSS/GAME_LOSS; soundEnabled в CampaignUiState + SavedStateHandle.
+
+**QuoteDatabase (domain/engine/PhraseSelector.kt, FEAT-09 SPEC §6.3):**
+- 60 новых фраз, 6 тиров × 10, юмористические сравнения с LLM (ChatGPT, Claude, Gemini, DeepSeek, GigaChat, YandexGPT) по рангу игрока. Анти-повтор last15 сохранён.
+
+**UI (CampaignScreen.kt, FEAT-09 SPEC §3–§5, §7.3):**
+- **Карта-сага:** g_saga_map → ContentScale.Crop на весь экран (Portrait и Landscape, чёрных полос нет); декоративный тон  x33101820 (не перехватывает клики); новые координаты 7 узлов в безопасной центральной полосе crop (x ∈ [0.27..0.73]): L1=(0.50,0.78), L2=(0.36,0.66), L3=(0.52,0.55), L4=(0.63,0.45), L5=(0.47,0.37), L6=(0.33,0.28), L7=(0.55,0.19); узлы 6 и 7 разнесены. Landscape: узлы опущены на 56.dp под полупрозрачный HUD.
+- **ic_saga_lock.xml:** редизайн — дужка со stroke и прозрачным просветом + замочная скважина (круг + хвостик), без «бирки».
+- **ic_broken_heart.xml:** новый вектор — две половины сердца (#FF5252) + трещина-молния (прозрачный просвет).
+- **ic_sound_on.xml / ic_sound_off.xml:** динамик со звуком / с чёртом.
+- **WinDialog:** «Победа!» 32.sp ExtraBold + «Уровень пройден» + плашка WIN_BONUS_PLATE (Surface, сердце #FF5252 + «+1»); без скобок.
+- **LossDialog:** livesRemaining > 0 → IC_BROKEN_HEART (разбитое сердце); == 0 → TROPHY_BROKEN_WOOD (сломанный кубок) + «Кампания провалена»; Landscape: иконка 72.dp, компактные отступы, без скролла.
+- **Гомоку зум:** PressableButton получил параметры contentPadding / ontSize; кнопки «−»/«+» — contentPadding = PaddingValues(0.dp), 24.sp Bold, 48.dp, теги BTN_ZOOM_OUT/BTN_ZOOM_IN; SoundToggleHudButton (48.dp) в HUD карты и игрового экрана (GameHudCard принимает onIntent).
+- **GameHudCard:** сигнатура расширена onIntent: (UiIntent) -> Unit; оба call-site обновлены.
+
+**Новые теги (UiTags.kt, только дополнение):** BTN_SOUND_TOGGLE, IC_BROKEN_HEART, IC_SAGA_LOCK, WIN_BONUS_PLATE.
+
+**Тесты FEAT-09:** RatingEngineTest (переписан: L4→1175, Σbest−150×losses, no-inflation, сценарии 2500–4000 / ≥8500, новая таблица процентилей), Feat09CampaignViewModelTest (ToggleSound, переживает поворот/перезапуск, losses×2=−300, best-per-level без накрутки), Feat09BotEngineTest (win/block/вилка/блокировка троек на 5×5, 9×9, 11×11 + FIFO + бюджет <300 мс), SoundManagerTest (no-op, падающий плеер/провайдер, динамический тумблер), Feat09ScreenSnapshotsTest + Feat09LandscapeSnapshotsTest (6 сцен feat09_*). Обновлены Feat08CampaignViewModelTest (новая формула), Feat08ScreenSnapshotsTest (новый RatingStats/процентили), Feat07EngineGomokuTest (AC-G5: L3–L5 UNBEATABLE). Прогон 	estDebugUnitTest — **225/225** зелёных.

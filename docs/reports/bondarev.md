@@ -1,22 +1,20 @@
-# 🛡 Бондарев (Build Controller) — FEAT-08: CI-контроль
+# Отчёт Бондарева — CI-контроль FEAT-09 (Release Polish)
 
-Я контролёр сборки Бондарев. Техконтроль FEAT-08 (`feat/rating-and-trophies`) закрыт реальным прогоном, а не декларацией. Аудит `git diff`: дефектов нет. Формула §2.2 сходится с примером ТЗ (L4 MEDIUM, 100s, 3 жизни, WIN, 15 ходов → ровно 2900), 60 фраз с анти-повтором last15, зум Гомоку клампнут 75–150%, инвариант L4 «лимит == победа» (maxFigures=3 + winCondition 3), теги только через UiTags.kt, UI-текст русский, системные отступы на месте, декоративные оверлеи клики не блокируют, UTF-8 без BOM + LF по всем изменённым файлам.
+Я контролёр сборки Бондарев. Петрович сдал FEAT-09 — проверил без пощады: git diff по 14 .kt + звук/иконки/тесты, затем полный CI без `-q`.
+
+## Аудит diff: дефектов нет
+- BotEngine: Threat Search (win/block/вилки/блокировка открытых линий) перед minimax на полях ≥5×5, FIFO через simulateMove, бюджеты 24/16 — по спеке.
+- RatingEngine: BasePoints 250…1400, кэп SpeedBonus +150, LOSS_PENALTY −150, L4 → 1175, процентиль 5–99.8 — совпадает.
+- RatingStats: totalScore вычисляемый (Σ best − 150×losses), накрутка перепрохождением исключена.
+- Звук: SoundManager null-плеер → no-op (unit/Paparazzi), runCatching, PCM кодом без внешних файлов, тумблер ≥48dp, SharedPreferences + SavedStateHandle.
+- UI: Crop-фон без чёрных полос, оверлей не блокирует клики, LossDialog сердце/кубок, WinDialog «+1», русский, UiTags — только дополнения.
 
 ## Фактический лог CI (Exit code: 0)
+`./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain`, лог — `docs/qa/ci_feat09_full.log`. Дословно из терминала:
+`BUILD SUCCESSFUL in 2m 51s`
+`GRADLE_EXIT=0`
+Тесты: 30 сьютов, 225/225, 0 failed, 0 errors, 0 skipped. APK: `tictactoe-1.0.281-release.apk` (7.8 МБ) — на месте.
+Замечание (не блокер): deprecation AudioTrack-конструктора (AndroidSoundPlayer.kt:40).
 
-Полный прогон без `-q`: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain`
-
-Дословные строки из терминала:
-- `> Task :app:testDebugUnitTest` — пройден;
-- `> Task :app:compileDebugAndroidTestKotlin` — пройден;
-- `> Task :app:assembleRelease` — пройден;
-- `BUILD SUCCESSFUL in 2m 56s`
-- `84 actionable tasks: 32 executed, 1 from cache, 51 up-to-date`
-- JUnit XML (25 сьютов): **188 тестов, 0 failed, 0 errors, 0 skipped** — довод Петровича точен.
-- Релизный APK: `tictactoe-1.0.262-release.apk` (7 815 062 байта, 20.12.2026 23:25).
-
-**Статус сборки: [OK]**. Exit code: 0. `BUILD SUCCESSFUL` — дословно из реального запуска, 188/188 зелёные.
-
-Статус → `READY_FOR_QA`. Следующий — Кузьмич (`qa-engineer`): сцены, протокол по 8 сценам feat08_*, скриншоты. Молоток в покое — пока что.
-
-— Бондарев.
+## Статус сборки: [OK]
+Дальше Кузьмич.

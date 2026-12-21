@@ -3,9 +3,18 @@
 - **Активная ветка:** `feat/release-polish-and-sound` (от `main`, HEAD `148c34c`)
 - **Текущая фича:** `FEAT-09` — Release polish: усиление ИИ, карта-сага во весь экран, диалоги победы/поражения, зум/панорама Гомоку, девальвация рейтинга + LLM-фразы, звук (SoundManager)
 - **Спецификация:** `docs/SPEC_feat09_release_polish.md` (готова, формула рейтинга пересчитана под таргет 2500–4000 / 8500+)
-- **Текущий статус:** `READY_FOR_DEV`
-- **Следующий агент:** `android-dev` (Петрович)
+- **Текущий статус:** `READY_FOR_QA`
+- **Следующий агент:** `qa-engineer` (Кузьмич)
 - **QA_ATTEMPT:** `0 / 3`
+
+## История: CI-контроль Бондарева FEAT-09 (21.12.2026)
+- CI без `-q`: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain` — **Exit code: 0**, `BUILD SUCCESSFUL in 2m 51s`, **225/225** (30 сьютов, 0 failed/errors/skipped), APK `tictactoe-1.0.281-release.apk`, полный лог `docs/qa/ci_feat09_full.log`.
+- Аудит `git diff` (BotEngine Threat Search, RatingEngine/RatingStats, SoundManager/AndroidSoundPlayer, CampaignScreen, иконки, UiTags): дефектов нет. Замечание-не-блокер: deprecation AudioTrack-конструктора (AndroidSoundPlayer.kt:40).
+- Статус `READY_FOR_QA`, следующий — Кузьмич (`qa-engineer`).
+
+## История: разработка FEAT-09 завершена Петровичем (21.12.2026)
+- Петрович: FEAT-09 реализован (ИИ Threat Search + UNBEATABLE с L3 / карта Crop + координаты узлов / диалоги Win+Loss / зум Гомоку / рейтинг-девальвация best-per-level + LLM-фразы / SoundManager PCM-тоны + тогл в HUD), 225/225 тестов, Exit 0 ×3 (compile / test / updateDocsScreens), 6 сцен feat09_* в docs/screens/.
+- Статус `READY_FOR_BUILD_CHECK`, следующий — Бондарев (`build-controller`).
 
 ## История: запуск цикла FEAT-09 (21.12.2026)
 - Деливери: стартовый отчёт `docs/reports/timlead.md` — 7 фронтов: ИИ (UNBEATABLE с L3 + Threat Search), карта во весь экран (Crop, узлы по S-тропе, замок), диалоги (WinDialog «+1 ❤️», LossDialog разбитое сердце / сломанный кубок), Гомоку (кнопки «−»/«+», зум 75–150%, 2D-пан), рейтинг (бонус ≤ +150, сумма лучших, 90%+ только при 7/7 и ≥ 8500, 60+ фраз с LLM-сравнениями), звук (PCM-тоны, SoundManager, тогл в HUD), тесты/скрины feat09_*.
