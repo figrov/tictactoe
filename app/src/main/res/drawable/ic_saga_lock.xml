@@ -1,10 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    FEAT-09 (SPEC §3.2): редизайн замка карты-саги.
+    Вместо «бирки» — класский навесной замок: чёткая дужка с ПРОЗРАЧНЫМ просветом
+    (fillType=none + stroke) и различимая замочная скважина (круг + хвостик).
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Дужка: прозрачная внутри, контрастный stroke -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M12,2C10.9,2 10,2.9 10,4V5H8C6.9,5 6,5.9 6,7V18C6,19.1 6.9,20 8,20H16C17.1,20 18,19.1 18,18V7C18,5.9 17.1,5 16,5H14V4C14,2.9 13.1,2 12,2M12,4V5H12V4M12,7C13.1,7 14,7.9 14,9S13.1,11 12,11 10,10.1 10,9 10.9,7 12,7Z"/>
+        android:pathData="M7.5,10.5 L7.5,7.5 A4.5,4.5 0 0 1 16.5,7.5 L16.5,10.5"
+        android:strokeColor="#ECEFF1"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- Корпус замка -->
+    <path
+        android:pathData="M5.5,10.5 h13 a1.5,1.5 0 0 1 1.5,1.5 v7 a1.5,1.5 0 0 1 -1.5,1.5 h-13 a1.5,1.5 0 0 1 -1.5,-1.5 v-7 a1.5,1.5 0 0 1 1.5,-1.5 z"
+        android:fillColor="#ECEFF1" />
+    <!-- Замочная скважина: круг + клиновидный хвост (тёмный, читается на светлом корпусе) -->
+    <path
+        android:pathData="M12,13.2 m-1.7,0 a1.7,1.7 0 1 0 3.4,0 a1.7,1.7 0 1 0 -3.4,0"
+        android:fillColor="#263238" />
+    <path
+        android:pathData="M11.1,14.6 L12.9,14.6 L13.5,18 L10.5,18 Z"
+        android:fillColor="#263238" />
 </vector>

@@ -73,4 +73,10 @@ object UiTags {
     const val BTN_NEW_CAMPAIGN = "btn_new_campaign"
     const val BTN_ZOOM_OUT = "btn_zoom_out"
     const val BTN_ZOOM_IN = "btn_zoom_in"
+
+    // FEAT-09 (SPEC §9): реестр дополнён — существующие константы и значения НЕ переименованы.
+    const val BTN_SOUND_TOGGLE = "btn_sound_toggle"
+    const val IC_BROKEN_HEART = "ic_broken_heart"
+    const val IC_SAGA_LOCK = "ic_saga_lock"
+    const val WIN_BONUS_PLATE = "win_bonus_plate"
 }

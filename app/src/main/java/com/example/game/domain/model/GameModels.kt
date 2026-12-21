@@ -38,15 +38,17 @@ data class LevelInfo(
     val difficulty: Difficulty = Difficulty.MEDIUM
 ) {
     companion object {
+        // AC-G5 (FEAT-07): прогрессия сложности из таблицы SPEC — L1 EASY, L2 MEDIUM.
+        // FEAT-09 (SPEC §2.1): L3–L7 → UNBEATABLE (Threat Search на всех полях 5×5+)
         fun all(): List<LevelInfo> = listOf(
             LevelInfo(1, LevelType.CLASSIC_3X3, "Классика 3×3", 3, 3, difficulty = Difficulty.EASY),
             LevelInfo(2, LevelType.VANISHING_3X3, "Исчезающие фигуры 3×3", 3, 3, 3),
-            LevelInfo(3, LevelType.MEDIUM_5X5, "Среднее поле 5×5", 5, 4),
+            LevelInfo(3, LevelType.MEDIUM_5X5, "Среднее поле 5×5", 5, 4, difficulty = Difficulty.UNBEATABLE),
             // FEAT-08 (SPEC §5.1): баланс L4 — maxFigures = 3. Петрович: winCondition понижен 4 → 3,
             // иначе уровень МАТЕМАТИЧЕСКИ не выигрываем (AC-04 Семёныча запрещает 4 фигуры на поле
             // одновременно, а победа «4 в ряд» требует ровно их) — кампания зацикливалась на ничьих.
-            LevelInfo(4, LevelType.VANISHING_5X5, "Исчезающие фигуры 5×5", 5, 3, 3),
-            LevelInfo(5, LevelType.LARGE_9X9, "Большое поле 9×9", 9, 5),
+            LevelInfo(4, LevelType.VANISHING_5X5, "Исчезающие фигуры 5×5", 5, 3, 3, Difficulty.UNBEATABLE),
+            LevelInfo(5, LevelType.LARGE_9X9, "Большое поле 9×9", 9, 5, difficulty = Difficulty.UNBEATABLE),
             LevelInfo(6, LevelType.VANISHING_9X9, "Исчезающие фигуры 9×9", 9, 5, 5, Difficulty.UNBEATABLE),
             LevelInfo(7, LevelType.GOMOKU, "Бесконечное поле (Гомоку)", 11, 5, null, Difficulty.UNBEATABLE)
         )

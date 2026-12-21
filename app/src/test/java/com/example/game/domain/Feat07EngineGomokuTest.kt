@@ -119,9 +119,9 @@ class Feat07EngineGomokuTest {
         assertEquals(7, levels.size)
         assertEquals(Difficulty.EASY, levels[0].difficulty)       // L1 Стартовый
         assertEquals(Difficulty.MEDIUM, levels[1].difficulty)     // L2 Уверенный
-        assertEquals(Difficulty.MEDIUM, levels[2].difficulty)     // L3
-        assertEquals(Difficulty.MEDIUM, levels[3].difficulty)     // L4
-        assertEquals(Difficulty.MEDIUM, levels[4].difficulty)     // L5
+        assertEquals(Difficulty.UNBEATABLE, levels[2].difficulty) // L3 — FEAT-09 (SPEC §2.1)
+        assertEquals(Difficulty.UNBEATABLE, levels[3].difficulty) // L4 — FEAT-09
+        assertEquals(Difficulty.UNBEATABLE, levels[4].difficulty) // L5 — FEAT-09
         assertEquals(Difficulty.UNBEATABLE, levels[5].difficulty) // L6 Бессмертие
         assertEquals(Difficulty.UNBEATABLE, levels[6].difficulty) // L7 Гомоку
     }

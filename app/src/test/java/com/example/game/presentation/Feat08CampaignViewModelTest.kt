@@ -107,12 +107,14 @@ class Feat08CampaignViewModelTest {
         assertTrue(state.status is GameStatus.Win)
         assertEquals(100, state.levelElapsedSec, "Секундомер: 100 секунд чистого времени")
         assertEquals(100, state.rating.levelTimesSec[1], "Время уровня записано в рейтинг")
-        // Формула §2.2: L1 EASY = 1000*1.0 + (45/100)*500=225 + 3*150=450 + 200 − 0 = 1875
-        assertEquals(1875, state.rating.totalScore)
+        // FEAT-09 формула: L1 EASY = 250*1.0 + min(150, (45/100)*500=225→150) + 3*150=450 + 200 = 1050
+        assertEquals(1050, state.rating.levelBestScores[1])
+        assertEquals(1050, state.rating.totalScore)
         assertEquals(1, state.xWins)
         val saved = storage.saved
         assertNotNull(saved, "AC-01: данные сохранены в хранилище")
-        assertEquals(1875, saved!!.totalScore)
+        assertEquals(1050, saved!!.totalScore)
+        assertEquals(1050, saved.levelBestScores[1])
         assertEquals(100, saved.levelTimesSec[1])
     }
 
@@ -137,8 +139,10 @@ class Feat08CampaignViewModelTest {
         assertTrue(idx in 0..19, "SPEC §4.2: Tier 1–2 при поражении, индекс $idx")
         assertTrue(state.rating.lastShownIndices.contains(idx), "Индекс фразы попал в окно анти-повтора")
         assertNotNull(storage.saved)
-        // Формула: 1000 + 500 (время 0 = ParTime) + 450 − 400 − 0 = 1550
-        assertEquals(1550, state.rating.totalScore)
+        // FEAT-09: поражение не даёт очков уровня — только losses++ → сквозной 0 − 150 = −150
+        assertEquals(1, state.rating.losses)
+        assertTrue(state.rating.levelBestScores.isEmpty(), "LOSS не фиксирует LevelScore")
+        assertEquals(-150, state.rating.totalScore)
     }
 
     @Test
@@ -161,8 +165,8 @@ class Feat08CampaignViewModelTest {
         val idx = QuoteDatabase.quotes.indexOf(quote)
         assertTrue(idx >= 50, "SPEC §4.2: Tier 6 на финале, индекс $idx")
         assertEquals(7, state.campaignState.maxCompleted)
-        // Формула: L7 UNBEATABLE = 5000*1.5=7500 + 500 + 450 + 200 − 0 = 8650
-        assertEquals(8650, state.rating.totalScore)
+        // FEAT-09: L7 UNBEATABLE = 1400*1.5=2100 + 150 (кэп скорости, время 0 = ParTime) + 450 + 200 = 2900
+        assertEquals(2900, state.rating.totalScore)
     }
 
     @Test
@@ -224,14 +228,15 @@ class Feat08CampaignViewModelTest {
         now = 40_000L
         model.onIntent(UiIntent.CellClicked(1)); advanceUntilIdle()
         now = 90_000L
-        model.onIntent(UiIntent.CellClicked(2)) // 1000 + 250 + 450 + 200 = 1900
+        model.onIntent(UiIntent.CellClicked(2)) // 250 + 150 + 450 + 200 = 1050
         advanceUntilIdle()
-        assertEquals(1900, model.uiState.value.rating.totalScore)
+        assertEquals(1050, model.uiState.value.rating.totalScore)
 
         // «Поворот»: новый VM на том же handle и том же хранилище
         val restored = vm(savedStateHandle = handle, storage = storage, clock = { now })
         val state = restored.uiState.value
-        assertEquals(1900, state.rating.totalScore, "Рейтинг пережил поворот")
+        assertEquals(1050, state.rating.totalScore, "Рейтинг пережил поворот")
+        assertEquals(1050, state.rating.levelBestScores[1], "best-per-level пережил поворот")
         assertEquals(90, state.rating.levelTimesSec[1], "Время уровня пережило поворот")
         assertEquals(90, state.levelElapsedSec)
         assertEquals(1, state.xWins)
@@ -248,9 +253,9 @@ class Feat08CampaignViewModelTest {
 
         model.onIntent(UiIntent.CellClicked(0)); advanceUntilIdle()
         model.onIntent(UiIntent.CellClicked(1)); advanceUntilIdle()
-        model.onIntent(UiIntent.CellClicked(2)) // первая победа: 1000 + 500 + 450 + 200 = 2150
+        model.onIntent(UiIntent.CellClicked(2)) // первая победа: 250 + 150 + 450 + 200 = 1050
         advanceUntilIdle()
-        assertEquals(2150, model.uiState.value.rating.totalScore)
+        assertEquals(1050, model.uiState.value.rating.totalScore)
 
         // Повторный запуск того же уровня с карты — это рематч
         model.onIntent(UiIntent.CampaignBackToMap)
@@ -260,9 +265,11 @@ class Feat08CampaignViewModelTest {
 
         model.onIntent(UiIntent.CellClicked(0)); advanceUntilIdle()
         model.onIntent(UiIntent.CellClicked(1)); advanceUntilIdle()
-        model.onIntent(UiIntent.CellClicked(2)) // вторая победа: 1000 + 500 + 600 (4 жизни) + 100 = 2200
+        model.onIntent(UiIntent.CellClicked(2)) // вторая: 250+150+600 (4 жизни)+100 = 1100
         advanceUntilIdle()
-        assertEquals(2150 + 2200, model.uiState.value.rating.totalScore)
+        // FEAT-09: best-per-level — перепрохождение НЕ накручивает: max(1050, 1100) = 1100
+        assertEquals(1100, model.uiState.value.rating.totalScore)
+        assertEquals(1100, model.uiState.value.rating.levelBestScores[1])
     }
 
     @Test
@@ -301,7 +308,7 @@ class Feat08CampaignViewModelTest {
         model.onIntent(UiIntent.CellClicked(2))
         advanceUntilIdle()
         val totalBefore = model.uiState.value.rating.totalScore
-        assertEquals(2150, totalBefore)
+        assertEquals(1050, totalBefore)
 
         model.onIntent(UiIntent.NewCampaign)
         val state = model.uiState.value

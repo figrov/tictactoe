@@ -4,17 +4,22 @@ import com.example.game.domain.model.Difficulty
 import kotlin.math.roundToInt
 
 /**
- * Исход завершения уровня для формулы рейтинга (SPEC FEAT-08 §2.2).
+ * Исход завершения уровня для формулы рейтинга (SPEC FEAT-08 §2.2, FEAT-09 §6.1).
  */
 enum class LevelOutcome { WIN, DRAW, LOSS }
 
 /**
- * FEAT-08 (SPEC §2.2): чистый детерминированный расчёт LevelScore.
+ * FEAT-09 (SPEC §6.1): чистый детерминированный расчёт LevelScore.
  *
- * `LevelScore = (BasePoints * DifficultyCoeff) + SpeedBonus + LivesBonus + WinLossBalance - InefficiencyPenalty`
+ * `LevelScore = (BasePoints * DifficultyCoeff) + SpeedBonus + LivesBonus + ResultBonus - InefficiencyPenalty`
  *
- * Все параметры — константы из ТЗ Семёныча; ParMoves — среднее число ходов для победы
- * (для L4 зафиксировано в примере SPEC §2.2, остальные — инженерная оценка Петровича).
+ * LevelScore фиксируется ТОЛЬКО при WIN/DRAW (уровень пройден). Поражение уровня-очков
+ * не приносит (штраф за поражение живёт в сквозном рейтинге: [LOSS_PENALTY] × losses).
+ *
+ * Ключевые отличия от FEAT-08 (девальвация рейтинга Семёныча):
+ * - BasePoints снижены (250..1400 вместо 1000..5000) — таргет L1–L4 ≈ 2500–4000;
+ * - SpeedBonus ограничен кэпом +150 за уровень (быстрее ParTime не накручивается);
+ * - скриншот-пример ТЗ: L4 UNBEATABLE, 100s, 3 жизни, WIN, 15 ходов → 525 + 150 + 450 + 200 − 150 = 1175.
  */
 object RatingEngine {
 
@@ -26,12 +31,21 @@ object RatingEngine {
     const val INEFFICIENCY_PENALTY_PER_MOVE = 50
     const val SPEED_BONUS_FACTOR = 500
 
-    /** BasePoints по номеру уровня: L1-L2 = 1000, L3-L4 = 1500, L5-L6 = 2500, L7 = 5000. */
-    fun basePoints(levelNumber: Int): Int = when {
-        levelNumber <= 2 -> 1000
-        levelNumber <= 4 -> 1500
-        levelNumber <= 6 -> 2500
-        else -> 5000
+    /** FEAT-09 (SPEC §6.1): кэп SpeedBonus — максимум +150 очков за уровень. */
+    const val SPEED_BONUS_CAP = 150
+
+    /** FEAT-09 (SPEC §6.1): штраф за поражение в СКВОЗНОМ рейтинге — −150 за каждое. */
+    const val LOSS_PENALTY = 150
+
+    /**
+     * BasePoints по номеру уровня (SPEC §6.1): 250/250/350/350/450/500/1400.
+     */
+    fun basePoints(levelNumber: Int): Int = when (levelNumber) {
+        1, 2 -> 250
+        3, 4 -> 350
+        5 -> 450
+        6 -> 500
+        else -> 1400
     }
 
     /** Эталонное время (ParTime), сек: 45/60/90/120/180/240/300. */
@@ -61,25 +75,31 @@ object RatingEngine {
         else -> 12
     }
 
-    /** DifficultyCoeff: EASY 1.0, MEDIUM 1.2, UNBEATABLE 1.5. */
+    /** DifficultyCoeff: EASY 1.0, MEDIUM 1.2, UNBEATABLE 1.5 (L3–L7). */
     fun difficultyCoeff(difficulty: Difficulty): Double = when (difficulty) {
         Difficulty.EASY -> 1.0
         Difficulty.MEDIUM -> 1.2
         Difficulty.UNBEATABLE -> 1.5
     }
 
-    /** SpeedBonus = Max(0, (ParTime / ActualTime) * 500). ActualTime <= 0 считаем равным ParTime. */
+    /**
+     * SpeedBonus = Min(150, Max(0, (ParTime / ActualTime) × 500)).
+     * FEAT-09 (SPEC §6.1): кэп +150 — гонка за скорость больше не бесконечна.
+     * ActualTime <= 0 считаем равным ParTime.
+     */
     fun speedBonus(actualTimeSec: Int, parTimeSec: Int): Int {
         val actual = if (actualTimeSec <= 0) parTimeSec else actualTimeSec
         val safePar = if (parTimeSec <= 0) 1 else parTimeSec
-        return ((safePar.toDouble() / actual) * SPEED_BONUS_FACTOR).roundToInt().coerceAtLeast(0)
+        val raw = ((safePar.toDouble() / actual) * SPEED_BONUS_FACTOR).roundToInt().coerceAtLeast(0)
+        return raw.coerceAtMost(SPEED_BONUS_CAP)
     }
 
-    /** LivesBonus = lives * 150 (жизни на момент завершения уровня). */
+    /** LivesBonus = lives × 150 (жизни на момент завершения уровня). */
     fun livesBonus(lives: Int): Int = lives.coerceAtLeast(0) * LIVES_BONUS_PER_LIFE
 
     /**
-     * WinLossBalance: WIN +200 / DRAW +100 / LOSS -400; повторный запуск того же уровня — ещё -100.
+     * ResultBonus: WIN +200 / DRAW +100; повторный запуск того же уровня — ещё −100 (REMATCH).
+     * FEAT-09: в формулу уровня LOSS не заходит (поражение = уровень не пройден).
      */
     fun winLossBalance(outcome: LevelOutcome, isRematch: Boolean): Int {
         val base = when (outcome) {
@@ -90,13 +110,13 @@ object RatingEngine {
         return base + if (isRematch) REMATCH_PENALTY else 0
     }
 
-    /** InefficiencyPenalty = Max(0, (ActualMoves - ParMoves) * 50). */
+    /** InefficiencyPenalty = Max(0, (ActualMoves - ParMoves) × 50). */
     fun inefficiencyPenalty(actualMoves: Int, parMoves: Int): Int =
         (actualMoves - parMoves).coerceAtLeast(0) * INEFFICIENCY_PENALTY_PER_MOVE
 
     /**
-     * Полный LevelScore по формуле SPEC §2.2.
-     * Пример из ТЗ: L4 MEDIUM, 100s (Par 120), 3 жизни, WIN, 15 ходов (Par 12) → 2900.
+     * Полный LevelScore по формуле SPEC §6.1 (фиксируется при WIN/DRAW).
+     * Пример из ТЗ Семёныча: L4 UNBEATABLE, 100s (Par 120), 3 жизни, WIN, 15 ходов (Par 12) → 1175.
      */
     fun levelScore(
         levelNumber: Int,
@@ -116,15 +136,21 @@ object RatingEngine {
     }
 
     /**
-     * SPEC §2.3: пороговая таблица процентилей.
-     * < 5000 → 5%; ≥ 15000 → 30%; ≥ 35000 → 65%; ≥ 55000 → 90%; ≥ 75000 → 99.8%.
+     * FEAT-09 (SPEC §6.2): пороговая таблица процентилей (piecewise-linear):
+     * <2500 → 5–45%, 2500–4000 → ~50%, 4000–5500 → 60–70%,
+     * 5500–7000 → 70–80%, 7000–8500 → 80–90%, ≥8500 → 90–99.8%.
      */
-    fun percentile(totalScore: Int): Double = when {
-        totalScore >= 75000 -> 99.8
-        totalScore >= 55000 -> 90.0
-        totalScore >= 35000 -> 65.0
-        totalScore >= 15000 -> 30.0
-        else -> 5.0
+    fun percentile(totalScore: Int): Double {
+        val raw = when {
+            totalScore < 2500 -> 5.0 + 40.0 * totalScore / 2500.0
+            totalScore < 4000 -> 45.0 + 10.0 * (totalScore - 2500) / 1500.0
+            totalScore < 5500 -> 55.0 + 15.0 * (totalScore - 4000) / 1500.0
+            totalScore < 7000 -> 70.0 + 10.0 * (totalScore - 5500) / 1500.0
+            totalScore < 8500 -> 80.0 + 10.0 * (totalScore - 7000) / 1500.0
+            // ≥8500 → 90–99.8%: 99.8% достижим только на 7/7 (идеальная кампания ≈ 10725 очков)
+            else -> 90.0 + 9.8 * (totalScore - 8500).toDouble() / 2225.0
+        }
+        return raw.coerceIn(5.0, 99.8)
     }
 
     /** «Вы лучше XX% игроков» — 65.0 → «65», 99.8 → «99.8». */
@@ -141,7 +167,7 @@ object RatingEngine {
         "Вы лучше ${formatPercentile(percentile(totalScore))}% игроков"
 
     /**
-     * Тиры фраз (SPEC §3): 5–20% → T1, 21–40% → T2, 41–60% → T3, 61–80% → T4, 81–95% → T5, 96–99.8% → T6.
+     * Тиры фраз (SPEC §6.3): 5–20% → T1, 21–40% → T2, 41–60% → T3, 61–80% → T4, 81–95% → T5, 96–99.8% → T6.
      */
     fun tierForPercentile(percentileValue: Double): Int = when {
         percentileValue <= 20.0 -> 1

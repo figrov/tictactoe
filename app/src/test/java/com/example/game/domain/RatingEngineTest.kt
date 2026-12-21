@@ -3,39 +3,42 @@ package com.example.game.domain
 import com.example.game.domain.engine.LevelOutcome
 import com.example.game.domain.engine.RatingEngine
 import com.example.game.domain.model.Difficulty
+import com.example.game.domain.model.RatingStats
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * FEAT-08 (SPEC §2.2/§2.3): юнит-тесты формулы Rating Score, процентилей и тиров фраз.
- * Ключевой контракт — пример из ТЗ Семёныча: L4 MEDIUM, 100s, 3 жизни, WIN, 15 ходов → 2900.
+ * FEAT-09 (SPEC §6.1/§6.2): юнит-тесты формулы рейтинга, процентилей и тиров фраз.
+ * Ключевой контракт из ТЗ Семёныча: L4 UNBEATABLE, 100s, 3 жизни, WIN, 15 ходов → 1175.
+ * Сквозной рейтинг = Σ(levelBestScores) − 150 × losses.
  */
 class RatingEngineTest {
 
     @Test
-    fun `SPEC example L4 gives exactly 2900 points`() {
+    fun `SPEC example L4 gives exactly 1175 points`() {
         val score = RatingEngine.levelScore(
             levelNumber = 4,
-            difficulty = Difficulty.MEDIUM,
+            difficulty = Difficulty.UNBEATABLE,
             actualTimeSec = 100,
             lives = 3,
             outcome = LevelOutcome.WIN,
             actualMoves = 15,
             isRematch = false
         )
-        // 1500*1.2=1800 + (120/100)*500=600 + 3*150=450 + 200 − (15−12)*50=150 → 2900
-        assertEquals(2900, score)
+        // 350*1.5=525 + (120/100)*500=600→кэп 150 + 3*150=450 + 200 − (15−12)*50=150 → 1175
+        assertEquals(1175, score)
     }
 
     @Test
-    fun `base points by level groups`() {
-        assertEquals(1000, RatingEngine.basePoints(1))
-        assertEquals(1000, RatingEngine.basePoints(2))
-        assertEquals(1500, RatingEngine.basePoints(3))
-        assertEquals(1500, RatingEngine.basePoints(4))
-        assertEquals(2500, RatingEngine.basePoints(5))
-        assertEquals(2500, RatingEngine.basePoints(6))
-        assertEquals(5000, RatingEngine.basePoints(7))
+    fun `base points match FEAT-09 devaluation table`() {
+        assertEquals(250, RatingEngine.basePoints(1))
+        assertEquals(250, RatingEngine.basePoints(2))
+        assertEquals(350, RatingEngine.basePoints(3))
+        assertEquals(350, RatingEngine.basePoints(4))
+        assertEquals(450, RatingEngine.basePoints(5))
+        assertEquals(500, RatingEngine.basePoints(6))
+        assertEquals(1400, RatingEngine.basePoints(7))
     }
 
     @Test
@@ -57,11 +60,19 @@ class RatingEngineTest {
     }
 
     @Test
-    fun `speed bonus par equals 500, faster gives more, zero time is par`() {
-        assertEquals(500, RatingEngine.speedBonus(120, 120))
-        assertEquals(600, RatingEngine.speedBonus(100, 120))
-        assertEquals(225, RatingEngine.speedBonus(100, 45))
-        assertEquals(500, RatingEngine.speedBonus(0, 45), "Нулевое время траетуем как ParTime")
+    fun `speed bonus is capped at plus 150 per level`() {
+        // FEAT-09 (SPEC §6.1): кэп +150 — Par/Actual=1 даёт 500, но не больше 150
+        assertEquals(150, RatingEngine.speedBonus(120, 120))
+        assertEquals(150, RatingEngine.speedBonus(60, 120), "Два раза быстрее Par — всё равно кэп")
+        assertEquals(150, RatingEngine.speedBonus(0, 45), "Нулевое время = ParTime, кэп")
+        assertEquals(150, RatingEngine.speedBonus(144, 90), "(90/144)*500=313 > кэпа → 150")
+    }
+
+    @Test
+    fun `speed bonus below cap scales linearly`() {
+        // (ParTime/ActualTime)*500 < 150 → ActualTime > ParTime*500/150 ≈ 3.33*Par
+        assertEquals(125, RatingEngine.speedBonus(360, 90)) // (90/360)*500 = 125
+        assertEquals(50, RatingEngine.speedBonus(900, 90)) // (90/900)*500 = 50
         assertEquals(0, RatingEngine.speedBonus(1_000_000, 45), "Очень медленный проход — бонус 0")
     }
 
@@ -71,9 +82,7 @@ class RatingEngineTest {
         assertEquals(0, RatingEngine.livesBonus(-2), "Отрицательные жизни не дают бонус")
         assertEquals(200, RatingEngine.winLossBalance(LevelOutcome.WIN, false))
         assertEquals(100, RatingEngine.winLossBalance(LevelOutcome.DRAW, false))
-        assertEquals(-400, RatingEngine.winLossBalance(LevelOutcome.LOSS, false))
         assertEquals(100, RatingEngine.winLossBalance(LevelOutcome.WIN, true), "REMATCH: +200 − 100")
-        assertEquals(-500, RatingEngine.winLossBalance(LevelOutcome.LOSS, true), "REMATCH: −400 − 100")
     }
 
     @Test
@@ -85,23 +94,98 @@ class RatingEngineTest {
 
     @Test
     fun `rematch reduces level score by exactly 100`() {
-        val plain = RatingEngine.levelScore(4, Difficulty.MEDIUM, 100, 3, LevelOutcome.WIN, 15, false)
-        val rematch = RatingEngine.levelScore(4, Difficulty.MEDIUM, 100, 3, LevelOutcome.WIN, 15, true)
+        val plain = RatingEngine.levelScore(4, Difficulty.UNBEATABLE, 100, 3, LevelOutcome.WIN, 15, false)
+        val rematch = RatingEngine.levelScore(4, Difficulty.UNBEATABLE, 100, 3, LevelOutcome.WIN, 15, true)
         assertEquals(plain - 100, rematch)
     }
 
+    // ===== Сквозной рейтинг: Σbest − 150 × losses =====
+
     @Test
-    fun `percentile table and AC-02 text`() {
+    fun `campaign rating sums best scores minus loss penalty`() {
+        val stats = RatingStats(
+            levelBestScores = mapOf(1 to 650, 2 to 700, 3 to 925, 4 to 1175),
+            losses = 2
+        )
+        // 3450 − 150*2 = 3150
+        assertEquals(3150, stats.totalScore)
+    }
+
+    @Test
+    fun `best-per-level never inflates on replay`() {
+        val first = RatingStats(levelBestScores = mapOf(4 to 1175))
+        // Перепрохождение L4 с худшим результатом НЕ увеличивает best
+        val worse = RatingStats(
+            levelBestScores = first.levelBestScores + (4 to maxOf(1175, 900))
+        )
+        assertEquals(1175, worse.totalScore)
+        val better = RatingStats(
+            levelBestScores = first.levelBestScores + (4 to maxOf(1175, 1300))
+        )
+        assertEquals(1300, better.totalScore)
+    }
+
+    @Test
+    fun `each loss subtracts exactly 150 from campaign rating`() {
+        val zero = RatingStats(levelBestScores = mapOf(1 to 600, 2 to 600), losses = 0)
+        val one = zero.copy(losses = 1)
+        val two = zero.copy(losses = 2)
+        assertEquals(1200, zero.totalScore)
+        assertEquals(1050, one.totalScore)
+        assertEquals(900, two.totalScore)
+    }
+
+    @Test
+    fun `scenario L1-L4 good play lands in 2500-4000 (AC-05)`() {
+        // Умеренная игра: скорость ниже кэпа, +3 лишних хода, 2 жизни
+        val l1 = RatingEngine.levelScore(1, Difficulty.EASY, 180, 2, LevelOutcome.WIN, 8, false)
+        val l2 = RatingEngine.levelScore(2, Difficulty.MEDIUM, 240, 2, LevelOutcome.WIN, 9, false)
+        val l3 = RatingEngine.levelScore(3, Difficulty.UNBEATABLE, 360, 2, LevelOutcome.WIN, 10, false)
+        val l4 = RatingEngine.levelScore(4, Difficulty.UNBEATABLE, 360, 2, LevelOutcome.WIN, 15, false)
+        val total = l1 + l2 + l3 + l4
+        assertTrue(total in 2500..4000, "L1–L4 хорошая игра = $total, ожидалось 2500–4000")
+        val pct = RatingEngine.percentile(total)
+        assertTrue(pct in 45.0..55.0, "Процентиль $pct в диапазоне 45–55%")
+    }
+
+    @Test
+    fun `scenario L1-L7 ideal play reaches at least 8500 (AC-06)`() {
+        // Быстрая игра без поражений: скорость в кэпе, все жизни, ходы в пар
+        val perfect = listOf(1, 2, 3, 4, 5, 6, 7).sumOf { lvl ->
+            RatingEngine.levelScore(
+                levelNumber = lvl,
+                difficulty = if (lvl <= 2) Difficulty.MEDIUM else Difficulty.UNBEATABLE,
+                actualTimeSec = RatingEngine.parTimeSec(lvl),
+                lives = 3,
+                outcome = LevelOutcome.WIN,
+                actualMoves = RatingEngine.parMoves(lvl),
+                isRematch = false
+            )
+        }
+        assertTrue(perfect >= 8500, "Идеальная кампания = $perfect ≥ 8500")
+        assertTrue(RatingEngine.percentile(perfect) >= 90.0, "Процентиль ≥ 90%")
+    }
+
+    // ===== Таблица процентилей FEAT-09 (SPEC §6.2) =====
+
+    @Test
+    fun `percentile table matches FEAT-09 spec`() {
         assertEquals(5.0, RatingEngine.percentile(0))
-        assertEquals(5.0, RatingEngine.percentile(4999))
-        assertEquals(30.0, RatingEngine.percentile(15000))
-        assertEquals(65.0, RatingEngine.percentile(35000))
-        assertEquals(90.0, RatingEngine.percentile(55000))
-        assertEquals(99.8, RatingEngine.percentile(75000))
-        assertEquals("Вы лучше 5% игроков", RatingEngine.percentileText(100))
-        // AC-02: 35000 очков → «Вы лучше ~65% игроков»
-        assertEquals("Вы лучше 65% игроков", RatingEngine.percentileText(35000))
-        assertEquals("Вы лучше 99.8% игроков", RatingEngine.percentileText(80000))
+        assertEquals(45.0, RatingEngine.percentile(2500))
+        assertEquals(50.0, RatingEngine.percentile(3250))
+        assertEquals(55.0, RatingEngine.percentile(4000))
+        assertEquals(70.0, RatingEngine.percentile(5500))
+        assertEquals(80.0, RatingEngine.percentile(7000))
+        assertEquals(90.0, RatingEngine.percentile(8500))
+        assertEquals(99.8, RatingEngine.percentile(10_725), "Идеальная кампания — потолок 99.8%")
+        assertEquals(99.8, RatingEngine.percentile(999_999), "Потолок никогда не пробивается")
+    }
+
+    @Test
+    fun `percentile text renders properly`() {
+        assertEquals("Вы лучше 5% игроков", RatingEngine.percentileText(0))
+        assertEquals("Вы лучше 90% игроков", RatingEngine.percentileText(8500))
+        assertEquals("Вы лучше 99.8% игроков", RatingEngine.percentileText(11_000))
     }
 
     @Test
@@ -117,10 +201,8 @@ class RatingEngineTest {
         assertEquals(1, RatingEngine.tierForPercentile(20.0))
         assertEquals(2, RatingEngine.tierForPercentile(21.0))
         assertEquals(2, RatingEngine.tierForPercentile(40.0))
-        // SPEC §3: Tier 3 — 41–60%, Tier 4 — 61–80% → 65% это Tier 4
         assertEquals(4, RatingEngine.tierForPercentile(65.0))
         assertEquals(3, RatingEngine.tierForPercentile(60.0))
-        // Tier 5 — 81–95% → 90% это Tier 5
         assertEquals(5, RatingEngine.tierForPercentile(90.0))
         assertEquals(5, RatingEngine.tierForPercentile(95.0))
         assertEquals(6, RatingEngine.tierForPercentile(99.8))
