@@ -3,9 +3,16 @@
 - **Активная ветка:** `feat/release-polish-and-sound` (от `main`, HEAD `148c34c`)
 - **Текущая фича:** `FEAT-09` — Release polish: усиление ИИ, карта-сага во весь экран, диалоги победы/поражения, зум/панорама Гомоку, девальвация рейтинга + LLM-фразы, звук (SoundManager)
 - **Спецификация:** `docs/SPEC_feat09_release_polish.md` (готова, формула рейтинга пересчитана под таргет 2500–4000 / 8500+)
-- **Текущий статус:** `READY_FOR_QA`
-- **Следующий агент:** `qa-engineer` (Кузьмич)
+- **Текущий статус:** `READY_FOR_VISUAL_REVIEW`
+- **Следующий агент:** `game-analyst` (Семёныч)
 - **QA_ATTEMPT:** `0 / 3`
+
+## История: QA Кузьмича FEAT-09 (21.12.2026)
+- QA-прогон 1 (совместный вызов testDebugUnitTest + updateDocsScreens): Exit 1, 3/225 — инфраструктурный флаяк (record-режим Paparazzi конфликтует с блокировкой Windows-PNG на feat07-сценах + тайминг 9×9 682 мс под нагрузкой). Лог `docs/qa/qa_feat09_full.log`.
+- Прогон 2 (изолированно): `testDebugUnitTest` — **Exit code 0, 225/225** (0 failed/errors/skipped); `updateDocsScreens` — **Exit code 0**, `docs/screens/` пересняты: 29 PNG валидны, 6 сцен feat09_* на месте.
+- Протокол `docs/qa/PROTOCOL_feat09_release_polish.md`: **8/8 AC PASS** (Threat Search 5×5/9×9/11×11 + вилки + FIFO + бюджет <300 мс; Crop-карта; диалоги Win «+1»/Loss сердце-кубок; зум 75–150% шаг 25; рейтинг L4→1175, Σbest−150×losses, 2500–4000 и ≥8500; звук 7 PCM-событий + тогл ≥48dp). Ограничение: vision-просмотр PNG недоступен (модель без image-входа) — валидация программная через утверждения Paparazzi-тестов, как на FEAT-08.
+- Замечание (не блокер): не запускать testDebugUnitTest и updateDocsScreens одним вызовом на Windows.
+- Статус `READY_FOR_VISUAL_REVIEW`, следующий — Семёныч (`game-analyst`). QA_ATTEMPT не увеличен. Дефектов в `src/main/` нет.
 
 ## История: CI-контроль Бондарева FEAT-09 (21.12.2026)
 - CI без `-q`: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain` — **Exit code: 0**, `BUILD SUCCESSFUL in 2m 51s`, **225/225** (30 сьютов, 0 failed/errors/skipped), APK `tictactoe-1.0.281-release.apk`, полный лог `docs/qa/ci_feat09_full.log`.
