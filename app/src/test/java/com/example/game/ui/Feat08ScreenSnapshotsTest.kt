@@ -49,7 +49,7 @@ class Feat08ScreenSnapshotsTest {
         val state = CampaignUiState(
             campaignState = CampaignState(lives = 4, currentLevel = 2, completedLevels = setOf(1)),
             rating = RatingStats(
-                totalScore = 12450,
+                levelBestScores = mapOf(1 to 1050, 2 to 1100),
                 levelTimesSec = mapOf(1 to 95),
                 xWins = 1,
                 oWins = 0,
@@ -75,7 +75,7 @@ class Feat08ScreenSnapshotsTest {
                 levelScores = mapOf(1 to LevelResult.WIN, 2 to LevelResult.DRAW)
             ),
             rating = RatingStats(
-                totalScore = 15400,
+                levelBestScores = mapOf(1 to 1050, 2 to 1100, 3 to 1100),
                 levelTimesSec = mapOf(1 to 95, 2 to 140),
                 xWins = 1,
                 oWins = 0,
@@ -84,8 +84,8 @@ class Feat08ScreenSnapshotsTest {
             showRatingScreen = true,
             ratingQuote = QuoteDatabase.quotes[15]
         )
-        // AC-02: 15400 ≥ 15000 → 30%
-        assertEquals("Вы лучше 30% игроков", state.ratingPercentileText)
+        // FEAT-09 (SPEC §6.2): 3250 очков → ~50%
+        assertEquals("Вы лучше 50% игроков", state.ratingPercentileText)
 
         paparazzi.snapshot("feat08_02_rating_modal") {
             CampaignContent(state = state, onIntent = {})
@@ -115,7 +115,7 @@ class Feat08ScreenSnapshotsTest {
             gameMode = GameMode.PVE,
             difficulty = Difficulty.UNBEATABLE,
             rating = RatingStats(
-                totalScore = 78500,
+                levelBestScores = mapOf(1 to 1050, 2 to 1100, 3 to 1325, 4 to 1325, 5 to 1475, 6 to 1550, 7 to 2900),
                 levelTimesSec = mapOf(1 to 40, 7 to 280),
                 xWins = 6,
                 oWins = 1,
@@ -124,6 +124,7 @@ class Feat08ScreenSnapshotsTest {
             finalQuote = QuoteDatabase.quotes[55]
         )
         assertTrue(state.isFinalVictory, "L7 (7/7) — финальный экран")
+        // FEAT-09: идеальная кампания 10725 → 99.8%
         assertEquals("Вы лучше 99.8% игроков", state.ratingPercentileText)
 
         paparazzi.snapshot("feat08_03_final_screen_gold_trophy") {
@@ -148,11 +149,11 @@ class Feat08ScreenSnapshotsTest {
             campaignState = CampaignState(lives = 2, currentLevel = 4, completedLevels = setOf(1, 2, 3)),
             gameMode = GameMode.PVE,
             difficulty = Difficulty.MEDIUM,
-            rating = RatingStats(totalScore = 8200, xWins = 3, oWins = 1, draws = 0),
+            rating = RatingStats(levelBestScores = mapOf(1 to 1300, 2 to 1200), xWins = 3, oWins = 1, draws = 0),
             lossQuote = QuoteDatabase.quotes[4]
         )
-        // 8200 < 15000 → 5%
-        assertEquals("Вы лучше 5% игроков", state.ratingPercentileText)
+        // FEAT-09 (SPEC §6.2): 2500 очков → ровно 45%
+        assertEquals("Вы лучше 45% игроков", state.ratingPercentileText)
 
         paparazzi.snapshot("feat08_04_loss_dialog_broken_trophy") {
             CampaignContent(state = state, onIntent = {})
@@ -249,7 +250,7 @@ class Feat08LandscapeSnapshotsTest {
         val state = CampaignUiState(
             campaignState = CampaignState(lives = 4, currentLevel = 3, completedLevels = setOf(1, 2)),
             rating = RatingStats(
-                totalScore = 9800,
+                levelBestScores = mapOf(1 to 1050, 2 to 1100),
                 levelTimesSec = mapOf(1 to 50, 2 to 88),
                 xWins = 2,
                 oWins = 0,

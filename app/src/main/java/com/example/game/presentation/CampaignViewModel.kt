@@ -3,6 +3,9 @@ package com.example.game.presentation
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.game.domain.audio.SoundEvent
+import com.example.game.domain.audio.SoundManager
+import com.example.game.domain.audio.SoundPlayer
 import com.example.game.domain.engine.BotEngine
 import com.example.game.domain.engine.CampaignEngine
 import com.example.game.domain.engine.CampaignEngineResult
@@ -21,7 +24,9 @@ import com.example.game.domain.model.LevelType
 import com.example.game.domain.model.Player
 import com.example.game.domain.model.RatingStats
 import com.example.game.domain.storage.InMemoryRatingStorage
+import com.example.game.domain.storage.InMemorySoundPreferences
 import com.example.game.domain.storage.RatingStorage
+import com.example.game.domain.storage.SoundPreferences
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -42,11 +47,19 @@ class CampaignViewModel(
     // Random фраз и часы секундомера — через конструктор, ради детерминированных тестов Кузьмича
     private val ratingStorage: RatingStorage = ratingStorageProvider?.invoke() ?: InMemoryRatingStorage(),
     private val quoteRandom: Random = Random.Default,
-    private val levelClock: () -> Long = { System.currentTimeMillis() }
+    private val levelClock: () -> Long = { System.currentTimeMillis() },
+    // FEAT-09 (SPEC §7.3): тумблер звука — SharedPreferences-провайдер + плеер (в тестах null → no-op)
+    private val soundPreferences: SoundPreferences = soundPreferencesProvider?.invoke() ?: InMemorySoundPreferences()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(restoreState())
     val uiState: StateFlow<CampaignUiState> = _uiState.asStateFlow()
+
+    // FEAT-09 (SPEC §7.1): SoundManager с null-плеером в unit/Paparazzi — гарантированный no-op
+    private val soundManager = SoundManager(
+        player = soundPlayerProvider?.invoke(),
+        enabledProvider = { _uiState.value.soundEnabled }
+    )
     
     // AC-B3 (FEAT-06): дублирующее поле selectedLevel УДАЛЕНО.
     // Единственный источник истины о размере доски — CampaignUiState.selectedLevel.
@@ -85,6 +98,8 @@ class CampaignViewModel(
             UiIntent.TimerTick -> handleTimerTick()
             is UiIntent.BoardZoom -> handleBoardZoom(intent.deltaPercent)
             UiIntent.NewCampaign -> handleNewCampaign()
+            // FEAT-09 (SPEC §7.3)
+            UiIntent.ToggleSound -> handleToggleSound()
         }
         // FEAT-08: тик секундомера не пишем в хранилище — состояние обновляется дёшево,
         // персистентность нужна только на значимых событиях
@@ -335,7 +350,45 @@ class CampaignViewModel(
         _uiState.value = applyScore(updated, current.status)
         scheduleVanishFlashClear(updated.vanishFlashCellIndex)
 
+        // FEAT-09 (SPEC §7.2): звук хода игрока + «свуш» исчезновения фигуры
+        playMoveSound(playing.currentPlayer)
+        if (updated.vanishFlashCellIndex != null) {
+            soundManager.play(SoundEvent.VANISH_SWOOSH)
+        }
+
         maybeScheduleBotMove()
+    }
+
+    /** FEAT-09: клик по клетке — разные чистые тоны для X (440 Гц) и O (523 Гц). */
+    private fun playMoveSound(player: Player) {
+        soundManager.play(
+            if (player == Player.X) SoundEvent.CLICK_X else SoundEvent.CLICK_O
+        )
+    }
+
+    /** FEAT-09 (SPEC §7.2): звук итога уровня — фанфары L7, мажор победы, минор поражения. */
+    private fun playResultSound(result: LevelResult, levelNumber: Int, livesAfter: Int) {
+        when (result) {
+            LevelResult.WIN -> soundManager.play(
+                if (levelNumber == CampaignUiState.FINAL_LEVEL_NUMBER) SoundEvent.L7_FINALE else SoundEvent.LEVEL_WIN
+            )
+            LevelResult.LOSS -> soundManager.play(
+                if (livesAfter > 0) SoundEvent.LIFE_LOSS else SoundEvent.GAME_LOSS
+            )
+            LevelResult.DRAW -> Unit
+        }
+    }
+
+    /** FEAT-09 (SPEC §7.3): тумблер звука — состояние в SharedPreferences + SavedStateHandle. */
+    private fun handleToggleSound() {
+        val current = _uiState.value
+        val next = !current.soundEnabled
+        runCatching { soundPreferences.setEnabled(next) }
+        _uiState.value = current.copy(soundEnabled = next)
+        if (next) {
+            // Короткий отклик «звук включён»
+            soundManager.play(SoundEvent.CLICK_X)
+        }
     }
 
     /**
@@ -461,11 +514,14 @@ class CampaignViewModel(
     }
 
     /**
-     * FEAT-08 (AC-01): регистрация результата уровня.
+     * FEAT-09 (SPEC §6.1): регистрация результата уровня.
      * 1) Пауза секундомера и фиксация чистого времени;
-     * 2) LevelScore по формуле RatingEngine (BasePoints × Coeff + Speed + Lives + Balance − Penalty);
-     * 3) Персистентность RatingStats в хранилище (переживает перезапуск);
-     * 4) Выбор саркастичной фразы с анти-повтором: поражение → Tier 1–2, победа на L7 → Tier 6.
+     * 2) WIN/DRAW → LevelScore фиксируется как ЛУЧШИЙ за уровень:
+     *    `levelBestScores[level] = max(old, new)` — перепрохождение НЕ накручивает рейтинг;
+     * 3) LOSS → уровень-очков нет (уровень не пройден), только `losses++`
+     *    (штраф −150 живёт в сквозном рейтинге RatingStats.totalScore);
+     * 4) Персистентность RatingStats; выбор фразы с анти-повтором (LOSS → Tier 1–2, финал L7 → Tier 6);
+     * 5) Звуковой отклик (SPEC §7.2): LEVEL_WIN / L7_FINALE / LIFE_LOSS / GAME_LOSS.
      */
     private fun recordLevelResult(
         state: CampaignUiState,
@@ -475,34 +531,43 @@ class CampaignViewModel(
     ): CampaignUiState {
         levelTimer.pause()
         val elapsedSec = levelTimer.elapsedSec
-        val outcome = when (result) {
-            LevelResult.WIN -> LevelOutcome.WIN
-            LevelResult.DRAW -> LevelOutcome.DRAW
-            LevelResult.LOSS -> LevelOutcome.LOSS
-        }
-        val score = RatingEngine.levelScore(
-            levelNumber = levelNumber,
-            difficulty = state.difficulty ?: Difficulty.MEDIUM,
-            actualTimeSec = elapsedSec,
-            lives = livesBeforeResult,
-            outcome = outcome,
-            actualMoves = state.movesMade,
-            isRematch = state.isRematchAttempt
-        )
 
         var stats = state.rating.copy(
-            totalScore = state.rating.totalScore + score,
-            levelTimesSec = state.rating.levelTimesSec + (levelNumber to elapsedSec),
             xWins = state.xWins,
             oWins = state.oWins,
             draws = state.draws
         )
 
+        when (result) {
+            LevelResult.WIN, LevelResult.DRAW -> {
+                val outcome = if (result == LevelResult.WIN) LevelOutcome.WIN else LevelOutcome.DRAW
+                val score = RatingEngine.levelScore(
+                    levelNumber = levelNumber,
+                    difficulty = state.difficulty ?: Difficulty.MEDIUM,
+                    actualTimeSec = elapsedSec,
+                    lives = livesBeforeResult,
+                    outcome = outcome,
+                    actualMoves = state.movesMade,
+                    isRematch = state.isRematchAttempt
+                )
+                val oldBest = stats.levelBestScores[levelNumber]
+                val best = if (oldBest == null) score else maxOf(oldBest, score)
+                stats = stats.copy(
+                    levelBestScores = stats.levelBestScores + (levelNumber to best),
+                    levelTimesSec = stats.levelTimesSec + (levelNumber to elapsedSec)
+                )
+            }
+            LevelResult.LOSS -> {
+                // FEAT-09: поражение не даёт очков уровня — только счётчик для штрафа −150
+                stats = stats.copy(losses = stats.losses + 1)
+            }
+        }
+
         var lossQuote: String? = state.lossQuote
         var finalQuote: String? = state.finalQuote
         when {
             result == LevelResult.LOSS -> {
-                // SPEC §4.2: едкая фраза Tier 1–2 (даже если процентиль выше — коэрсим до T2)
+                // SPEC §6.3: едкая фраза Tier 1–2 (даже если процентиль выше — коэрсим до T2)
                 val tier = RatingEngine.tierForPercentile(
                     RatingEngine.percentile(stats.totalScore)
                 ).coerceAtMost(2)
@@ -511,7 +576,7 @@ class CampaignViewModel(
                 lossQuote = selection.text
             }
             result == LevelResult.WIN && levelNumber == CampaignUiState.FINAL_LEVEL_NUMBER -> {
-                // SPEC §4.2: финал кампании — высшее признание Tier 6
+                // SPEC §6.3: финал кампании — высшее признание Tier 6
                 val selection = phraseSelector.select(6, stats.lastShownIndices)
                 stats = stats.copy(lastShownIndices = selection.lastShownIndices)
                 finalQuote = selection.text
@@ -519,6 +584,9 @@ class CampaignViewModel(
         }
 
         ratingStorage.save(stats)
+
+        // FEAT-09 (SPEC §7.2): звук итога уровня
+        playResultSound(result, levelNumber, state.campaignState.lives)
 
         return state.copy(
             rating = stats,
@@ -663,6 +731,12 @@ class CampaignViewModel(
             val updated = commitMove(latest, botPlayer, move, engineResult)
             _uiState.value = applyScore(updated, latest.status)
             scheduleVanishFlashClear(updated.vanishFlashCellIndex)
+
+            // FEAT-09 (SPEC §7.2): звук хода бота + «свуш» исчезновения
+            playMoveSound(botPlayer)
+            if (updated.vanishFlashCellIndex != null) {
+                soundManager.play(SoundEvent.VANISH_SWOOSH)
+            }
             saveState()
         }
     }
@@ -695,8 +769,13 @@ class CampaignViewModel(
         savedStateHandle[KEY_VANISH_FLASH] = state.vanishFlashCellIndex ?: NO_FLASH
         savedStateHandle[KEY_BOARD_PAN_X] = state.boardPanX
         savedStateHandle[KEY_BOARD_PAN_Y] = state.boardPanY
-        // FEAT-08: рейтинг, цитаты, секундомер, зум и флаги рематча — дубль в SavedStateHandle (поворот)
-        savedStateHandle[KEY_RATING_TOTAL] = state.rating.totalScore
+        // FEAT-08/FEAT-09: рейтинг (best-per-level + losses), цитаты, секундомер, зум, звук —
+        // дубль в SavedStateHandle (поворот экрана); totalScore не храним — вычисляемое свойство
+        savedStateHandle[KEY_RATING_BEST] = state.rating.levelBestScores.entries
+            .sortedBy { it.key }
+            .joinToString(",") { "${it.key}:${it.value}" }
+        savedStateHandle[KEY_RATING_LOSSES] = state.rating.losses
+        savedStateHandle[KEY_SOUND_ENABLED] = state.soundEnabled
         savedStateHandle[KEY_RATING_TIMES] = state.rating.levelTimesSec.entries
             .sortedBy { it.key }
             .joinToString(",") { "${it.key}:${it.value}" }
@@ -732,13 +811,14 @@ class CampaignViewModel(
             levelScores = levelScores
         )
         
-        // FEAT-08 (SPEC §2.1): рейтинг — из SavedStateHandle (поворот) либо из хранилища
+        // FEAT-09 (SPEC §6.1/§7.3): рейтинг — из SavedStateHandle (поворот) либо из хранилища
         // (переживает перезапуск приложения). Счётчики X/O/Draw подхватываются из рейтинга,
         // если handle пуст (хранилище в юнит-тестах всегда свежее — изоляция тестов гарантирована).
         val storedRating = ratingStorage.load()
-        val rating = if (savedStateHandle.contains(KEY_RATING_TOTAL)) {
+        val rating = if (savedStateHandle.contains(KEY_RATING_BEST)) {
             RatingStats(
-                totalScore = savedStateHandle.get<Int>(KEY_RATING_TOTAL) ?: 0,
+                levelBestScores = parseLevelTimes(savedStateHandle.get<String>(KEY_RATING_BEST)),
+                losses = savedStateHandle.get<Int>(KEY_RATING_LOSSES) ?: 0,
                 levelTimesSec = parseLevelTimes(savedStateHandle.get<String>(KEY_RATING_TIMES)),
                 xWins = savedStateHandle.get<Int>(KEY_SCORE_X) ?: 0,
                 oWins = savedStateHandle.get<Int>(KEY_SCORE_O) ?: 0,
@@ -755,7 +835,8 @@ class CampaignViewModel(
                 rating = rating,
                 xWins = rating.xWins,
                 oWins = rating.oWins,
-                draws = rating.draws
+                draws = rating.draws,
+                soundEnabled = runCatching { soundPreferences.isEnabled() }.getOrDefault(true)
             )
         // AC-B3 (FEAT-06): восстанавливаем selectedLevel ДО расчёта размера доски —
         // иначе после поворота экрана 9×9 схлопывалась в 3×3 (рассинхрон restored board size).
@@ -816,7 +897,10 @@ class CampaignViewModel(
             boardZoomPercent = savedStateHandle.get<Int>(KEY_BOARD_ZOOM) ?: 100,
             lastMoveIndex = savedStateHandle.get<Int>(KEY_LAST_MOVE)?.takeIf { it != NO_LAST_MOVE },
             isRematchAttempt = savedStateHandle.get<Boolean>(KEY_REMATCH_ATTEMPT) ?: false,
-            movesMade = savedStateHandle.get<Int>(KEY_MOVES_MADE) ?: 0
+            movesMade = savedStateHandle.get<Int>(KEY_MOVES_MADE) ?: 0,
+            // FEAT-09 (SPEC §7.3): звук — SavedStateHandle (поворот), дефолт из SharedPreferences
+            soundEnabled = savedStateHandle.get<Boolean>(KEY_SOUND_ENABLED)
+                ?: runCatching { soundPreferences.isEnabled() }.getOrDefault(true)
         )
     }
 
@@ -900,6 +984,15 @@ class CampaignViewModel(
         @Volatile
         var ratingStorageProvider: (() -> RatingStorage)? = null
 
+        // FEAT-09 (SPEC §7.1/§7.3): провайдеры звука. MainActivity подставляет AndroidSoundPlayer
+        // и SharedPreferences-тумблер до создания ViewModel; в unit/Paparazzi-тестах провайдеры
+        // не заданы → SoundManager(player = null) — гарантированный no-op без падений.
+        @Volatile
+        var soundPlayerProvider: (() -> SoundPlayer)? = null
+
+        @Volatile
+        var soundPreferencesProvider: (() -> SoundPreferences)? = null
+
         // AC-05 (FEAT-08): жёсткий кламп зума Гомоку 75..150 процентов
         const val ZOOM_MIN_PERCENT = 75
         const val ZOOM_MAX_PERCENT = 150
@@ -931,7 +1024,10 @@ class CampaignViewModel(
         private const val NO_FLASH = -1
 
         // FEAT-08 (SPEC §2.1): рейтинг, цитаты, секундомер, зум и рематч — дубль в SavedStateHandle
-        private const val KEY_RATING_TOTAL = "rating.totalScore"
+        // FEAT-09 (SPEC §6.1): totalScore НЕ храним — best-per-level + losses (вычисляемое свойство)
+        private const val KEY_RATING_BEST = "rating.bestScores"
+        private const val KEY_RATING_LOSSES = "rating.losses"
+        private const val KEY_SOUND_ENABLED = "game.soundEnabled"
         private const val KEY_RATING_TIMES = "rating.levelTimes"
         private const val KEY_RATING_LAST_SHOWN = "rating.lastShown"
         private const val KEY_SHOW_RATING = "game.showRating"

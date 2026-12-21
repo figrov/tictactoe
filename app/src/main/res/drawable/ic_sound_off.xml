@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FEAT-09 (SPEC §7.3): звук выключен — динамик с чёртом -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M4,9.5 L7.5,9.5 L12,5.5 L12,18.5 L7.5,14.5 L4,14.5 Z"
+        android:fillColor="#90A4AE" />
+    <path
+        android:pathData="M15.2,9.2 L20.4,14.8"
+        android:strokeColor="#FF5252"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M20.4,9.2 L15.2,14.8"
+        android:strokeColor="#FF5252"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round" />
+</vector>

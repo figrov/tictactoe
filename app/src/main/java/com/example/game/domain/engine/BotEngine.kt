@@ -38,8 +38,120 @@ class BotEngine(
         return when (difficulty) {
             Difficulty.EASY -> moves[random.nextInt(moves.size)]
             Difficulty.MEDIUM -> mediumMove(board, moves, botPlayer, levelType, moveHistory, opponentHistory) ?: moves.first()
-            Difficulty.UNBEATABLE -> minimaxBestMove(board, botPlayer, levelType, moveHistory, opponentHistory) ?: moves.first()
+            Difficulty.UNBEATABLE -> {
+                // FEAT-09 (SPEC §2.1): тактический движок угроз (Threat Search) ПЕРЕД minimax
+                // для всех полей ≥ 5×5; на 3×3 minimax depth 3 уже оптимален.
+                val tactical = if (board.size >= TACTICAL_MIN_BOARD) {
+                    tacticalBestMove(board, botPlayer, levelType, moveHistory, opponentHistory)
+                } else {
+                    null
+                }
+                tactical ?: minimaxBestMove(board, botPlayer, levelType, moveHistory, opponentHistory) ?: moves.first()
+            }
         }
+    }
+
+    /**
+     * FEAT-09 (SPEC §2.1): Threat Search — тактические приоритеты ходов для UNBEATABLE:
+     * 1. Immediate Win — ход, завершающий линию;
+     * 2. Immediate Block — блокировка победного хода игрока;
+     * 3. Create Threat — открытая пред-победная линия (winCondition−1) или вилка (две угрозы);
+     * 4. Block Threat — блокировка открытой линии / вилки игрока;
+     * 5. Позиционная оценка — остаётся за minimax + Alpha-Beta (fallback ниже).
+     *
+     * VANISHING_*: все ветки симулируются через [simulateMove] → [CampaignEngine.evaluateVanishingBoard],
+     * поэтому угрозы считаются на реальных FIFO-позициях: бот не строит стратегий на клетках,
+     * которые вот-вот исчезнут (старейшая фигура уже снята с доски в результате хода).
+     */
+    private fun tacticalBestMove(
+        board: List<CellState>,
+        botPlayer: Player,
+        levelType: LevelType?,
+        moveHistory: List<Int>,
+        opponentHistory: List<Int>
+    ): Int? {
+        val opponent = botPlayer.opponent()
+        val oppHistory = opponentHistory.ifEmpty { historyFromBoard(board, opponent) }
+        val winCond = getWinCondition(levelType)
+
+        // Приоритет 1: немедленный победный ход
+        findWinningMove(board, botPlayer, levelType, moveHistory)?.let { return it }
+        // Приоритет 2: немедленная блокировка победного хода игрока
+        findWinningMove(board, opponent, levelType, oppHistory)?.let { return it }
+
+        val candidates = if (levelType == LevelType.GOMOKU) {
+            gomokuCandidates(board, TACTICAL_GOMOKU_ROOT)
+        } else {
+            prioritizedMoves(board, candidateMoves(board)).take(TACTICAL_ROOT_LIMIT)
+        }
+        if (candidates.isEmpty()) return null
+
+        // Приоритет 3: создание вилки / открытой пред-победной линии
+        var bestCreate: Int? = null
+        var bestCreateScore = 0
+        for (index in candidates) {
+            val after = simulateMove(board, index, botPlayer, levelType, moveHistory) ?: continue
+            val score = threatScore(after, botPlayer, winCond)
+            if (score > bestCreateScore) {
+                bestCreateScore = score
+                bestCreate = index
+            }
+        }
+        if (bestCreateScore >= FORK_THREAT_THRESHOLD && bestCreate != null) return bestCreate
+
+        // Приоритет 4: блокировка вилки / открытой линии игрока
+        var bestBlock: Int? = null
+        var bestBlockScore = 0
+        for (index in candidates) {
+            val after = simulateMove(board, index, opponent, levelType, oppHistory) ?: continue
+            val score = threatScore(after, opponent, winCond)
+            if (score > bestBlockScore) {
+                bestBlockScore = score
+                bestBlock = index
+            }
+        }
+        if (bestBlockScore >= FORK_THREAT_THRESHOLD && bestBlock != null) return bestBlock
+
+        // Приоритет 5: позиционка — уход в minimax + Alpha-Beta
+        return null
+    }
+
+    /**
+     * FEAT-09: оценка угрозы позиции для [player]:
+     * - число немедленных победных клеток (вилка = ≥2, вес 1000 каждая);
+     * - число линий с winCondition−1 своими и пустой клеткой (пред-победная, вес 100);
+     * - число открытых пред-пред-победных линий winCondition−2 с двумя пустыми (вес 20).
+     * Линии — из кэша WinLines; FIFO уже применён вызывающей стороной через simulateMove.
+     */
+    private fun threatScore(board: List<CellState>, player: Player, winCondition: Int): Int {
+        val own = CellState.fromPlayer(player)
+        val opponentCell = CellState.fromPlayer(player.opponent())
+        val lines = WinLines.cachedWinLines(board.size, winCondition)
+
+        // Немедленные победные клетки (дистинктные пустые клетки, дающие линию)
+        var winningCells = 0
+        for (line in lines) {
+            if (line.any { it >= board.size }) continue
+            val ownCount = line.count { board[it] == own }
+            val oppCount = line.count { board[it] == opponentCell }
+            if (ownCount == winCondition - 1 && oppCount == 0) {
+                line.filter { board[it] == CellState.EMPTY }.forEach { winningCells++ }
+            }
+        }
+
+        var preWinLines = 0
+        var openTwoLines = 0
+        for (line in lines) {
+            if (line.any { it >= board.size }) continue
+            val ownCount = line.count { board[it] == own }
+            val oppCount = line.count { board[it] == opponentCell }
+            val emptyCount = line.count { board[it] == CellState.EMPTY }
+            if (oppCount > 0) continue
+            if (ownCount == winCondition - 1 && emptyCount >= 1) preWinLines++
+            if (ownCount == winCondition - 2 && emptyCount >= 2) openTwoLines++
+        }
+
+        return winningCells * 1000 + preWinLines * 100 + openTwoLines * 20
     }
 
     /**
@@ -440,5 +552,10 @@ class BotEngine(
         private const val OPEN_THREE_SCORE = 600
         private const val GOMOKU_ROOT_BRANCHING = 16
         private const val GOMOKU_NODE_BRANCHING = 12
+        // FEAT-09 (SPEC §2.1): тактический слой Threat Search — бюджеты кандидатов
+        private const val TACTICAL_MIN_BOARD = 25 // тактика для полей ≥ 5×5; 3×3 — точный minimax
+        private const val TACTICAL_ROOT_LIMIT = 24 // корневой лимит кандидатов не-Гомоку
+        private const val TACTICAL_GOMOKU_ROOT = 16 // корневой лимит кандидатов Гомоку
+        private const val FORK_THREAT_THRESHOLD = 1000 // вилка/четвёрка — обязательный ход
     }
 }

@@ -129,7 +129,8 @@ abstract class UpdateDocsScreensTask : DefaultTask() {
                     it.extension == "png" && (
                         it.name.contains("feat06_") ||
                             it.name.contains("feat07_") ||
-                            it.name.contains("feat08_")
+                            it.name.contains("feat08_") ||
+                              it.name.contains("feat09_")
                         )
                 }
                 ?.forEach { png ->

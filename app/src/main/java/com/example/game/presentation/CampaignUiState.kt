@@ -47,6 +47,9 @@ sealed class UiIntent {
 
     // FEAT-08 (SPEC §4.2): «Начать новую кампанию» — прогресс сброшен, рейтинг сохранён
     object NewCampaign : UiIntent()
+
+    // FEAT-09 (SPEC §7.3): тумблер звука (HUD карты и игрового экрана)
+    object ToggleSound : UiIntent()
 }
 
 enum class GameScreen {
@@ -95,7 +98,9 @@ data class CampaignUiState(
     // Флаг повторного запуска уровня (штраф REMATCH −100 в формуле рейтинга)
     val isRematchAttempt: Boolean = false,
     // Сколько ходов сделал игрок на текущем уровне (для InefficiencyPenalty)
-    val movesMade: Int = 0
+    val movesMade: Int = 0,
+    // FEAT-09 (SPEC §7.3): тумблер звука — переживает поворот (SavedStateHandle) и перезапуск (SharedPreferences)
+    val soundEnabled: Boolean = true
 ) {
     val isGameActive: Boolean get() = status is GameStatus.Playing
     val isGameOver: Boolean get() = status is GameStatus.Win || status is GameStatus.Draw
