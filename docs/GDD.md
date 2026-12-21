@@ -17,9 +17,11 @@
 | `FEAT-04-R3` | Стабилизация, UX-полиш и задел под 5x5/9x9 | `docs/SPEC_FEAT-04_R3.md` | `[Done]` |
 | `FEAT-05` | Уровни 3–4 (5×5: победа 4 в ряд; исчезающие фигуры, лимит 4) | `docs/SPEC_feat05_5x5.md` | `[Done]` |
 | `FEAT-06` | Уровни 5–6 (9×9, 5 в ряд; VANISHING_9X9, лимит 5) | `docs/SPEC_feat06_9x9.md` | `[Done]` |
-| `FEAT-06-FIX` | Адаптивность, поворот, исчезающие фигуры | `docs/SPEC_feat07_gomoku.md` | `[In Progress]` |
-| `FEAT-07` | Уровень 7 (Гомоку) | `docs/SPEC_feat07_gomoku.md` | `[In Progress]` |
-| `FEAT-08` | Рейтинг, кубки, таймеры, FEAT-07-FIX (L4: 3 в ряд, лимит 3 — инвариант «лимит == победа») | `docs/SPEC_feat08_rating.md` | `[In Progress]` |
+| `FEAT-06-FIX` | Адаптивность, поворот, исчезающие фигуры | `docs/SPEC_feat07_gomoku.md` | `[Done]` |
+| `FEAT-07` | Уровень 7 (Гомоку) | `docs/SPEC_feat07_gomoku.md` | `[Done]` |
+| `FEAT-08` | Рейтинг, кубки, таймеры, FEAT-07-FIX (L4: 3 в ряд, лимит 3 — инвариант «лимит == победа») | `docs/SPEC_feat08_rating.md` | `[Done]` |
+| `FEAT-09` | Release Polish: AI, Saga Map, Dialogs, Homoku Zoom, Rating/LLM, Sound | `docs/SPEC_feat09_release_polish.md` | `[In Progress]` |
+
 
 ## 3. UX-аудит
 
