@@ -1,20 +1,19 @@
-# Отчёт Бондарева — CI-контроль FEAT-09 (Release Polish)
+# Отчёт Бондарева — CI-контроль FEAT-10
 
-Я контролёр сборки Бондарев. Петрович сдал FEAT-09 — проверил без пощады: git diff по 14 .kt + звук/иконки/тесты, затем полный CI без `-q`.
-
-## Аудит diff: дефектов нет
-- BotEngine: Threat Search (win/block/вилки/блокировка открытых линий) перед minimax на полях ≥5×5, FIFO через simulateMove, бюджеты 24/16 — по спеке.
-- RatingEngine: BasePoints 250…1400, кэп SpeedBonus +150, LOSS_PENALTY −150, L4 → 1175, процентиль 5–99.8 — совпадает.
-- RatingStats: totalScore вычисляемый (Σ best − 150×losses), накрутка перепрохождением исключена.
-- Звук: SoundManager null-плеер → no-op (unit/Paparazzi), runCatching, PCM кодом без внешних файлов, тумблер ≥48dp, SharedPreferences + SavedStateHandle.
-- UI: Crop-фон без чёрных полос, оверлей не блокирует клики, LossDialog сердце/кубок, WinDialog «+1», русский, UiTags — только дополнения.
+Я контролёр сборки Бондарев. FEAT-10 прошёл техконтроль: весь `git diff` по `src/main/` (14 файлов, +644/−133) сверен со SPEC, затем полная CI **без `-q`**.
 
 ## Фактический лог CI (Exit code: 0)
-`./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain`, лог — `docs/qa/ci_feat09_full.log`. Дословно из терминала:
-`BUILD SUCCESSFUL in 2m 51s`
-`GRADLE_EXIT=0`
-Тесты: 30 сьютов, 225/225, 0 failed, 0 errors, 0 skipped. APK: `tictactoe-1.0.281-release.apk` (7.8 МБ) — на месте.
-Замечание (не блокер): deprecation AudioTrack-конструктора (AndroidSoundPlayer.kt:40).
+Команда: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain`, лог — `docs/qa/ci_feat10_full.log`. Дословно из лога:
+- `Exit code: 0`
+- `BUILD SUCCESSFUL in 3m 8s`
+- Тесты: **255/255** (35 сьютов, 0 failed / 0 errors / 0 skipped)
+- APK: `tictactoe-1.0.290-release.apk`
 
-## Статус сборки: [OK]
-Дальше Кузьмич.
+## Аудит diff: дефектов нет
+- **Карта:** координаты узлов L1–L7 по §2.1; `sagaCropVisibleWindow` — корректный Crop; Landscape — узлы 44.dp на всю ширину.
+- **Рейтинг:** `playerName`/`bestCampaignScore`/`campaignHistory` в RatingStats+Prefs+SavedStateHandle; честный 0% + хинт; серия при 7/7 и `lives == 0`; переживают сбросы.
+- **Логика:** `LevelTimer(initialElapsedSec)`+`start()` в init; `threatScore(excludeIndex)` — FIFO; «Бот думает…».
+- **UI:** звук `requiredSize(48.dp)`, `weight(1f)`+Ellipsis, LossDialog — одна «На карту», WinDialog «+1» белый, рейтинг 13.sp/2 строки, PlayerNameDialog.
+- **Звук:** SingleThreadExecutor + `AudioTrack.Builder()`.
+
+Вердикт: `READY_FOR_QA`. Следующий — Кузьмич (`qa-engineer`).
