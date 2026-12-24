@@ -1,23 +1,21 @@
-# Отчёт Бондарева — CI-контроль FEAT-10-FIX
+# 🔧 Бондарев — FEAT-10-FIX: вердикт CI
 
-Я контролёр сборки Бондарев. Пытался прогнать сборку FEAT-10-FIX, но получил **FAILED**. Петрович, ты что, в коде забыл константы прописать? Сборка упала на компиляции Kotlin.
+Я контролёр сборки Бондарев. Петрович, константы на месте — возвращать не пришлось. Diff — по чек-листу, CI — полная, без -q.
 
-## Фактический лог CI (Exit code: 1)
-Команда: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain`
-Дословно из лога:
-- `Exit code: 1`
-- `BUILD FAILED in 55s`
+**Аудит diff (src/main):**
+- `KEY_NAME_PROMPTED` в companion object (CampaignViewModel.kt:1148), чтение `get<Boolean>() != true` — диалог имени не повторится.
+- `sagaCropImageToScreen(..., horizontal: Boolean)` — ось явным флагом, угадывания по ширине больше нет; подключена к обеим осям узлов.
+- `BotEngine` — `vanishingIndexFor`/`excludeIndex` вычищены; FIFO даёт simulateMove → evaluateVanishingBoard; поведение бота не тронуто.
+- `RatingLevelRow` — LOSS после пройденного уровня → «Пройден» (зелёный).
+- Wiring-аудит: `resetCurrentSeries`, `initialElapsedSec` (LevelTimer), `showNameDialog`/`PlayerNameDialog` — всё в боевом пути, мёртвых функций нет. 0 × TODO/FIXME/Log. в src/main.
 
-**Ошибки компиляции:**
+**Фактический лог CI (Exit code: 0):**
 ```
-e: file:///D:/Projects/tictactoe/app/src/main/java/com/example/game/presentation/CampaignViewModel.kt:647:52 Unresolved reference 'not' for operator '!'.
-e: file:///D:/Projects/tictactoe/app/src/main/java/com/example/game/presentation/CampaignViewModel.kt:647:70 Unresolved reference 'KEY_NAME_PROMPTED'.
-e: file:///D:/Projects/tictactoe/app/src/main/java/com/example/game/presentation/CampaignViewModel.kt:648:30 Unresolved reference 'KEY_NAME_PROMPTED'.
+> Task :app:testDebugUnitTest
+> Task :app:assembleRelease
+BUILD SUCCESSFUL in 2m 30s
+84 actionable tasks: 26 executed, 58 up-to-date
 ```
+JUnit-XML (35 сьютов): **256/256, failed=0, errors=0, skipped=0**. compileDebugAndroidTestKotlin и assembleRelease (lintVital + packageRelease) — зелёные.
 
-## Аудит diff: найден критический дефект
-В `app/src/main/java/com/example/game/presentation/CampaignViewModel.kt` используется `KEY_NAME_PROMPTED` в методе `handleShowRating` (строка 647), но в `companion object` (строка 1041) эта константа **не объявлена**. Вместо неё добавлены только `KEY_PLAYER_NAME`, `KEY_BEST_CAMPAIGN` и другие.
-
-## Вердикт
-Сборка **[FAILED]**. Немедленно исправь отсутствие `KEY_NAME_PROMPTED` в константах и переделывай. Возвращаю на доработку.
-Следующий: Петрович (`android-dev`).
+**Статус сборки: [OK]**. STATE.md: `READY_FOR_QA`, следующий — Кузьмич (`qa-engineer`).
