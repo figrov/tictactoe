@@ -12,23 +12,18 @@
   },
   "agent": {
     "delivarable-man": {
-      "model": "modelscopeai/Qwen/Qwen3.8-27B",
-      "steps": 35
+      "steps": 30
     },
     "game-analyst": {
-      "model": "modelscopeai/Qwen/Qwen4-35B-A3B",
-      "steps": 25
+      "steps": 15
     },
     "android-dev": {
-      "model": "modelscopeai/Qwen/Qwen4-35B-A3B",
-      "steps": 40
+      "steps": 30
     },
     "build-controller": {
-      "model": "modelscopeai/Qwen/Qwen3.8-27B",
-      "steps": 12
+      "steps": 20
     },
     "qa-engineer": {
-      "model": "modelscopeai/Qwen/Qwen4-35B-A3B",
       "steps": 30
     }
   }
