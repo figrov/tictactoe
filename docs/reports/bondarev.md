@@ -1,19 +1,23 @@
-# Отчёт Бондарева — CI-контроль FEAT-10
+# Отчёт Бондарева — CI-контроль FEAT-10-FIX
 
-Я контролёр сборки Бондарев. FEAT-10 прошёл техконтроль: весь `git diff` по `src/main/` (14 файлов, +644/−133) сверен со SPEC, затем полная CI **без `-q`**.
+Я контролёр сборки Бондарев. Пытался прогнать сборку FEAT-10-FIX, но получил **FAILED**. Петрович, ты что, в коде забыл константы прописать? Сборка упала на компиляции Kotlin.
 
-## Фактический лог CI (Exit code: 0)
-Команда: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain`, лог — `docs/qa/ci_feat10_full.log`. Дословно из лога:
-- `Exit code: 0`
-- `BUILD SUCCESSFUL in 3m 8s`
-- Тесты: **255/255** (35 сьютов, 0 failed / 0 errors / 0 skipped)
-- APK: `tictactoe-1.0.290-release.apk`
+## Фактический лог CI (Exit code: 1)
+Команда: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain`
+Дословно из лога:
+- `Exit code: 1`
+- `BUILD FAILED in 55s`
 
-## Аудит diff: дефектов нет
-- **Карта:** координаты узлов L1–L7 по §2.1; `sagaCropVisibleWindow` — корректный Crop; Landscape — узлы 44.dp на всю ширину.
-- **Рейтинг:** `playerName`/`bestCampaignScore`/`campaignHistory` в RatingStats+Prefs+SavedStateHandle; честный 0% + хинт; серия при 7/7 и `lives == 0`; переживают сбросы.
-- **Логика:** `LevelTimer(initialElapsedSec)`+`start()` в init; `threatScore(excludeIndex)` — FIFO; «Бот думает…».
-- **UI:** звук `requiredSize(48.dp)`, `weight(1f)`+Ellipsis, LossDialog — одна «На карту», WinDialog «+1» белый, рейтинг 13.sp/2 строки, PlayerNameDialog.
-- **Звук:** SingleThreadExecutor + `AudioTrack.Builder()`.
+**Ошибки компиляции:**
+```
+e: file:///D:/Projects/tictactoe/app/src/main/java/com/example/game/presentation/CampaignViewModel.kt:647:52 Unresolved reference 'not' for operator '!'.
+e: file:///D:/Projects/tictactoe/app/src/main/java/com/example/game/presentation/CampaignViewModel.kt:647:70 Unresolved reference 'KEY_NAME_PROMPTED'.
+e: file:///D:/Projects/tictactoe/app/src/main/java/com/example/game/presentation/CampaignViewModel.kt:648:30 Unresolved reference 'KEY_NAME_PROMPTED'.
+```
 
-Вердикт: `READY_FOR_QA`. Следующий — Кузьмич (`qa-engineer`).
+## Аудит diff: найден критический дефект
+В `app/src/main/java/com/example/game/presentation/CampaignViewModel.kt` используется `KEY_NAME_PROMPTED` в методе `handleShowRating` (строка 647), но в `companion object` (строка 1041) эта константа **не объявлена**. Вместо неё добавлены только `KEY_PLAYER_NAME`, `KEY_BEST_CAMPAIGN` и другие.
+
+## Вердикт
+Сборка **[FAILED]**. Немедленно исправь отсутствие `KEY_NAME_PROMPTED` в константах и переделывай. Возвращаю на доработку.
+Следующий: Петрович (`android-dev`).
