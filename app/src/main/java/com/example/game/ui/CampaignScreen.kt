@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,14 +51,19 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.shadow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +90,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -164,6 +172,10 @@ fun CampaignContent(
             if (state.showRatingScreen) {
                 RatingModalOverlay(state = state, onIntent = onIntent)
             }
+            // FEAT-10 (SPEC §3.1): диалог «Как тебя зовут?» — при первом входе в рейтинг
+            if (state.showNameDialog) {
+                PlayerNameDialog(onIntent = onIntent)
+            }
         }
     }
 }
@@ -177,40 +189,69 @@ fun CampaignMapScreen(
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // FEAT-09 (SPEC §3.1): bg_saga_map — ContentScale.Crop и ВЕСЬ экран.
-        // Чёрных полос больше нет ни в Portrait, ни в Landscape.
-        Image(
-            painter = painterResource(id = com.example.game.R.drawable.bg_saga_map),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        // Декоративный тонировочный оверлей для контраста узлов — НЕ перехватывает клики
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0x33101820))
-        )
-
         if (isLandscape) {
-            // AC-06 (FEAT-08, SPEC §5.3): Landscape — карта в левой зоне, «Играть» в ПРАВОЙ колонке.
-            // FEAT-09 (SPEC §3.1): узлы опущены на 56.dp — верхний HUD не перекрывает домик и L7.
-            Row(
+            // FEAT-10-FIX (SPEC §2.2): квадратная сцена карты = fillMaxHeight × aspectRatio(1) с
+            // ContentScale.Fit — bg_saga_map виден ЦЕЛИКОМ, узлы (40.dp) строго внутри квадрата.
+            // Вокруг квадрата — та же карта, размытая и затемнённая (анти-«чёрные полосы»).
+            // Декоративные слои клики не перехватывают.
+            val sagaPainter = painterResource(id = com.example.game.R.drawable.bg_saga_map)
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = sagaPainter,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .aspectRatio(1f)
+                        .graphicsLayer { alpha = 0.35f }
+                        .blur(18.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .aspectRatio(1f)
+                        .background(Color(0x66000000))
+                )
+                Image(
+                    painter = sagaPainter,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .aspectRatio(1f)
+                )
+            }
+
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding(),
-                verticalAlignment = Alignment.CenterVertically
+                contentAlignment = Alignment.Center
             ) {
+                // FEAT-10-FIX: контейнер = тот же квадрат, что и фон карты, поэтому доли координат
+                // узлов L1–L7 ложатся на пиксели квадрата 1:1 — «куча» в колонку невозможна.
                 BoxWithConstraints(
                     modifier = Modifier
-                        .weight(1f)
                         .fillMaxHeight()
-                        .padding(top = 56.dp),
-                    contentAlignment = Alignment.Center
+                        .aspectRatio(1f)
                 ) {
-                    CampaignLevelNodes(state, onIntent)
+                    // FEAT-10-FIX (SPEC §2.2): узлы 40.dp в Landscape — не перекрывают друг друга
+                    CampaignLevelNodes(state, onIntent, nodeSize = 40.dp)
                 }
+            }
+            // AC-06 (FEAT-08, SPEC §5.3): «Играть» — оверлей в ПРАВОЙ колонке (176.dp).
+            // Максимальная x-координата узла L4 = 0.63 квадрата — под колонку не налезает.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                contentAlignment = Alignment.CenterEnd
+            ) {
                 Column(
                     modifier = Modifier
                         .width(176.dp)
@@ -222,8 +263,29 @@ fun CampaignMapScreen(
                 }
             }
         } else {
-            // FEAT-09 (SPEC §3.1): Portrait — узлы долями ЭКРАНА (crop-фон заполняет всё),
-            // координаты пересчитаны в безопасную центральную полосу видимости.
+            // FEAT-10-FIX (SPEC §2.1): Portrait — ContentScale.Crop на весь экран.
+            val sagaPainter = painterResource(id = com.example.game.R.drawable.bg_saga_map)
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = sagaPainter,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                // Декоративный тонировочный оверлей для контраста узлов — НЕ перехватывает клики
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x33101820))
+                )
+            }
+
+            // FEAT-10-FIX: контейнер узлов = весь экран (Crop-фон заполняет его полностью),
+            // screenX/Y считаются через Crop-арифметику (scale = max(W,H)/1024, центрированный
+            // offset) — узлы стоят ровно на тропинке картинки.
             BoxWithConstraints(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -318,6 +380,8 @@ fun CampaignMapScreen(
 /**
  * FEAT-09 (SPEC §7.3): кнопка вкл/выкл звука в HUD — контрастная подложка, ≥ 48.dp,
  * иконка динамика со звуком / с чёртом. Декоративных оверлеев не имеет — клики не блокирует.
+ * FEAT-10 (SPEC §5.1): [requiredSize] вместо size — родительский Row не сжимает кнопку
+ * в узкую полоску при нехватке места: зона нажатия всегда 48×48.dp.
  */
 @Composable
 private fun SoundToggleHudButton(
@@ -330,7 +394,7 @@ private fun SoundToggleHudButton(
     val scale by animateFloatAsState(targetValue = if (pressed) 0.96f else 1f, label = "sound_btn_scale")
     Box(
         modifier = Modifier
-            .size(48.dp)
+            .requiredSize(48.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(
                 if (soundEnabled) AccentBlue.copy(alpha = 0.18f)
@@ -469,10 +533,51 @@ private fun RatingHudButton(
     }
 }
 
+// FEAT-10-FIX (SPEC §2.1): исходный размер bg_saga_map (квадрат 1024×1024)
+internal const val SAGA_MAP_IMAGE_SIZE = 1024
+
+/**
+ * FEAT-10-FIX: чистая арифметика ContentScale.Crop без Android-зависимостей.
+ *
+ * Crop масштабирует картинку (SAGA_MAP_IMAGE_SIZE×SAGA_MAP_IMAGE_SIZE) по
+ * scale = max(W, H) / 1024 и центрирует её: смещение scaled-изображения
+ * относительно контейнера = (W − scaledW)/2 по X и (H − scaledH)/2 по Y.
+ * Хелпер экспонируется для юнит-тестов (детерминизм без Compose).
+ */
+internal fun sagaCropOffset(containerWidthPx: Int, containerHeightPx: Int): Pair<Float, Float> {
+    val scale = maxOf(containerWidthPx, containerHeightPx).toFloat() / SAGA_MAP_IMAGE_SIZE
+    val scaledSize = SAGA_MAP_IMAGE_SIZE * scale
+    return ((containerWidthPx - scaledSize) / 2f) to ((containerHeightPx - scaledSize) / 2f)
+}
+
+/**
+ * FEAT-10-FIX: доля координаты изображения (0..1) → пиксели контейнера при ContentScale.Crop.
+ *
+ * screen = imageFraction × 1024 × scale + offset оси, где offset = (размер оси − scaledSize)/2.
+ * Бывшая версия угадывала ось сравнением imageAxisPx == containerWidthPx — для неквадратных
+ * контейнеров (1080×2400 и т.п.) это всегда давало неверную ось и съезд узлов с тропинки.
+ * Ось теперь передаётся явно флагом [horizontal].
+ */
+internal fun sagaCropImageToScreen(
+    imageFraction: Float,
+    containerWidthPx: Int,
+    containerHeightPx: Int,
+    horizontal: Boolean
+): Float {
+    val scale = maxOf(containerWidthPx, containerHeightPx).toFloat() / SAGA_MAP_IMAGE_SIZE
+    val scaledSize = SAGA_MAP_IMAGE_SIZE * scale
+    val axisSize = if (horizontal) containerWidthPx else containerHeightPx
+    val axisOffset = (axisSize - scaledSize) / 2f
+    return imageFraction * SAGA_MAP_IMAGE_SIZE * scale + axisOffset
+}
+
 @Composable
 fun CampaignLevelNodes(
     state: CampaignUiState,
-    onIntent: (UiIntent) -> Unit
+    onIntent: (UiIntent) -> Unit,
+    // FEAT-10-FIX (SPEC §2.2): в Landscape узлы 40.dp — 7 узлов строго внутри
+    // квадратного контейнера 1:1 без наложений; Portrait — 56.dp
+    nodeSize: Dp = 56.dp
 ) {
     val campaign = state.campaignState
     fun isCurrent(level: Int): Boolean =
@@ -483,9 +588,13 @@ fun CampaignLevelNodes(
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize()
     ) {
-        // FEAT-09 (SPEC §3.1): координаты пересчитаны под ContentScale.Crop — все узлы в безопасной
-        // центральной полосе видимости (x ∈ [0.27..0.73]), плавная S-тропа снизу вверх.
-        // Узлы 6 (0.33, 0.28) и 7 (0.55, 0.19) разнесены — больше не слипаются.
+        // FEAT-10-FIX (SPEC §2.1): координаты L1–L7 — доли ORIGINAL-изображения
+        // bg_saga_map (1024×1024). Portrait-контейнер = весь экран, на котором
+        // картинка отрисована ContentScale.Crop: screenX/Y пересчитываются через
+        // Crop-арифметику (scale = max(W,H)/1024 + центрированный offset) —
+        // узлы стоят ровно на тропинке картинки.
+        val containerW = maxWidth
+        val containerH = maxHeight
         val positions = listOf(
             Triple(1, 0.50f, 0.78f),
             Triple(2, 0.36f, 0.66f),
@@ -500,18 +609,24 @@ fun CampaignLevelNodes(
             UiTags.LEVEL_NODE_4, UiTags.LEVEL_NODE_5, UiTags.LEVEL_NODE_6,
             UiTags.LEVEL_NODE_7
         )
+        val density = LocalDensity.current
+        val halfNode = nodeSize / 2
         positions.forEachIndexed { idx, (number, px, py) ->
+            val screenX = with(density) {
+                sagaCropImageToScreen(px, containerW.roundToPx(), containerH.roundToPx(), horizontal = true).toDp()
+            }
+            val screenY = with(density) {
+                sagaCropImageToScreen(py, containerW.roundToPx(), containerH.roundToPx(), horizontal = false).toDp()
+            }
             CampaignLevelNode(
                 levelNumber = number,
                 isActive = isCurrent(number),
                 isCompleted = campaign.completedLevels.contains(number),
                 position = Pair(px, py),
                 onClick = { if (isCurrent(number)) onIntent(UiIntent.CampaignLevelSelect(number)) },
+                nodeSize = nodeSize,
                 modifier = Modifier
-                    .offset(
-                        x = (maxWidth * px - 28.dp),
-                        y = (maxHeight * py - 28.dp)
-                    )
+                    .offset(x = screenX - halfNode, y = screenY - halfNode)
                     .testTag(tags[idx])
             )
         }
@@ -525,11 +640,13 @@ fun CampaignLevelNode(
     isCompleted: Boolean,
     position: Pair<Float, Float>,
     onClick: () -> Unit,
+    // FEAT-10 (SPEC §2.2): 56.dp в Portrait, 44.dp в Landscape — иконки/шрифт масштабируются
+    nodeSize: Dp = 56.dp,
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(
         modifier = modifier
-            .size(56.dp)
+            .size(nodeSize)
             .clickable(
                 enabled = isActive,
                 onClick = onClick
@@ -539,7 +656,7 @@ fun CampaignLevelNode(
         // Background circle with border
         Box(
             modifier = Modifier
-                .size(56.dp)
+                .size(nodeSize)
                 .background(
                     color = when {
                         isCompleted -> Color(0xFF4FC3F7) // Blue for completed
@@ -561,7 +678,7 @@ fun CampaignLevelNode(
                     Image(
                         painter = painterResource(id = com.example.game.R.drawable.ic_saga_check),
                         contentDescription = "Уровень пройден",
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(nodeSize * 0.57f)
                     )
                 }
                 !isActive -> {
@@ -569,7 +686,7 @@ fun CampaignLevelNode(
                     Image(
                         painter = painterResource(id = com.example.game.R.drawable.ic_saga_lock),
                         contentDescription = "Уровень заблокирован",
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(nodeSize * 0.43f)
                     )
                 }
                 else -> {
@@ -577,7 +694,7 @@ fun CampaignLevelNode(
                     Text(
                         text = levelNumber.toString(),
                         color = Color.Black,
-                        fontSize = 22.sp,
+                        fontSize = (nodeSize.value * 0.4f).sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -743,7 +860,8 @@ fun GameBoardSection(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        GameHudCard(state, onIntent)
+                        // FEAT-10 (SPEC §5.1): в Landscape правая колонка узкая — краткий формат HUD
+                        GameHudCard(state, onIntent, compact = true)
                         Spacer(modifier = Modifier.height(12.dp))
                         GameStatusBlock(state)
                         if (state.boardSide >= PAN_MIN_SIDE) {
@@ -844,7 +962,13 @@ fun GameBoardSection(
 }
 
 @Composable
-private fun GameHudCard(state: CampaignUiState, onIntent: (UiIntent) -> Unit) {
+private fun GameHudCard(
+    state: CampaignUiState,
+    onIntent: (UiIntent) -> Unit,
+    // FEAT-10 (SPEC §5.1): compact = сокращённый формат «Ур. N • Краткое название»
+    // (Landscape и тесные строки) — текст не выталкивает жизни/звук
+    compact: Boolean = false
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -886,17 +1010,20 @@ private fun GameHudCard(state: CampaignUiState, onIntent: (UiIntent) -> Unit) {
                     )
                 }
             }
-            Spacer(modifier = Modifier.weight(1f))
+            // FEAT-10 (SPEC §5.1): levelInfoText — weight(1f): забирает остаток ширины,
+            // maxLines=1 + Ellipsis; правые элементы (звук) никогда не выталкиваются
             Text(
-                text = state.levelInfoText,
+                text = if (compact) state.levelInfoShortText else state.levelInfoText,
                 color = SecondaryText,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag(UiTags.HUD_LEVEL_INFO)
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(UiTags.HUD_LEVEL_INFO)
             )
-            // FEAT-09 (SPEC §7.3): тумблер звука в игровом HUD — ≥ 48.dp
+            // FEAT-09 (SPEC §7.3) + FEAT-10 (SPEC §5.1): тумблер звука в игровом HUD — requiredSize 48.dp
             SoundToggleHudButton(
                 soundEnabled = state.soundEnabled,
                 onClick = { onIntent(UiIntent.ToggleSound) }
@@ -1451,8 +1578,10 @@ fun WinDialog(
                         modifier = Modifier.size(26.dp)
                     )
                     Text(
+                        // FEAT-10 (SPEC §5.2): «+1» — белый (контраст на полупрозрачной плашке);
+                        // красным остаётся ТОЛЬКО сердце
                         text = "+1",
-                        color = WinRed,
+                        color = Color.White,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -1560,11 +1689,13 @@ fun LossDialog(
             }
             Spacer(modifier = Modifier.height(if (isLandscape) 10.dp else 16.dp))
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (canRematch) {
+            // FEAT-10 (SPEC §5.2): при canRematch == false (lives == 0) — ОДНА широкая кнопка
+            // «На карту». Серый пустой Box-заглушка на месте «Заново» УДАЛЁН (anti-ui-slop).
+            if (canRematch) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     PressableButton(
                         text = "Заново",
                         onClick = { onIntent(UiIntent.Rematch) },
@@ -1574,24 +1705,23 @@ fun LossDialog(
                         containerColor = AccentYellow,
                         contentColor = BgDark
                     )
-                } else {
-                    // Placeholder for disabled button
-                    Box(
+                    PressableButton(
+                        text = "На карту",
+                        onClick = { onIntent(UiIntent.CampaignBackToMap) },
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
-                            .background(
-                                color = Color.Gray.copy(alpha = 0.5f),
-                                shape = RoundedCornerShape(14.dp)
-                            )
+                            .testTag(UiTags.BTN_TO_MAP), // AC-B2
+                        containerColor = Color(0xFF757575),
+                        contentColor = Color.White
                     )
                 }
-
+            } else {
                 PressableButton(
                     text = "На карту",
                     onClick = { onIntent(UiIntent.CampaignBackToMap) },
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .testTag(UiTags.BTN_TO_MAP), // AC-B2
                     containerColor = Color(0xFF757575),
@@ -1723,6 +1853,99 @@ fun FinalScreen(
 }
 
 /**
+ * FEAT-10 (SPEC §3.1): диалог «Как тебя зовут?» — показывается при ПЕРВОМ входе в рейтинг,
+ * если имя ещё не задано в RatingStorage. TextField + «Сохранить» / «Пропустить»
+ * (дефолт «Игрок»). Scrim блокирует клики как у других модалок; имя переживает
+ * перезапуск (SharedPreferences) и поворот (SavedStateHandle).
+ */
+@Composable
+fun PlayerNameDialog(
+    onIntent: (UiIntent) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    val scrimInteraction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xB8000000))
+            .clickable(
+                interactionSource = scrimInteraction,
+                indication = null,
+                enabled = true
+            ) {},
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            modifier = Modifier
+                .wrapContentSize()
+                .padding(24.dp)
+                .testTag(UiTags.DIALOG_PLAYER_NAME),
+            colors = CardDefaults.cardColors(containerColor = Color(0xF21C2733)),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(2.dp, AccentBlue.copy(alpha = 0.55f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(24.dp)
+                    .widthIn(min = 280.dp, max = 360.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Как тебя зовут?",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Имя появится в заголовке рейтинга. Пустое поле — будет «Игрок».",
+                    color = SecondaryText,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Имя") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentBlue,
+                        focusedLabelColor = AccentBlue,
+                        cursorColor = AccentBlue
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(UiTags.INPUT_PLAYER_NAME)
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                PressableButton(
+                    text = "Сохранить",
+                    onClick = { onIntent(UiIntent.SavePlayerName(name)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag(UiTags.BTN_SAVE_NAME),
+                    containerColor = AccentYellow,
+                    contentColor = BgDark
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                PressableOutlinedButton(
+                    text = "Пропустить",
+                    onClick = { onIntent(UiIntent.SkipPlayerName) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag(UiTags.BTN_SKIP_NAME),
+                    color = AccentBlue
+                )
+            }
+        }
+    }
+}
+
+/**
  * FEAT-08 (SPEC §4.1): модалка «Рейтинг кампании» — общий рейтинг крупно, процентиль,
  * список уровней 1–7 (время + статус), счётчик побед/поражений/ничьих и саркастичная цитата.
  * Scrim реально блокирует клики (как у игровых диалогов), контент скроллится на маленьких экранах.
@@ -1761,7 +1984,8 @@ fun RatingModalOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Рейтинг кампании",
+                    // FEAT-10 (SPEC §3.1): персональный заголовок «Рейтинг: [Имя]»
+                    text = state.ratingTitleText,
                     color = Color.White,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold
@@ -1774,6 +1998,8 @@ fun RatingModalOverlay(
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.testTag(UiTags.RATING_SCORE)
                 )
+                // FEAT-10 (SPEC §3.2): честный 0% — при нулевом счёте процентиль «0%»
+                // и приглашение сыграть первую партию вместо демотивирующего «Вы лучше 5%»
                 Text(
                     text = state.ratingPercentileText,
                     color = AccentBlue,
@@ -1781,7 +2007,38 @@ fun RatingModalOverlay(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag(UiTags.RATING_PERCENTILE)
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                val honestHint = state.ratingHonestHint
+                if (honestHint != null) {
+                    Text(
+                        text = honestHint,
+                        color = SecondaryText,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                // FEAT-10 (SPEC §3.3): текущая серия vs лучший рекорд + история завершённых серий
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Лучший рекорд: ${state.bestCampaignScoreText}",
+                    color = TrophyGold,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag(UiTags.RATING_BEST_RECORD)
+                )
+                val historyText = state.campaignHistoryText
+                if (historyText.isNotBlank()) {
+                    Text(
+                        text = "История серий: $historyText",
+                        color = SecondaryText,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .testTag(UiTags.RATING_HISTORY)
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // Список уровней 1–7: время прохождения + статус
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -1835,12 +2092,16 @@ private fun RatingLevelRow(
     val levelInfo = remember(levelNumber) { com.example.game.domain.engine.CampaignEngine.getLevelInfo(levelNumber) }
     val timeSec = state.rating.levelTimesSec[levelNumber]
     val result = state.campaignState.levelScores[levelNumber]
+    // FEAT-10-FIX: уровень уже принес очки в этой серии (levelBestScores), но ПОСЛЕДНЯЯ попытка —
+    // LOSS → показываем «Пройден» (прогресс не потерян), а не демотивирующее «Поражение».
+    val previouslyCleared = state.rating.levelBestScores.containsKey(levelNumber)
     val timeText = if (timeSec != null) CampaignUiState.formatStopwatch(timeSec) else "—"
-    val (resultText, resultColor) = when (result) {
-        com.example.game.domain.model.LevelResult.WIN -> "Победа" to StatusGreen
-        com.example.game.domain.model.LevelResult.LOSS -> "Поражение" to WinRed
-        com.example.game.domain.model.LevelResult.DRAW -> "Ничья" to StatusAmber
-        null -> "—" to SecondaryText
+    val (resultText, resultColor) = when {
+        result == com.example.game.domain.model.LevelResult.WIN -> "Победа" to StatusGreen
+        result == com.example.game.domain.model.LevelResult.LOSS && previouslyCleared -> "Пройден" to StatusGreen
+        result == com.example.game.domain.model.LevelResult.LOSS -> "Поражение" to WinRed
+        result == com.example.game.domain.model.LevelResult.DRAW -> "Ничья" to StatusAmber
+        else -> "—" to SecondaryText
     }
     Row(
         modifier = Modifier
@@ -1848,11 +2109,13 @@ private fun RatingLevelRow(
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // FEAT-10 (SPEC §5.3): 13.sp + перенос до 2 строк — названия уровней
+        // не обрезаются на полуслове («Бесконечное поле (Гомоку» больше не позор»)
         Text(
             text = "Ур. $levelNumber • ${levelInfo.name}",
             color = Color.White,
-            fontSize = 14.sp,
-            maxLines = 1,
+            fontSize = 13.sp,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
@@ -1860,14 +2123,14 @@ private fun RatingLevelRow(
         Text(
             text = timeText,
             color = SecondaryText,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = resultText,
             color = resultColor,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold
         )
     }

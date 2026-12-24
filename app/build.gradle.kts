@@ -1,3 +1,7 @@
+import java.awt.Image
+import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -122,7 +126,7 @@ abstract class UpdateDocsScreensTask : DefaultTask() {
         }
         val inDir = snapshotsDir.orNull?.asFile
         if (inDir != null && inDir.exists()) {
-            // Копируем ключевые скриншоты активной фичи (FEAT-06 + FEAT-07 Гомоку + FEAT-08 рейтинг/кубки).
+            // Копируем ключевые скриншоты активной фичи (FEAT-06…FEAT-09 + FEAT-10 hotfix/polish).
             // Регрессионные скриншоты (RegressionSnapshotsTest) в docs/screens/ не попадают.
             inDir.listFiles()
                 ?.filter {
@@ -130,11 +134,26 @@ abstract class UpdateDocsScreensTask : DefaultTask() {
                         it.name.contains("feat06_") ||
                             it.name.contains("feat07_") ||
                             it.name.contains("feat08_") ||
-                              it.name.contains("feat09_")
+                            it.name.contains("feat09_") ||
+                            it.name.contains("feat10_")
                         )
                 }
                 ?.forEach { png ->
-                    png.copyTo(File(outDir, png.name), overwrite = true)
+                    val src = ImageIO.read(png)
+                    if (src != null) {
+                        val maxSide = 480
+                        val scale = minOf(1.0, maxSide.toDouble() / maxOf(src.width, src.height))
+                        val w = (src.width * scale).toInt().coerceAtLeast(1)
+                        val h = (src.height * scale).toInt().coerceAtLeast(1)
+                        val scaled = src.getScaledInstance(w, h, Image.SCALE_SMOOTH)
+                        val outImg = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
+                        val g = outImg.createGraphics()
+                        g.drawImage(scaled, 0, 0, null)
+                        g.dispose()
+                        ImageIO.write(outImg, "png", File(outDir, png.name))
+                    } else {
+                        png.copyTo(File(outDir, png.name), overwrite = true)
+                    }
                 }
         }
     }

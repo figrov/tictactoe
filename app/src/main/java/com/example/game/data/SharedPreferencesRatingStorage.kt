@@ -35,7 +35,14 @@ class SharedPreferencesRatingStorage(context: Context) : RatingStorage {
             xWins = prefs.getInt(KEY_X_WINS, 0),
             oWins = prefs.getInt(KEY_O_WINS, 0),
             draws = prefs.getInt(KEY_DRAWS, 0),
-            lastShownIndices = lastShown
+            lastShownIndices = lastShown,
+            // FEAT-10 (SPEC §3.1/§3.3): имя игрока, лучший рекорд и история серий —
+            // переживают полный перезапуск приложения
+            playerName = prefs.getString(KEY_PLAYER_NAME, "") ?: "",
+            bestCampaignScore = prefs.getInt(KEY_BEST_CAMPAIGN, 0),
+            campaignHistory = (prefs.getString(KEY_CAMPAIGN_HISTORY, "") ?: "")
+                .split(",")
+                .mapNotNull { it.trim().toIntOrNull() }
         )
     }
 
@@ -54,6 +61,9 @@ class SharedPreferencesRatingStorage(context: Context) : RatingStorage {
             .putInt(KEY_O_WINS, stats.oWins)
             .putInt(KEY_DRAWS, stats.draws)
             .putString(KEY_LAST_SHOWN, stats.lastShownIndices.joinToString(","))
+            .putString(KEY_PLAYER_NAME, stats.playerName)
+            .putInt(KEY_BEST_CAMPAIGN, stats.bestCampaignScore)
+            .putString(KEY_CAMPAIGN_HISTORY, stats.campaignHistory.joinToString(","))
             .apply()
     }
 
@@ -81,5 +91,9 @@ class SharedPreferencesRatingStorage(context: Context) : RatingStorage {
         private const val KEY_O_WINS = "rating.oWins"
         private const val KEY_DRAWS = "rating.draws"
         private const val KEY_LAST_SHOWN = "rating.lastShownIndices"
+        // FEAT-10 (SPEC §3.1/§3.3)
+        private const val KEY_PLAYER_NAME = "rating.playerName"
+        private const val KEY_BEST_CAMPAIGN = "rating.bestCampaignScore"
+        private const val KEY_CAMPAIGN_HISTORY = "rating.campaignHistory"
     }
 }

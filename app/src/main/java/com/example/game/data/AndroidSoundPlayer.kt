@@ -1,10 +1,11 @@
 package com.example.game.data
 
+import android.media.AudioAttributes
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioTrack
 import com.example.game.domain.audio.SoundEvent
 import com.example.game.domain.audio.SoundPlayer
+import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -15,12 +16,21 @@ import kotlin.math.sin
  * Каждый тон — синусоида с ADSR-огибающей (плавно, без щелчков); «свуш» — затухающий
  * шум с.lowpass-сглаживанием; аккорды/фанфары — суммы/последовательности тонов.
  * Любая ошибка аудиоустройства гасится вызывающей стороной (SoundManager.play).
+ *
+ * FEAT-10 (SPEC §5.4): единый executor (SingleThreadExecutor) вместо нового
+ * Thread на каждый звук — без джангла потоков при серии кликов; AudioTrack строится через
+ * [AudioTrack.Builder] (API 26+, minSdk проекта = 26), deprecated-конструктор не используется.
  */
 class AndroidSoundPlayer : SoundPlayer {
 
+    private val executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "sound-player").apply { isDaemon = true }
+    }
+
     override fun play(event: SoundEvent) {
         val sampleRate = SAMPLE_RATE
-        // Каждый звук — отдельная короткая буферизация в background-потоке, чтобы не блокировать UI
+        // Каждый звук — короткая буферизация в background-потоке единого executor'а,
+        // чтобы не блокировать UI и не плодить потоки на каждый клик
         val samples: DoubleArray = when (event) {
             SoundEvent.CLICK_X -> sineTone(TONE_X_HZ, CLICK_MS, sampleRate)
             SoundEvent.CLICK_O -> sineTone(TONE_O_HZ, CLICK_MS, sampleRate)
@@ -30,21 +40,31 @@ class AndroidSoundPlayer : SoundPlayer {
             SoundEvent.GAME_LOSS -> chord(gameLossChordHz(), GAME_LOSS_MS, sampleRate)
             SoundEvent.L7_FINALE -> fanfare(sampleRate)
         }
-        Thread {
+        executor.execute {
             runCatching {
                 val minBuffer = AudioTrack.getMinBufferSize(
                     sampleRate,
                     AudioFormat.CHANNEL_OUT_MONO,
                     AudioFormat.ENCODING_PCM_16BIT
                 )
-                val track = AudioTrack(
-                    AudioManager.STREAM_MUSIC,
-                    sampleRate,
-                    AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    maxOf(minBuffer, samples.size * 2),
-                    AudioTrack.MODE_STREAM
-                )
+                // FEAT-10 (SPEC §5.4): AudioTrack.Builder вместо deprecated-конструктора
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(maxOf(minBuffer, samples.size * 2))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
                 try {
                     val pcm = ShortArray(samples.size) { i ->
                         (samples[i] * Short.MAX_VALUE).toInt().coerceIn(-Short.MAX_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
@@ -57,7 +77,7 @@ class AndroidSoundPlayer : SoundPlayer {
                     runCatching { track.stop(); track.release() }
                 }
             }
-        }.start()
+        }
     }
 
     private fun sineTone(freqHz: Double, durationMs: Int, sampleRate: Int): DoubleArray {

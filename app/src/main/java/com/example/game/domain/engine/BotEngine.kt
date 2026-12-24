@@ -86,6 +86,10 @@ class BotEngine(
         }
         if (candidates.isEmpty()) return null
 
+        // FEAT-10 (SPEC §4.2): FIFO-угрозы обеспечиваются simulateMove → evaluateVanishingBoard:
+        // старейшая фигура side уже снята с доски в симулируемом состоянии, поэтому threatScore
+        // автоматически не строит угроз из исчезнувших линий (отдельный excludeIndex не нужен).
+
         // Приоритет 3: создание вилки / открытой пред-победной линии
         var bestCreate: Int? = null
         var bestCreateScore = 0
@@ -121,9 +125,15 @@ class BotEngine(
      * - число немедленных победных клеток (вилка = ≥2, вес 1000 каждая);
      * - число линий с winCondition−1 своими и пустой клеткой (пред-победная, вес 100);
      * - число открытых пред-пред-победных линий winCondition−2 с двумя пустыми (вес 20).
-     * Линии — из кэша WinLines; FIFO уже применён вызывающей стороной через simulateMove.
+     * Линии — из кэша WinLines; FIFO уже применён вызывающей стороной через simulateMove
+     * (FEAT-10 SPEC §4.2): исчезающая фигура отсутствует на входной доске, и её линии
+     * не попадают в оценку.
      */
-    private fun threatScore(board: List<CellState>, player: Player, winCondition: Int): Int {
+    private fun threatScore(
+        board: List<CellState>,
+        player: Player,
+        winCondition: Int
+    ): Int {
         val own = CellState.fromPlayer(player)
         val opponentCell = CellState.fromPlayer(player.opponent())
         val lines = WinLines.cachedWinLines(board.size, winCondition)

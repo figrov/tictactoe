@@ -50,6 +50,11 @@ sealed class UiIntent {
 
     // FEAT-09 (SPEC §7.3): тумблер звука (HUD карты и игрового экрана)
     object ToggleSound : UiIntent()
+
+    // FEAT-10 (SPEC §3.1): имя игрока — сохранение из диалога «Как тебя зовут?»
+    // (пустой/пробельный ввод → дефолт «Игрок») и пропуск диалога
+    data class SavePlayerName(val name: String) : UiIntent()
+    object SkipPlayerName : UiIntent()
 }
 
 enum class GameScreen {
@@ -100,7 +105,9 @@ data class CampaignUiState(
     // Сколько ходов сделал игрок на текущем уровне (для InefficiencyPenalty)
     val movesMade: Int = 0,
     // FEAT-09 (SPEC §7.3): тумблер звука — переживает поворот (SavedStateHandle) и перезапуск (SharedPreferences)
-    val soundEnabled: Boolean = true
+    val soundEnabled: Boolean = true,
+    // FEAT-10 (SPEC §3.1): диалог «Как тебя зовут?» — показывается при первом входе в рейтинг
+    val showNameDialog: Boolean = false
 ) {
     val isGameActive: Boolean get() = status is GameStatus.Playing
     val isGameOver: Boolean get() = status is GameStatus.Win || status is GameStatus.Draw
@@ -137,11 +144,15 @@ data class CampaignUiState(
         return history.firstOrNull { it in board.indices && board[it] == cell }
     }
     
-    val statusText: String get() = when (status) {
-        GameStatus.Idle -> "Выберите режим игры"
-        is GameStatus.Playing -> "Ход: ${status.currentPlayer.name}"
-        is GameStatus.Win -> "Победил ${status.winner.name}!"
-        GameStatus.Draw -> "Ничья!"
+    val statusText: String get() = when {
+        // FEAT-10 (SPEC §4.3): явный статус паузы ИИ — anti-ui-slop «Бот думает…»
+        isBotThinking -> "Бот думает…"
+        else -> when (status) {
+            GameStatus.Idle -> "Выберите режим игры"
+            is GameStatus.Playing -> "Ход: ${status.currentPlayer.name}"
+            is GameStatus.Win -> "Победил ${status.winner.name}!"
+            GameStatus.Draw -> "Ничья!"
+        }
     }
     val difficultyText: String? get() = difficulty?.let { "Сложность: ${it.displayName}" }
     
@@ -156,6 +167,15 @@ data class CampaignUiState(
     val livesLostBadge: String? get() =
         if (currentScreen == GameScreen.GameBoard && status is GameStatus.Win && status.winner != playerSide) "-1 ❤️" else null
     val levelInfoText: String get() = selectedLevel?.let { "Ур. ${it.number} • ${it.name}" } ?: "Ур. 1 • Классика 3×3"
+
+    /**
+     * FEAT-10 (SPEC §5.1): сокращённый формат HUD «Ур. N • Краткое название» (первое слово) —
+     * для Landscape и тесных строк, чтобы levelInfoText не выталкивал жизни/звук.
+     */
+    val levelInfoShortText: String get() = selectedLevel?.let {
+        val shortName = it.name.substringBefore(' ').ifBlank { it.name }
+        "Ур. ${it.number} • $shortName"
+    } ?: "Ур. 1 • Классика"
 
     // ===== FEAT-08 производные состояния =====
 
@@ -196,11 +216,36 @@ data class CampaignUiState(
     /** Крупный итоговый счёт для модалки рейтинга. */
     val ratingScoreText: String get() = rating.totalScore.toString()
 
-    /** «Вы лучше XX% игроков» (SPEC §2.3). */
-    val ratingPercentileText: String get() = RatingEngine.percentileText(rating.totalScore)
+    /**
+     * FEAT-10 (SPEC §3.2): «честный процентиль» — «0%» при totalScore ≤ 0 или
+     * (clearedLevels == 0 && losses == 0), иначе «Вы лучше XX% игроков».
+     */
+    val ratingPercentileText: String get() = RatingEngine.honestPercentileText(
+        rating.totalScore, rating.clearedLevels, rating.losses
+    )
+
+    /** FEAT-10 (SPEC §3.2): текст «Сыграй первую партию...» при «честном нуле», иначе null. */
+    val ratingHonestHint: String? get() =
+        if (RatingEngine.isHonestZero(rating.totalScore, rating.clearedLevels, rating.losses)) {
+            RatingEngine.HONEST_ZERO_HINT
+        } else {
+            null
+        }
+
+    /** FEAT-10 (SPEC §3.1): персональный заголовок модалки — «Рейтинг: [Имя]». */
+    val ratingTitleText: String get() = "Рейтинг: ${rating.playerName.ifBlank { DEFAULT_PLAYER_NAME }}"
+
+    /** FEAT-10 (SPEC §3.3): итог текущей серии vs лучший рекорд за всю историю. */
+    val bestCampaignScoreText: String get() = rating.bestCampaignScore.toString()
+
+    /** FEAT-10 (SPEC §3.3): история завершённых серий в одну строку («8200 · 9100 · …»). */
+    val campaignHistoryText: String get() = rating.campaignHistory.joinToString(" · ")
 
     companion object {
         const val FINAL_LEVEL_NUMBER = 7
+
+        /** FEAT-10 (SPEC §3.1): дефолтное имя игрока при пропуске/пустом вводе. */
+        const val DEFAULT_PLAYER_NAME = "Игрок"
 
         fun formatStopwatch(totalSec: Int): String {
             val safe = totalSec.coerceAtLeast(0)

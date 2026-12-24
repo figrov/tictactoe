@@ -132,7 +132,8 @@ class Feat09CampaignViewModelTest {
         assertEquals(Player.O, (state.status as GameStatus.Win).winner)
         assertEquals(1, state.rating.losses)
         assertTrue(state.rating.levelBestScores.isEmpty())
-        assertEquals(-150, state.rating.totalScore, "Штраф −150 за поражение")
+        // FEAT-10-FIX: totalScore >= 0 — штраф −150 при пустых уровнях коэрсится в честный 0
+        assertEquals(0, state.rating.totalScore, "Штраф −150 есть в losses, но totalScore коэрсится до 0")
     }
 
     @Test
@@ -155,7 +156,8 @@ class Feat09CampaignViewModelTest {
         model.onIntent(UiIntent.CellClicked(6)); advanceUntilIdle()
 
         assertEquals(2, model.uiState.value.rating.losses)
-        assertEquals(-300, model.uiState.value.rating.totalScore)
+        // FEAT-10-FIX: −300 штрафа коэрсится в честный 0 (losses = 2 остаётся для расчёта)
+        assertEquals(0, model.uiState.value.rating.totalScore)
     }
 
     @Test
