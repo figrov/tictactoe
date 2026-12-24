@@ -1,5 +1,6 @@
 import java.awt.Image
 import java.awt.image.BufferedImage
+import java.util.Properties
 import javax.imageio.ImageIO
 
 plugins {
@@ -9,12 +10,36 @@ plugins {
     id("app.cash.paparazzi") version "1.3.5"
 }
 
+// FEAT-11 S6: релизная подпись из local.properties / env, безопасный fallback на debug.
+val releaseProps = Properties().apply {
+    val propsFile = rootProject.file("local.properties")
+    if (propsFile.exists()) {
+        propsFile.inputStream().use { load(it) }
+    }
+}
+fun releaseProp(key: String): String? =
+    releaseProps.getProperty(key)?.takeIf { it.isNotBlank() } ?: System.getenv(key)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = releaseProp("RELEASE_STORE_FILE")
+val releaseKeystore = releaseStoreFile?.let { rootProject.file(it) }
+
 android {
-    namespace = "com.example.game"
+    namespace = "io.github.figrov.tictactoe"
     compileSdk = 35
 
+    signingConfigs {
+        create("release") {
+            releaseStoreFile?.let {
+                storeFile = releaseKeystore
+                storePassword = releaseProp("RELEASE_STORE_PASSWORD")
+                keyAlias = releaseProp("RELEASE_KEY_ALIAS")
+                keyPassword = releaseProp("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
     defaultConfig {
-        applicationId = "com.example.game"
+        applicationId = "io.github.figrov.tictactoe"
         minSdk = 26
         targetSdk = 35
 
@@ -32,8 +57,14 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // FEAT-11 S6: подпись release при наличии ключей, иначе debug-fallback (сборка не падает).
+            signingConfig = if (releaseKeystore?.exists() == true) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -52,6 +83,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
@@ -135,7 +167,8 @@ abstract class UpdateDocsScreensTask : DefaultTask() {
                             it.name.contains("feat07_") ||
                             it.name.contains("feat08_") ||
                             it.name.contains("feat09_") ||
-                            it.name.contains("feat10_")
+                            it.name.contains("feat10_") ||
+                            it.name.contains("feat11_")
                         )
                 }
                 ?.forEach { png ->

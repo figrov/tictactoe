@@ -248,3 +248,34 @@
 **Скриншоты:** все 41 PNG (feat06–feat10, Portrait+Landscape) пересняты через `updateDocsScreens`; Windows record-локи (`FileAlreadyExistsException` на feat06WinDialogCentered/feat06_vanishingOldestFigurePulse) обойдены удалением каталога goldens и повторным прогоном (урок SPEC §8.5). Прогон `testDebugUnitTest` — 256/256 зелёных.
 
 **STATE:** `READY_FOR_BUILD_CHECK` (следующий: Бондарев).
+## 13. FEAT-11 — Store Release Prep & AI Hardening (пакет сторов, версия в UI, пасхалка, BotEngine L3–L7, подпись/R8/AAB)
+
+**S1 — пакет и applicationId `io.github.figrov.tictactoe` (SPEC §S1, AC-REL-01):**
+- `namespace`/`applicationId` в `app/build.gradle.kts`; исходники перенесены `git mv` из `com/example/game` в `io/github/figrov/tictactoe` (main/test/androidTest), пустые каталоги удалены; замена во всех `.kt` и gradle — grep `com.example.game` по `app/`+gradle+`.github/` = ноль.
+- Golden-PNG Paparazzi пересняты под новый пакет (`io.github.figrov.tictactoe.ui_*`, 63 файла; старые 59 `com.example.game.ui_*` удалены).
+
+**S2 — версия в UI (AC-REL-02):** `buildConfig = true`; `UiTags.APP_VERSION = "app_version"` (только дополнение реестра). `RatingModalOverlay`: под «Закрыть» — «Версия » 12.sp `SecondaryText@70%`, тег `app_version`. `CampaignMapScreen`/`MapPlayContent`: бейдж «v» 11.sp `White@65%`, подложка `0x66101820`, радиус 8.dp, padding 8×3.dp, отступ 6.dp под «Играть» — внутри `navigationBarsPadding()`-слоёв Portrait (BottomCenter) и Landscape (правая колонка 176.dp), не перекрывает кнопку и узлы L1–L7.
+
+**S3 — тёмная тема и PlayerNameDialog (AC-REL-03):** `MainActivity` — `TicTacToeTheme(darkTheme = true)`; `OutlinedTextField` диалога имени: `focusedTextColor/unfocusedTextColor = White`, `unfocusedBorderColor = BorderLight`, `unfocusedLabelColor = SecondaryText` (чёрный текст на тёмной карточке невозможен).
+
+**S4 — BotEngine L3–L7 UNBEATABLE (SPEC §S4, AC-REL-04/05):**
+- **S4.1 FIFO-глубина:** `simulateMove` возвращает `SimulatedMove(board, updatedHistory)` — на VANISHING-уровнях история содержит только реально стоящие фигуры (индекс исчезнувшей удаляется, новый ход добавляется). Все ветки (`minimaxBestMove`, `minimax` в обе стороны, `findWinningMove`, `tacticalBestMove`) пробрасывают `updatedHistory` — на глубине 2–3 повторное занятие исчезнувшей клетки больше не удаляет СВЕЖУЮ фигуру вместо старейшей.
+- **S4.2 слепые зоны:** `gomokuCandidates` скоринг `neighborActivity×2 + brokenLineBonus` — бонус пустым клеткам НА ОДНОЙ ЛИНИИ с двумя+ фигурами в радиусе 2 (разорванные тройки `X _ X`/`X X _ X`, вилки); корневой лимит Гомоку 16 → 24 (`GOMOKU_ROOT_BRANCHING`/`TACTICAL_GOMOKU_ROOT`), узловой 12 без изменений; бюджет < 300 мс (юнит-тесты 11×11/15×15 с прогревом).
+- **S4.3 четвёрки:** `evaluateGomokuPosition` — недостижимая `else CLOSED_FOUR_SCORE` (окно «4 своих + 1 чужой») УДАЛЕНА; `fourThreatScore` проверяет клетку за противоположным краем окна вдоль линии: `_ X X X X _` → `OPEN_FOUR_SCORE = 12000`, `O X X X X _` → `CLOSED_FOUR_SCORE = 4000`, разрывная `X X _ X X` → вес закрытой; враг симметрично (−12000/−4000). Тактический слой (немедленная победа/блокировка) остаётся первым приоритетом.
+- **S4.4 5×5/9×9:** `evaluatePosition` — +40 (`OPEN_PRE_WIN_BONUS`) / −60 (`ENEMY_OPEN_PRE_WIN_PENALTY`) за открытые пред-победные линии с двумя свободными концами; нулевой атакующий вес линиям с фигурой противника (невозможны к достройке до `winCondition`), оборонительный вес угроз сохранён.
+
+**S5 — пасхалка «1 — пауза — 5 — пауза — 7» (SPEC §S5/§3, AC-REL-06):**
+- `domain/engine/SecretKnockDetector.kt` — чистый детерминированный класс (таймстемпы инжектируются): быстрый тап < 450 мс (`FAST_TAP_MAX_MS`) увеличивает серию; пауза 450..2000 мс (`PAUSE_MAX_MS` включительно) фиксирует серию (`sequence.takeLast(2)`, `armed = sequence == [1, 5]`); пауза > 2000 мс — полный сброс; при `armed && burstCount == 7` (`FINAL_BURST`) → `true` + сброс в IDLE. Тап, завершающий паузу, — первый тап новой серии.
+- UI: `SecretHeartHudIcon` — сердце в HUD карты, кликабельный Box 48×48.dp БЕЗ ripple (`indication = null`), `remember { SecretKnockDetector() }`, при срабатывании — хаптик + `UiIntent.UnlockAllLevelsEasterEgg`. **Отклонение от SPEC:** `LocalHapticFeedback.performHapticFeedback` принимает только `HapticFeedbackType` — использован канонический Compose-эквивалент `HapticFeedbackType.LongPress` вместо `HapticFeedbackConstants.LONG_PRESS` (android-константа API-ному параметру не подходит).
+- MVI: `UiIntent.UnlockAllLevelsEasterEgg`; `CampaignUiState.allLevelsUnlocked: Boolean = false`; VM `handleUnlockAllLevelsEasterEgg` — `allLevelsUnlocked = true`, `lives = maxOf(lives, 5)`, `SoundEvent.L7_FINALE`; идемпотентен (повтор — no-op без звука); персистентность `SavedStateHandle["campaign.allLevelsUnlocked"]` (поворот). `CampaignLevelNodes`: `isUnlockedByEasterEgg` — при `allLevelsUnlocked && lives > 0` все непройденные узлы активны (жёлтый круг без замка), тап открывает уровень; рейтинг НЕ трогается — `totalScore` растёт только от реальных результатов.
+
+**S6 — релизный конвейер (SPEC §S6, AC-REL-07):**
+- `signingConfigs.create("release")`: `RELEASE_STORE_FILE`/`RELEASE_STORE_PASSWORD`/`RELEASE_KEY_ALIAS`/`RELEASE_KEY_PASSWORD` из `local.properties` → fallback `System.getenv`; если файл ключа существует — release-подпись, иначе debug-fallback (сборка без ключей не падает). `*.jks` в `.gitignore`.
+- `buildTypes.release`: `isMinifyEnabled = true`, `isShrinkResources = true`; `app/proguard-rules.pro` СОЗДАН (keep: `BuildConfig` с `VERSION_NAME`, enum `values()/valueOf`, `LineNumberTable`; dontwarn Compose/kotlin).
+- CI `.github/workflows/android-ci.yml`: шаг `bundleRelease` + артефакт `tictactoe-aab` (`app/build/outputs/bundle/release/*.aab`) рядом с `tictactoe-apk`.
+
+**Новый тег (UiTags.kt, только дополнение):** `APP_VERSION = "app_version"`.
+
+**Тесты FEAT-11:** `SecretKnockDetectorTest` (9 — канонический ритм, границы 449/450/2000/2001, длинная пауза деармит, хаос 500 тапов, лишние тапы, пост-успешный сброс), `Feat11CampaignViewModelTest` (6 — активация флаг+жизни+L7_FINALE, `maxOf` без понижения, идемпотентность звука, честный 0 без накрутки, поворот через SavedStateHandle, дефолт выключен), дополнения `Feat10BotEngineTest` (5 — блокировка разрыва `X X _ X` на 11×11 в клетку 46, FIFO-контракт повторного занятия, скейл VANISHING_5X5, бюджет 15×15 с root 24), `Feat11ScreenSnapshotsTest` (4 сцены `feat11_01..04`). Фильтр `updateDocsScreens` дополнён `feat11_`. Прогон `testDebugUnitTest` — **279/279** зелёных; 44 PNG в `docs/screens/` (feat06–feat11).
+
+**STATE:** `READY_FOR_BUILD_CHECK` (следующий: Бондарев).
