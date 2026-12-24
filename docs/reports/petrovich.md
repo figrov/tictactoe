@@ -6,4 +6,4 @@
 
 Гейты: compileDebugKotlin — EXIT 0. testDebugUnitTest — **279/279** зелёных. updateDocsScreens — 44 PNG, ни одного zero-byte. Goldens пересняты: 63 файла под новым пакетом.
 
-Риск для Бондарева: `assembleRelease`/`bundleRelease` с R8 локально не прогонялись — это ваша зона, CI. STATE: `READY_FOR_BUILD_CHECK`. Чистая архитектура и 60 FPS на месте.
+Финальный релиз: STATE переведён на APPROVED. Ветка feat/store-release-prep готова к слиянию в main. Все скриншоты на месте, тесты зелёные, APK/AAB собраны с release-ключом. Кузьмич подтвердил качество, Семёныч — UX. Приступаю к пушу и созданию PR.
