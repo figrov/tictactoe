@@ -166,6 +166,30 @@ object RatingEngine {
     fun percentileText(totalScore: Int): String =
         "Вы лучше ${formatPercentile(percentile(totalScore))}% игроков"
 
+    // ===== FEAT-10 (SPEC §3.2): «честный 0» для игроков без единого очка =====
+
+    /** Текст-приглашение вместо демотивирующего «Вы лучше 5%» при нулевом прогрессе. */
+    const val HONEST_ZERO_HINT = "Сыграй первую партию, чтобы попасть в рейтинг"
+
+    /**
+     * FEAT-10 (SPEC §3.2): «честный ноль» — totalScore ≤ 0 ИЛИ не сыграно ни одной партии
+     * (ни пройденных уровней, ни поражений). Таким игрокам показываем 0%, а не «Вы лучше 5%».
+     */
+    fun isHonestZero(totalScore: Int, clearedLevels: Int, losses: Int): Boolean =
+        totalScore <= 0 || (clearedLevels == 0 && losses == 0)
+
+    /** Процентиль для UI: 0.0 при «честном нуле», иначе табличная [percentile]. */
+    fun honestPercentile(totalScore: Int, clearedLevels: Int, losses: Int): Double =
+        if (isHonestZero(totalScore, clearedLevels, losses)) 0.0 else percentile(totalScore)
+
+    /** «0%» при «честном нуле», иначе «Вы лучше XX% игроков». */
+    fun honestPercentileText(totalScore: Int, clearedLevels: Int, losses: Int): String =
+        if (isHonestZero(totalScore, clearedLevels, losses)) {
+            "0%"
+        } else {
+            percentileText(totalScore)
+        }
+
     /**
      * Тиры фраз (SPEC §6.3): 5–20% → T1, 21–40% → T2, 41–60% → T3, 61–80% → T4, 81–95% → T5, 96–99.8% → T6.
      */

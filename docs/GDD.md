@@ -20,7 +20,9 @@
 | `FEAT-06-FIX` | Адаптивность, поворот, исчезающие фигуры | `docs/SPEC_feat07_gomoku.md` | `[Done]` |
 | `FEAT-07` | Уровень 7 (Гомоку) | `docs/SPEC_feat07_gomoku.md` | `[Done]` |
 | `FEAT-08` | Рейтинг, кубки, таймеры, FEAT-07-FIX (L4: 3 в ряд, лимит 3 — инвариант «лимит == победа») | `docs/SPEC_feat08_rating.md` | `[Done]` |
-| `FEAT-09` | Release Polish: AI, Saga Map, Dialogs, Homoku Zoom, Rating/LLM, Sound | `docs/SPEC_feat09_release_polish.md` | `[In Progress]` |
+| `FEAT-09` | Release Polish: AI, Saga Map, Dialogs, Homoku Zoom, Rating/LLM, Sound | `docs/SPEC_feat09_release_polish.md` | `[Done]` |
+| `FEAT-10` | Release Hotfix & UX Polish (Map, Rating, Logic, HUD & Sound) | `docs/SPEC_feat10_hotfix_polish.md` | `[Done]` |
+| `FEAT-10-FIX` | Финальные правки перед релизом: скриншоты, регресс FEAT-10, UI/UX-аудит, релиз-гигиена | `docs/SPEC_feat10_hotfix_polish.md` §8 | `[In Progress]` |
 
 
 ## 3. UX-аудит

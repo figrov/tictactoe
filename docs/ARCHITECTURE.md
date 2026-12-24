@@ -188,3 +188,63 @@
 **Новые теги (UiTags.kt, только дополнение):** BTN_SOUND_TOGGLE, IC_BROKEN_HEART, IC_SAGA_LOCK, WIN_BONUS_PLATE.
 
 **Тесты FEAT-09:** RatingEngineTest (переписан: L4→1175, Σbest−150×losses, no-inflation, сценарии 2500–4000 / ≥8500, новая таблица процентилей), Feat09CampaignViewModelTest (ToggleSound, переживает поворот/перезапуск, losses×2=−300, best-per-level без накрутки), Feat09BotEngineTest (win/block/вилка/блокировка троек на 5×5, 9×9, 11×11 + FIFO + бюджет <300 мс), SoundManagerTest (no-op, падающий плеер/провайдер, динамический тумблер), Feat09ScreenSnapshotsTest + Feat09LandscapeSnapshotsTest (6 сцен feat09_*). Обновлены Feat08CampaignViewModelTest (новая формула), Feat08ScreenSnapshotsTest (новый RatingStats/процентили), Feat07EngineGomokuTest (AC-G5: L3–L5 UNBEATABLE). Прогон 	estDebugUnitTest — **225/225** зелёных.
+
+## 11. FEAT-10 — Release Hotfix & UX Polish (карта Crop-окна, имя/рекорды, честный 0, FIFO-угрозы, HUD)
+
+**Карта-сага — координатная привязка (SPEC §2, CampaignScreen.kt):**
+- `sagaCropVisibleWindow(containerWidthPx, containerHeightPx)` — чистая арифметика видимого окна bg_saga_map (1024×1024) при ContentScale.Crop: scale = max(W,H)/1024, видимое окно = (W/scale × H/scale) в пространстве изображения, центрировано. Координаты узлов L1–L7 из SPEC — ДОЛИ этого видимого окна, поэтому позиционирование линейно (доля × размер контейнера-окна) и в Portrait (узлы ровно на тропинке), и в Landscape.
+- Landscape: слой узлов — на ВСЮ ширину окна (ранее сжимался в левую weight-колонку → «куча» узлов); `CampaignLevelNodes(nodeSize)` — 44.dp в Landscape / 56.dp в Portrait, иконки и шрифт узла масштабируются пропорционально nodeSize; «Играть» — оверлей правой колонки 176.dp (max x узла L4 = 0.63 не налезает).
+- `sagaCropVisibleWindow` — internal, покрыт юнит-тестом `Feat10MapCropTest` (3 теста: Portrait/Ландшафт/квадрат).
+
+**RatingStats + персистентность (SPEC §3.1/§3.3):**
+- Новые поля: `playerName` (пусто → дефолт «Игрок»), `bestCampaignScore` (максимум totalScore за всю историю — НЕ сбрасывается), `campaignHistory: List<Int>` (итоги завершённых серий). Метод `resetCurrentSeries()` — обнуляет levelBestScores/losses/levelTimesSec/xWins/oWins/draws, оставляя playerName/bestCampaignScore/campaignHistory/lastShownIndices.
+- `SharedPreferencesRatingStorage`: ключи rating.playerName / rating.bestCampaignScore / rating.campaignHistory («8200,9100» Bundle-safe).
+- `CampaignViewModel.saveState()/restoreState()`: KEY_PLAYER_NAME / KEY_BEST_CAMPAIGN / KEY_CAMPAIGN_HISTORY / KEY_SHOW_NAME_DIALOG — имя/рекорд/истории/диалог переживают поворот.
+- Фиксация серии (`recordLevelResult`): полная победа 7/7 (WIN на L7 при completedLevels.size ≥ 7) ИЛИ поражение при lives ≤ 0 → campaignHistory += totalScore, bestCampaignScore = max(best, totalScore). NewCampaign/ResetCampaign вызывают `resetCurrentSeries()` (ранее NewCampaign рейтинг не трогал вообще — противоречие ТЗ Семёныча разрешено в пользу SPEC §3.3).
+
+**Честный 0 (SPEC §3.2, RatingEngine):** `HONEST_ZERO_HINT` = «Сыграй первую партию, чтобы попасть в рейтинг»; `isHonestZero(totalScore, clearedLevels, losses)` = totalScore ≤ 0 || (cleared == 0 && losses == 0); `honestPercentileText` → «0%» при честном нуле (НИКАКОГО «Вы лучше 5%»). CampaignUiState: `ratingPercentileText` (честный), `ratingHonestHint`, `ratingTitleText` («Рейтинг: [Имя]»), `bestCampaignScoreText`, `campaignHistoryText`.
+
+**PhraseSelector (SPEC §3.4):** фраза №20 «Ботучка научится» → «Бот научится»; select(): если все 10 фраз тира в окне анти-повтора — берётся НАИМЕНЕЕ НЕДАВНЯЯ фраза СВОЕГО тира (первое вхождение в окно), переключение в чужой тир УДАЛЕНО (новичок с 450 очками больше не получает комплимент Tier 5). Повторён индекс переносится в конец окна без дублей.
+
+**LevelTimer (SPEC §4.1):** конструктор `LevelTimer(clock, initialElapsedSec = 0)` — accumulatedMs инициализируется восстановленным значением; CampaignViewModel создаёт таймер с `savedStateHandle[KEY_LEVEL_ELAPSED]` и возобновляет (start()) в init, если партия активна и ходы сделаны — первый TimerTick после поворота не обнуляет время.
+
+**BotEngine FIFO-aware угрозы (SPEC §4.2):** `threatScore(board, player, winCondition, excludeIndex)` — линии, СОДЕРЖАЩУЮ excludeIndex, исключаются из оценки (победа/пред-победная/открытая); `vanishingIndexFor(levelType, history)` — на VANISHING_5X5/VANISHING_9X9 при history.size ≥ maxFigures возвращает историю.firstOrNull() (старейшая фигура исчезнет следующим ходом side); применяется к угрозе бота (своя история) и игрока (история оппонента). Остальные уровни — excludeIndex = null (поведение FEAT-09 не тронуто).
+
+**CampaignUiState (SPEC §4.3):** `statusText` → «Бот думает…» при `isBotThinking` (явный статус паузы ИИ, anti-ui-slop).
+
+**AndroidSoundPlayer (SPEC §5.4):** единый `Executors.newSingleThreadExecutor` (демон-поток «sound-player») вместо нового Thread на каждый звук; AudioTrack строится через `AudioTrack.Builder()` (USAGE_MEDIA / CONTENT_TYPE_MUSIC, minSdk 26) — deprecated-конструктор AudioTrack(strem, ...) удалён.
+
+**UI-фиксы (SPEC §5, CampaignScreen.kt):**
+- GameHudCard: `levelInfoText` — `weight(1f)` (Spacer-weight удалён) + maxLines=1 + Ellipsis; `compact`-режим (Landscape call-site) → `levelInfoShortText` («Ур. N • Краткое название»); SoundToggleHudButton → `requiredSize(48.dp)` (Row не сжимает кнопку).
+- LossDialog: canRematch == false (lives == 0) — ОДНА широкая кнопка «На карту» (серый Box-заглушка удалён, anti-ui-slop).
+- WinDialog: «+1» на плашке → Color.White (сердце остаётся #FF5252).
+- RatingModalOverlay: заголовок «Рейтинг: [Имя]»; честный 0% + хинт; блок «Лучший рекорд: N» (RATING_BEST_RECORD) + «История серий: a · b» (RATING_HISTORY); RatingLevelRow — 13.sp, maxLines 2 (названия не обрезаются на полуслове).
+- PlayerNameDialog: «Как тебя зовут?», OutlinedTextField (INPUT_PLAYER_NAME), «Сохранить» (BTN_SAVE_NAME) / «Пропустить» (BTN_SKIP_NAME) → дефолт «Игрок»; показывается при первом ShowRating с пустым именем, после сохранения рейтинг открывается сразу. Интенты `SavePlayerName(name)` / `SkipPlayerName`.
+
+**Новые теги (UiTags.kt, только дополнение):** DIALOG_PLAYER_NAME, INPUT_PLAYER_NAME, BTN_SAVE_NAME, BTN_SKIP_NAME, RATING_BEST_RECORD, RATING_HISTORY.
+
+**Тесты FEAT-10:** Feat10CampaignViewModelTest (11 — честный 0, диалог имени/пропуск/персистентность, поворот имени+рекорда+истории, фиксация серии 7/7 = 9050, провал при 0 жизней = −150 в истории, таймер после поворота, ResetCampaign, «Бот думает…», фразы своего тира + «Ботучка» вычищена), Feat10BotEngineTest (3 — FIFO-угрозы на VANISHING_5X5/9X9 + бюджет <300 мс), Feat10MapCropTest (3 — арифметика Crop-окна), Feat10ScreenSnapshotsTest + Feat10LandscapeSnapshotsTest (11 сцен feat10_*: карта Portrait/Landscape, HUD-звук, LossDialog lives=0 одна кнопка, WinDialog «+1» белый, рейтинг с именем и честным 0%, диалог имени). Обновлены PhraseSelectorTest (свой-тир фолбэк, novice-сценарий) и Feat08CampaignViewModelTest (NewCampaign сбрасывает серию; ShowRating через SavePlayerName). Золотые PNG feat06–feat10 пересняты (recordPaparazziDebug; Windows-локи PNG обходались удалением каталога goldens перед record). Прогон testDebugUnitTest — **255/255** зелёных (Exit code 0). Фильтр updateDocsScreens дополнён `feat10_`.
+
+## 12. FEAT-10-FIX — Финальные правки перед релизом (фиксы сборки и полировка)
+
+**Исправления компиляции (возврат Бондарева, BUILD_FAILED):**
+- `CampaignViewModel.kt`: в `companion object` добавлена константа `KEY_NAME_PROMPTED = "game.namePrompted"` (использовалась в `handleShowRating`, но не была объявлена — 3 ошибки компиляции). Чтение флага переведено на явный `savedStateHandle.get<Boolean>(KEY_NAME_PROMPTED) != true` (оператор `!` над индекс-аксессором не компилировался). Повторный `ShowRating` после пропуска/сохранения имени сразу открывает рейтинг.
+
+**Карта-сага Crop (CampaignScreen.kt):**
+- `sagaCropImageToScreen(imageFraction, containerWidthPx, containerHeightPx, horizontal: Boolean)` — ось теперь передаётся ЯВНО флагом. Бывшая версия угадывала ось сравнением `imageAxisPx == containerWidthPx` — для неквадратных контейнеров (1080×2400) это давало неверную ось и съезд узлов с тропинки. Оба call-site (`CampaignLevelNodes`) обновлены: X — `horizontal = true`, Y — `horizontal = false`.
+- `sagaCropOffset(containerW, containerH)` — чистый хелпер offsets по осям: `(W − scaledSize)/2`, `(H − scaledSize)/2`, scale = max(W,H)/1024.
+- `Feat10MapCropTest` (4 теста): Portrait/Landscape offsets, квадратный контейнер (линейность долей), неквадратный регресс осей (X: 0.5→540 при 1080×2400; края 0/1 симметричны; Landscape Y: 0.5→540).
+
+**BotEngine.kt — вычищен мёртвый код (anti-fake-code):**
+- Удалены `vanishingIndexFor(levelType, history)` и параметр `excludeIndex` из `threatScore` — FIFO-угрозы (SPEC §4.2) уже обеспечиваются `simulateMove → CampaignEngine.evaluateVanishingBoard`: исчезающая фигура снята с доски ДО оценки, отдельные исключения lines не нужны и дублировали логику. `threatScore(board, player, winCondition)` — чистая сигнатура FEAT-09. Поведение бота на VANISHING_5X5/9X9 не изменилось (Feat10BotEngineTest 3/3 зелёные).
+
+**RatingLevelRow (CampaignScreen.kt):**
+- Статус «Пройден» (`StatusGreen`): если уровень есть в `rating.levelBestScores` (уровень уже принес очки серии), а ПОСЛЕДНЯЯ попытка — `LOSS`, показываем «Пройден» вместо демотивирующего «Поражение». `WIN`/`DRAW`/пусто — без изменений.
+
+**RatingStats.totalScore >= 0 (FEAT-10-FIX инвариант):**
+- `totalScore = (Σ levelBestScores − LOSS_PENALTY × losses).coerceAtLeast(0)` — отрицательный сквозной счёт в UI не показывается («−300 очков» → честный 0). Провальная серия с 0 жизней фиксируется в `campaignHistory` как 0; `bestCampaignScore` остаётся максимумом.
+- Тесты обновлены под инвариант: `Feat08CampaignViewModelTest` (losses=1 → totalScore 0), `Feat09CampaignViewModelTest` (1 поражение → 0; 2 поражения → 0, losses=2 для расчёта штрафа), `Feat10CampaignViewModelTest` (провал при 0 жизней: totalScore 0, history [0], best 0; «отрицательный счёт» — coerce-проверка).
+
+**Скриншоты:** все 41 PNG (feat06–feat10, Portrait+Landscape) пересняты через `updateDocsScreens`; Windows record-локи (`FileAlreadyExistsException` на feat06WinDialogCentered/feat06_vanishingOldestFigurePulse) обойдены удалением каталога goldens и повторным прогоном (урок SPEC §8.5). Прогон `testDebugUnitTest` — 256/256 зелёных.
+
+**STATE:** `READY_FOR_BUILD_CHECK` (следующий: Бондарев).

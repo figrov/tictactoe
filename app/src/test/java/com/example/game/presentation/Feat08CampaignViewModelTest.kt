@@ -139,10 +139,11 @@ class Feat08CampaignViewModelTest {
         assertTrue(idx in 0..19, "SPEC §4.2: Tier 1–2 при поражении, индекс $idx")
         assertTrue(state.rating.lastShownIndices.contains(idx), "Индекс фразы попал в окно анти-повтора")
         assertNotNull(storage.saved)
-        // FEAT-09: поражение не даёт очков уровня — только losses++ → сквозной 0 − 150 = −150
+        // FEAT-09: поражение не даёт очков уровня — только losses++ → штраф −150.
+        // FEAT-10-FIX: totalScore коэрсится до 0 — отрицательный сквозной счёт в UI не показывается.
         assertEquals(1, state.rating.losses)
         assertTrue(state.rating.levelBestScores.isEmpty(), "LOSS не фиксирует LevelScore")
-        assertEquals(-150, state.rating.totalScore)
+        assertEquals(0, state.rating.totalScore, "totalScore >= 0: −150 коэрсится в честный 0")
     }
 
     @Test
@@ -276,15 +277,17 @@ class Feat08CampaignViewModelTest {
     fun `модалка рейтинга выбирает фразу тира с анти-повтором и persistит окно`() = runTest(dispatcher) {
         val storage = FakeRatingStorage()
         val model = vm(storage = storage, quoteRandom = Random(42), clock = { 0L })
-
-        model.onIntent(UiIntent.ShowRating)
+        // FEAT-10 (SPEC §3.1): при пустом имени ShowRating открывает диалог имени —
+        // задаём имя через сам диалог (оно же сразу открывает рейтинг)
+        model.onIntent(UiIntent.SavePlayerName("Тест"))
         val state1 = model.uiState.value
         assertTrue(state1.showRatingScreen)
+        assertEquals("Тест", state1.rating.playerName)
         val quote1 = state1.ratingQuote
         assertNotNull(quote1)
         val idx1 = QuoteDatabase.quotes.indexOf(quote1)
-        // 0 очков → 5% → Tier 1 (SPEC §3)
-        assertTrue(idx1 in 0..9, "Tier 1 при 5%: индекс $idx1")
+        // 0 очков → «честный 0» (FEAT-10), но тир фраз по-прежнему Tier 1 (SPEC §3)
+        assertTrue(idx1 in 0..9, "Tier 1: индекс $idx1")
         assertEquals(1, state1.rating.lastShownIndices.size)
 
         model.onIntent(UiIntent.HideRating)
@@ -298,8 +301,16 @@ class Feat08CampaignViewModelTest {
     }
 
     @Test
-    fun `новая кампания сбрасывает прогресс, но сохраняет рейтинг`() = runTest(dispatcher) {
-        val storage = FakeRatingStorage()
+    fun `новая кампания сбрасывает текущую серию, но сохраняет рекорд, историю и имя`() = runTest(dispatcher) {
+        // FEAT-10 (SPEC §3.3): NewCampaign обнуляет очки текущей серии,
+        // но playerName, bestCampaignScore и campaignHistory живут вечно
+        val storage = com.example.game.domain.storage.InMemoryRatingStorage(
+            com.example.game.domain.model.RatingStats(
+                playerName = "Тест",
+                bestCampaignScore = 5000,
+                campaignHistory = listOf(5000)
+            )
+        )
         val model = vm(botEngine = mockBot(3, 4), storage = storage, clock = { 0L })
         model.onIntent(UiIntent.CampaignLevelSelect(1))
         advanceUntilIdle()
@@ -307,15 +318,18 @@ class Feat08CampaignViewModelTest {
         model.onIntent(UiIntent.CellClicked(1)); advanceUntilIdle()
         model.onIntent(UiIntent.CellClicked(2))
         advanceUntilIdle()
-        val totalBefore = model.uiState.value.rating.totalScore
-        assertEquals(1050, totalBefore)
+        assertEquals(1050, model.uiState.value.rating.totalScore, "Текущая серия набрала 1050")
 
         model.onIntent(UiIntent.NewCampaign)
         val state = model.uiState.value
         assertEquals(1, state.campaignState.currentLevel)
         assertEquals(3, state.campaignState.lives)
         assertTrue(state.campaignState.completedLevels.isEmpty())
-        assertEquals(totalBefore, state.rating.totalScore, "Сквозной рейтинг переживает кампанию")
+        // FEAT-10: текущие очки серии сброшены, вечные поля — на месте
+        assertEquals(0, state.rating.totalScore, "SPEC §3.3: очки текущей серии обнулены")
+        assertEquals("Тест", state.rating.playerName, "Имя игрока переживает новую кампанию")
+        assertEquals(5000, state.rating.bestCampaignScore, "Лучший рекорд не сбрасывается")
+        assertEquals(listOf(5000), state.rating.campaignHistory, "История серий сохраняется")
         assertEquals(GameScreen.CampaignMap, state.currentScreen)
         assertFalse(state.showRatingScreen)
     }

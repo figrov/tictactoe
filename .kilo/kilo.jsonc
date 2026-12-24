@@ -12,19 +12,23 @@
   },
   "agent": {
     "delivarable-man": {
-      "steps": 30
+      "model": "modelscopeai/Qwen/Qwen3.8-27B",
+      "steps": 35
     },
     "game-analyst": {
-      "model": "cloudflare-workers-ai/@cf/google/gemma-4-26b-a4b-it",
-      "steps": 15
+      "model": "modelscopeai/Qwen/Qwen4-35B-A3B",
+      "steps": 25
     },
     "android-dev": {
-      "steps": 30
+      "model": "modelscopeai/Qwen/Qwen4-35B-A3B",
+      "steps": 40
     },
     "build-controller": {
-      "steps": 20
+      "model": "modelscopeai/Qwen/Qwen3.8-27B",
+      "steps": 12
     },
     "qa-engineer": {
+      "model": "modelscopeai/Qwen/Qwen4-35B-A3B",
       "steps": 30
     }
   }

@@ -66,11 +66,22 @@ class CampaignViewModel(
     private var botJob: Job? = null
     // AC-F5: одноразовая корутина автосброса вспышки исчезновения (300 мс)
     private var vanishFlashJob: Job? = null
-    // FEAT-08: секундомер чистого времени уровня (старт с первого хода, пауза на модалках)
-    private val levelTimer = LevelTimer(levelClock)
+    // FEAT-08: секундомер чистого времени уровня (старт с первого хода, пауза на модалках).
+    // FEAT-10 (SPEC §4.1): восстановленное levelElapsedSec из SavedStateHandle передаётся
+    // в конструктор LevelTimer — первый TimerTick после поворота не обнуляет время уровня.
+    private val levelTimer = LevelTimer(
+        clock = levelClock,
+        initialElapsedSec = savedStateHandle.get<Int>(KEY_LEVEL_ELAPSED) ?: 0
+    )
     private val phraseSelector = PhraseSelector(quoteRandom)
 
     init {
+        // FEAT-10 (SPEC §4.1): если после поворота партия активна и ходы уже сделаны —
+        // секундомер продолжает течь с восстановленной секунды
+        val restored = _uiState.value
+        if (restored.isGameActive && restored.movesMade > 0) {
+            levelTimer.start()
+        }
         resumePendingBotMoveIfNeeded()
     }
 
@@ -100,6 +111,9 @@ class CampaignViewModel(
             UiIntent.NewCampaign -> handleNewCampaign()
             // FEAT-09 (SPEC §7.3)
             UiIntent.ToggleSound -> handleToggleSound()
+            // FEAT-10 (SPEC §3.1): имя игрока из диалога «Как тебя зовут?»
+            is UiIntent.SavePlayerName -> handleSavePlayerName(intent.name)
+            UiIntent.SkipPlayerName -> handleSavePlayerName(CampaignUiState.DEFAULT_PLAYER_NAME)
         }
         // FEAT-08: тик секундомера не пишем в хранилище — состояние обновляется дёшево,
         // персистентность нужна только на значимых событиях
@@ -271,8 +285,16 @@ class CampaignViewModel(
     }
     
     private fun handleResetCampaign() {
+        // FEAT-10 (SPEC §3.3): сброс текущей серии — очки и таблица уровней обнуляются,
+        // но playerName, bestCampaignScore и история завершённых серий сохраняются
+        val freshRating = _uiState.value.rating.resetCurrentSeries()
+        ratingStorage.save(freshRating)
         _uiState.value = _uiState.value.copy(
-            campaignState = CampaignEngine.createInitialCampaignState()
+            campaignState = CampaignEngine.createInitialCampaignState(),
+            rating = freshRating,
+            xWins = 0,
+            oWins = 0,
+            draws = 0
         )
     }
 
@@ -563,6 +585,25 @@ class CampaignViewModel(
             }
         }
 
+        // FEAT-10 (SPEC §3.3): фиксация завершённой серии в историю —
+        // полная победа 7/7 или поражение при lives == 0. bestCampaignScore — максимум
+        // totalScore за всю историю и НЕ сбрасывается при NewCampaign/ResetCampaign.
+        val campaignAfter = state.campaignState
+        val seriesFinished = when {
+            result == LevelResult.WIN &&
+                levelNumber == CampaignUiState.FINAL_LEVEL_NUMBER &&
+                campaignAfter.completedLevels.size >= CampaignUiState.FINAL_LEVEL_NUMBER -> true
+            result == LevelResult.LOSS && campaignAfter.lives <= 0 -> true
+            else -> false
+        }
+        if (seriesFinished) {
+            val seriesScore = stats.totalScore
+            stats = stats.copy(
+                campaignHistory = stats.campaignHistory + seriesScore,
+                bestCampaignScore = maxOf(stats.bestCampaignScore, seriesScore)
+            )
+        }
+
         var lossQuote: String? = state.lossQuote
         var finalQuote: String? = state.finalQuote
         when {
@@ -600,6 +641,30 @@ class CampaignViewModel(
 
     private fun handleShowRating() {
         val current = _uiState.value
+        // FEAT-10 (SPEC §3.1): при первом входе в рейтинг без имени — диалог «Как тебя зовут?».
+        // FEAT-10-FIX: после пропуска/сохранения имени (KEY_NAME_PROMPTED = true) диалог больше
+        // НЕ открывается — повторный ShowRating сразу ведёт в рейтинг.
+        if (current.rating.playerName.isBlank() && savedStateHandle.get<Boolean>(KEY_NAME_PROMPTED) != true) {
+            savedStateHandle[KEY_NAME_PROMPTED] = true
+            _uiState.value = current.copy(showNameDialog = true)
+            return
+        }
+        openRatingScreen(current)
+    }
+
+    /** FEAT-10 (SPEC §3.1): сохранение имени из диалога → сразу открываем рейтинг. */
+    private fun handleSavePlayerName(rawName: String) {
+        val current = _uiState.value
+        val name = rawName.trim().ifBlank { CampaignUiState.DEFAULT_PLAYER_NAME }
+        val stats = current.rating.copy(playerName = name)
+        ratingStorage.save(stats)
+        val updated = current.copy(rating = stats, showNameDialog = false)
+        _uiState.value = updated
+        openRatingScreen(updated)
+    }
+
+    /** Выбор фразы тира и открытие модалки рейтинга (общий путь для ShowRating и после ввода имени). */
+    private fun openRatingScreen(current: CampaignUiState) {
         // Тиры фраз по текущему процентилю (SPEC §3): 5%→T1 … 99.8%→T6
         val tier = RatingEngine.tierForPercentile(RatingEngine.percentile(current.rating.totalScore))
         val selection = phraseSelector.select(tier, current.rating.lastShownIndices)
@@ -628,11 +693,14 @@ class CampaignViewModel(
         )
     }
 
-    // SPEC §4.2: «Начать новую кампанию» — прогресс кампании сброшен, сквозной рейтинг сохранён
+    // SPEC §4.2: «Начать новую кампанию» — прогресс кампании сброшен,
+    // FEAT-10 (SPEC §3.3): текущая серия рейтинга обнуляется, bestCampaignScore + история серий живут вечно
     private fun handleNewCampaign() {
         botJob?.cancel()
         vanishFlashJob?.cancel()
         levelTimer.reset()
+        val freshRating = _uiState.value.rating.resetCurrentSeries()
+        ratingStorage.save(freshRating)
         _uiState.value = _uiState.value.copy(
             campaignState = CampaignEngine.createInitialCampaignState(),
             board = List(9) { CellState.EMPTY },
@@ -653,6 +721,10 @@ class CampaignViewModel(
             ratingQuote = null,
             lossQuote = null,
             finalQuote = null,
+            xWins = 0,
+            oWins = 0,
+            draws = 0,
+            rating = freshRating,
             currentScreen = GameScreen.CampaignMap
         )
     }
@@ -789,6 +861,12 @@ class CampaignViewModel(
         savedStateHandle[KEY_LAST_MOVE] = state.lastMoveIndex ?: NO_LAST_MOVE
         savedStateHandle[KEY_REMATCH_ATTEMPT] = state.isRematchAttempt
         savedStateHandle[KEY_MOVES_MADE] = state.movesMade
+        // FEAT-10 (SPEC §3.1/§3.3): имя игрока, лучший рекорд и история завершённых серий —
+        // переживают поворот экрана через SavedStateHandle (Bundle-safe примитивы)
+        savedStateHandle[KEY_PLAYER_NAME] = state.rating.playerName
+        savedStateHandle[KEY_BEST_CAMPAIGN] = state.rating.bestCampaignScore
+        savedStateHandle[KEY_CAMPAIGN_HISTORY] = state.rating.campaignHistory.joinToString(",")
+        savedStateHandle[KEY_SHOW_NAME_DIALOG] = state.showNameDialog
     }
 
     private fun restoreState(): CampaignUiState {
@@ -816,15 +894,26 @@ class CampaignViewModel(
         // если handle пуст (хранилище в юнит-тестах всегда свежее — изоляция тестов гарантирована).
         val storedRating = ratingStorage.load()
         val rating = if (savedStateHandle.contains(KEY_RATING_BEST)) {
-            RatingStats(
-                levelBestScores = parseLevelTimes(savedStateHandle.get<String>(KEY_RATING_BEST)),
-                losses = savedStateHandle.get<Int>(KEY_RATING_LOSSES) ?: 0,
-                levelTimesSec = parseLevelTimes(savedStateHandle.get<String>(KEY_RATING_TIMES)),
-                xWins = savedStateHandle.get<Int>(KEY_SCORE_X) ?: 0,
-                oWins = savedStateHandle.get<Int>(KEY_SCORE_O) ?: 0,
-                draws = savedStateHandle.get<Int>(KEY_SCORE_DRAW) ?: 0,
-                lastShownIndices = savedStateHandle.get<IntArray>(KEY_RATING_LAST_SHOWN)?.toList() ?: emptyList()
-            )
+            // FEAT-10 (SPEC §3.1/§3.3): имя, рекорд и история серий реконструируются из handle —
+            // переживают поворот; при пустом handle берём из хранилища (перезапуск приложения)
+            val base = storedRating.let { stored ->
+                RatingStats(
+                    levelBestScores = parseLevelTimes(savedStateHandle.get<String>(KEY_RATING_BEST)),
+                    losses = savedStateHandle.get<Int>(KEY_RATING_LOSSES) ?: 0,
+                    levelTimesSec = parseLevelTimes(savedStateHandle.get<String>(KEY_RATING_TIMES)),
+                    xWins = savedStateHandle.get<Int>(KEY_SCORE_X) ?: 0,
+                    oWins = savedStateHandle.get<Int>(KEY_SCORE_O) ?: 0,
+                    draws = savedStateHandle.get<Int>(KEY_SCORE_DRAW) ?: 0,
+                    lastShownIndices = savedStateHandle.get<IntArray>(KEY_RATING_LAST_SHOWN)?.toList() ?: emptyList(),
+                    playerName = savedStateHandle.get<String>(KEY_PLAYER_NAME)
+                        ?: stored.playerName,
+                    bestCampaignScore = savedStateHandle.get<Int>(KEY_BEST_CAMPAIGN)
+                        ?: stored.bestCampaignScore,
+                    campaignHistory = parseScoreList(savedStateHandle.get<String>(KEY_CAMPAIGN_HISTORY))
+                        .ifEmpty { stored.campaignHistory }
+                )
+            }
+            base
         } else {
             storedRating
         }
@@ -836,7 +925,8 @@ class CampaignViewModel(
                 xWins = rating.xWins,
                 oWins = rating.oWins,
                 draws = rating.draws,
-                soundEnabled = runCatching { soundPreferences.isEnabled() }.getOrDefault(true)
+                soundEnabled = runCatching { soundPreferences.isEnabled() }.getOrDefault(true),
+                showNameDialog = savedStateHandle.get<Boolean>(KEY_SHOW_NAME_DIALOG) ?: false
             )
         // AC-B3 (FEAT-06): восстанавливаем selectedLevel ДО расчёта размера доски —
         // иначе после поворота экрана 9×9 схлопывалась в 3×3 (рассинхрон restored board size).
@@ -900,8 +990,16 @@ class CampaignViewModel(
             movesMade = savedStateHandle.get<Int>(KEY_MOVES_MADE) ?: 0,
             // FEAT-09 (SPEC §7.3): звук — SavedStateHandle (поворот), дефолт из SharedPreferences
             soundEnabled = savedStateHandle.get<Boolean>(KEY_SOUND_ENABLED)
-                ?: runCatching { soundPreferences.isEnabled() }.getOrDefault(true)
+                ?: runCatching { soundPreferences.isEnabled() }.getOrDefault(true),
+            // FEAT-10 (SPEC §3.1): диалог имени переживает поворот (открытый на момент rotation)
+            showNameDialog = savedStateHandle.get<Boolean>(KEY_SHOW_NAME_DIALOG) ?: false
         )
+    }
+
+    // FEAT-10 (SPEC §3.3): парсинг истории серий «8200,9100,7300» → List<Int> (Bundle-safe)
+    private fun parseScoreList(raw: String?): List<Int> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split(",").mapNotNull { it.trim().toIntOrNull() }
     }
 
     // FEAT-08: парсинг «1:95,3:120» → Map<Int, Int> (Bundle-safe представление времён уровней)
@@ -1040,6 +1138,14 @@ class CampaignViewModel(
         private const val KEY_REMATCH_ATTEMPT = "game.isRematchAttempt"
         private const val KEY_MOVES_MADE = "game.movesMade"
         private const val NO_LAST_MOVE = -1
+
+        // FEAT-10 (SPEC §3.1/§3.3): имя игрока, лучший рекорд, история серий, диалог имени
+        private const val KEY_PLAYER_NAME = "rating.playerName"
+        private const val KEY_BEST_CAMPAIGN = "rating.bestCampaignScore"
+        private const val KEY_CAMPAIGN_HISTORY = "rating.campaignHistory"
+        private const val KEY_SHOW_NAME_DIALOG = "game.showNameDialog"
+        // FEAT-10-FIX: диалог имени показывался/пропущен — повторный ShowRating сразу ведёт в рейтинг.
+        private const val KEY_NAME_PROMPTED = "game.namePrompted"
 
         private const val STATUS_IDLE = "idle"
         private const val STATUS_PLAYING = "playing"

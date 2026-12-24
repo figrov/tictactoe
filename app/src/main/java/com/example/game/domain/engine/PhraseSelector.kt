@@ -34,7 +34,7 @@ object QuoteDatabase {
         "Кажется, ты прогрелся. Держи эту планку — ниже нельзя.",
         "Claude бы ответил «отличный вопрос!», глядя на твою партию.",
         "Твои победы случайны, но даже случайность — уже не ноль.",
-        "Неплохо! Теперь научись не проигрывать открытые четвёрки. Ботучка научится.",
+        "Неплохо! Теперь научись не проигрывать открытые четвёрки. Бот научится.",
         // Tier 3: «Крепкий середняк» (41–60%) — снисходительность с комплиментами
         "Почти как Claude 3 Opus, но чуть менее уверенно.",
         "Ты обгоняешь YandexGPT по скорости логики. По скорости печати — нет.",
@@ -105,23 +105,28 @@ data class QuoteSelection(
 /**
  * FEAT-08 (SPEC §3, AC-03): выбор фразы тира с анти-повтором.
  *
- * При выборе индекса тира исключаются индексы из [lastShownIndices] (окно последних 15 показов);
- * если весь тир вычеркан — кандидаты расширяются на всю базу, затем (крайний случай) на все индексы.
+ * При выборе индекса тира исключаются индексы из [lastShownIndices] (окно последних 15 показов).
+ * FEAT-10 (SPEC §3.4): если все 10 фраз тира вычеркнуты окном — сброс историю НЕ делает:
+ * берётся НАИМЕНЕЕ НЕДАВНЯЯ фраза ЭТОГО ЖЕ тира (первая из уже показанных в окне),
+ * а не фраза чужого тира. Иначе новичок с 450 очками (Tier 1) мог получить
+ * комплимент из Tier 5 — семантический ад.
  * Random передаётся через конструктор — детерминированность для юнит-тестов Кузьмича.
  */
 class PhraseSelector(private val random: Random) {
 
     fun select(tier: Int, lastShownIndices: List<Int>): QuoteSelection {
         val tierIndices = QuoteDatabase.indicesOfTier(tier)
-        var candidates = tierIndices.filter { it !in lastShownIndices }
-        if (candidates.isEmpty()) {
-            candidates = QuoteDatabase.quotes.indices.filter { it !in lastShownIndices }
+        val candidates = tierIndices.filter { it !in lastShownIndices }
+        val index = if (candidates.isNotEmpty()) {
+            candidates[random.nextInt(candidates.size)]
+        } else {
+            // FEAT-10 (SPEC §3.4): тир исчерпан в окне анти-повтора —
+            // наименее недавняя фраза СВОЕГО тира (первое вхождение в окне = самая старая показовка)
+            val shownInTier = lastShownIndices.filter { it in tierIndices }.distinct()
+            shownInTier.firstOrNull() ?: tierIndices.first()
         }
-        if (candidates.isEmpty()) {
-            candidates = QuoteDatabase.quotes.indices.toList()
-        }
-        val index = candidates[random.nextInt(candidates.size)]
-        val updated = (lastShownIndices + index).takeLast(ANTI_REPEAT_WINDOW)
+        // Переиспользованный индекс переносим в конец окна (он снова «свежий»), дублей в окне нет
+        val updated = ((lastShownIndices.filterNot { it == index }) + index).takeLast(ANTI_REPEAT_WINDOW)
         return QuoteSelection(index, QuoteDatabase.quotes[index], updated)
     }
 

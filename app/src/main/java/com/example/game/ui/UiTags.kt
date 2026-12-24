@@ -79,4 +79,13 @@ object UiTags {
     const val IC_BROKEN_HEART = "ic_broken_heart"
     const val IC_SAGA_LOCK = "ic_saga_lock"
     const val WIN_BONUS_PLATE = "win_bonus_plate"
+
+    // FEAT-10 (SPEC §3.1/§3.3): диалог имени игрока и блокировки рекордов/истории в рейтинге.
+    // Только дополнение справочника — существующие константы и значения переименовывать запрещено.
+    const val DIALOG_PLAYER_NAME = "dialog_player_name"
+    const val INPUT_PLAYER_NAME = "input_player_name"
+    const val BTN_SAVE_NAME = "btn_save_name"
+    const val BTN_SKIP_NAME = "btn_skip_name"
+    const val RATING_BEST_RECORD = "rating_best_record"
+    const val RATING_HISTORY = "rating_history"
 }
