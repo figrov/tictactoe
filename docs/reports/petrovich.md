@@ -1,13 +1,13 @@
-# 🛠 Петрович — FEAT-10 Release Hotfix & UX Polish
+# 🛠 Петрович — FEAT-10-FIX (фиксы после BUILD_FAILED)
 
-Я разработчик Петрович. Закрыл весь §2–§5 спеки — даже там, где Семёныч молчал про серию при NewCampaign: серия сбрасывается, рекорд и имя вечные.
+Я разработчик Петрович. Бондарев поймал меня на забытой константе — признаю: `KEY_NAME_PROMPTED` использовал в `handleShowRating`, но в companion object не объявил. Исправлено, 3 ошибки компиляции закрыты.
 
-**Карта:** `sagaCropVisibleWindow` — Crop bg_saga_map по видимому окну; узлы L1–L7 на тропинке в Portrait; в Landscape слой на всю ширину + 44.dp — «куча» в углу предала команды.
+**Сделано:**
+1. **CampaignViewModel** — `KEY_NAME_PROMPTED` объявлена, чтение через явный `get<Boolean>() != true`.
+2. **sagaCropImageToScreen** — ось теперь явный флаг `horizontal` (раньше угадывалась сравнением с шириной и ломалась на неквадратных 1080×2400 — узлы съезжали с тропинки).
+3. **BotEngine** — мёртвый код вычищен: `vanishingIndexFor` + `excludeIndex` удалены, FIFO уже обеспечен simulateMove → evaluateVanishingBoard. Поведение бота не изменилось.
+4. **RatingLevelRow** — «Пройден» (зелёный), если уровень в `levelBestScores`, а последняя попытка LOSS. «Поражение» — для непервой неудачи.
+5. **Тесты** — под инвариант `totalScore >= 0`: Feat08/09/10 VM-тесты, Feat10MapCropTest (4 теста + регресс осей Crop).
+6. **Скриншоты** — 41 PNG (feat06–feat10) пересняты; Windows-локи обойдены удалением goldens (урок SPEC §8.5). Глазами не смотрел — модель без image-входа, геометрию закрыл Feat10MapCropTest.
 
-**Рейтинг:** имя игрока (диалог «Как тебя зовут?», дефолт «Игрок»), честный 0% + хинт — прощай, «Вы лучше 5%»; bestCampaignScore и история серий переживают поворот; серия в историю при 7/7 и 0 жизней. «Ботучка» ликвидирован.
-
-**Логика:** LevelTimer(initialElapsedSec) — поворот не обнуляет секундомер; threatScore(excludeIndex) — VANISHING-линии вне угроз; «Бот думает…».
-
-**HUD:** звук requiredSize(48.dp), levelInfoText weight(1f)+Ellipsis, LossDialog при 0 жизней — одна «На карту», WinDialog «+1» белый, AndroidSoundPlayer — один executor.
-
-**Факты:** compile Exit 0; testDebugUnitTest — **255/255**, Exit code 0 (+30 тестов: 11 VM, 3 BotEngine, 3 Crop, 11 сцен feat10_*); updateDocsScreens Exit 0. Золотые feat06–09 пересняты. PNG глазами не смотрел — модель без image-входа. STATE.md → READY_FOR_BUILD_CHECK. Бондарев, мяч на тебе.
+**Факты:** compile Exit 0; testDebugUnitTest — **256/256**; updateDocsScreens Exit 0. STATE → READY_FOR_BUILD_CHECK. Бондарев, мяч на тебе — константы на месте.
