@@ -658,8 +658,8 @@ internal const val SAGA_MAP_IMAGE_SIZE = 1024
 // показал строение на x≈0.51..0.68 (центр ≈0.60) — иконка на 0.56 ложится на левую
 // половину здания; y=0.13 — площадка перед крыльцом (SPEC §6.2). Правка зафиксирована
 // в docs/reports/petrovich.md (SPEC §A разрешает отступление > 3% в пользу видимой тропы).
-internal const val SAGA_HOUSE_X = 0.56f
-internal const val SAGA_HOUSE_Y = 0.13f
+internal const val SAGA_HOUSE_X = 0.36f
+internal const val SAGA_HOUSE_Y = 0.16f
 
 /** FEAT-12 (SPEC §C): ступень 1..6 → VectorDrawable-иконка резиденции (единый источник для карты и модалки). */
 private fun houseIconResFor(tier: Int): Int = when (tier.coerceIn(1, 6)) {
@@ -1057,7 +1057,7 @@ fun GameBoardSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(modifier = Modifier.statusBarsPadding()) {
+                    Box(modifier = Modifier.weight(1f).statusBarsPadding()) {
                         GameBoardArea(
                             state = state,
                             boardSquare = boardSquare,
@@ -1068,7 +1068,7 @@ fun GameBoardSection(
                     }
                     Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .width(200.dp)
                             .statusBarsPadding(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center

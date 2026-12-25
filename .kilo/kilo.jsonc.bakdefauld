@@ -1,0 +1,30 @@
+{
+  "$schema": "https://kilo.ai",
+  "default_agent": "delivarable-man",
+  "snapshot": false,
+  "permission": {
+    "edit": "allow",
+    "bash": "allow",
+    "task": "allow",
+    "agent_manager": "deny",
+    "external_directory": "allow",
+    "doom_loop": "ask"
+  },
+  "agent": {
+    "delivarable-man": {
+      "steps": 30
+    },
+    "game-analyst": {
+      "steps": 15
+    },
+    "android-dev": {
+      "steps": 30
+    },
+    "build-controller": {
+      "steps": 20
+    },
+    "qa-engineer": {
+      "steps": 30
+    }
+  }
+}

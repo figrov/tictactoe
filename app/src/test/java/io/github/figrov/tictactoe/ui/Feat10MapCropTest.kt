@@ -100,8 +100,8 @@ class Feat10MapCropTest {
     fun `FEAT-12 — дом резиденции в безопасной зоне Portrait`() {
         val marginPx = 24f
         val halfHousePx = 108f // 72.dp при плотности 3
-        val x = sagaCropImageToScreen(0.56f, 1080, 2400, horizontal = true)
-        val y = sagaCropImageToScreen(0.13f, 1080, 2400, horizontal = false)
+        val x = sagaCropImageToScreen(0.36f, 1080, 2400, horizontal = true)
+        val y = sagaCropImageToScreen(0.16f, 1080, 2400, horizontal = false)
         assert(x - halfHousePx >= marginPx) { "Дом: левый край вне экрана" }
         assert(x + halfHousePx <= 1080 - marginPx) { "Дом: правый край вне экрана" }
         assert(y - halfHousePx >= marginPx) { "Дом: верхний край вне экрана" }
