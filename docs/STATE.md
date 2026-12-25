@@ -3,8 +3,8 @@
 - **Активная ветка:** `feat/polish-v2-map-and-loss`
 - **Текущая фича:** `FEAT-12`
 - **Спецификация:** `docs/SPEC_feat12_polish_v2.md`
-- **Текущий статус:** READY_FOR_BUILD_CHECK
-- **Следующий агент:** `build-controller`
+- **Текущий статус:** READY_FOR_VISUAL_REVIEW
+- **Следующий агент:** `game-analyst`
 - **QA_ATTEMPT:** `2 / 3`
 
 ## История:
