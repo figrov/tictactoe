@@ -1,46 +1,14 @@
-👁 **Семёныч (UX-Ревью) — FEAT-11 [ESCALATED_TO_USER]**
+# 📋 **Семёныч (Аналитик) — FEAT-12: Release Polish v2**
 
-Провёл жёсткий код-аудит CampaignScreen.kt и проверку состояния фичи feat11. Критические замечания:
+Я аналитик Семёныч. Спецификация `docs/SPEC_feat12_polish_v2.md` готова и передана Петровичу.
 
-## Код-аудит CampaignScreen.kt
+**Что сделано:**
+- **AC-POLISH-01 (пасхалка):** зафиксирован баг — `.requiredSize(48.dp)` в `SecretHeartHudIcon` вытесняется HUD-рядом; предписан `.size(48.dp)`. Тайминги `SecretKnockDetector` смягчены: `FAST_TAP_MAX_MS 450→700`, `PAUSE_MAX_MS 2000→3000`. Тактиль: `VIRTUAL_KEY` на тап, `LONG_PRESS` + `L7_FINALE` на успех. Тесты обновлены (пауза 800/2500 мс проходит, 3001 мс — сброс).
+- **AC-POLISH-02 (поражение):** «молчаливая блокировка» убрана — `LossDialog` получает ✕ и «Посмотреть поле» (`UiTags.BTN_INSPECT_BOARD`), флаг `isLossDialogDismissed` в `SavedStateHandle`, доска с `WinLineOverlay` бота, клики заблокированы, под доской «Заново» (`lives > 0`) и «На карту» ≥ 48.dp.
+- **AC-POLISH-03 (тропа):** уточнены 7 координат (L1 0.50/0.82 → L7 0.50/0.24, шаг y ≥ 0.08, x ∈ [0.28..0.72], S-дуга, L7 — площадка перед крыльцом). Vision-анализ PNG в сессии не прошёл (провайдер не отдал картинку) — Петрович обязан сверить привязку по живому скриншоту и зафиксировать расхождения > 3% в отчёте.
+- **AC-POLISH-04 (дом):** `RatingEngine.houseTierFor(maxOf(totalScore, bestCampaignScore))`, 6 ступеней < 1500 … ≥ 8500; дом на карте (0.50, 0.13, 64–72.dp, `UiTags.SAGA_HOUSE`), блок ранга в `RatingModalOverlay` (`UiTags.RATING_HOUSE` + хинт), арт-спеки всех 6 VectorDrawable с HEX-палитрами и геометрией.
+- **AC-POLISH-05:** фильтр скриншотов строго `feat12_`, 8 Paparazzi-сцен, юнит-тесты на пороги ±1 и синхронность дома.
 
-### 1. Белый текст ввода в PlayerNameDialog (контрастность)
-**Проблема:** В `PlayerNameDialog` (строки 1991-1992) белый текст (`Color.White`) на тёмном фоне (`Color(0xF21C2733)`) имеет низкую контрастность:
-```kotlin
-focusedTextColor = Color.White,
-unfocusedTextColor = Color.White,
-```
-Риск: текст может сливаться с фоном или быть плохо читаемым на некоторых экранах.
+`docs/GDD.md` — FEAT-12 `[In Progress]`. `docs/STATE.md` — `READY_FOR_DEV`, QA_ATTEMPT 0/3.
 
-### 2. Бейдж версии в RatingModalOverlay и CampaignMapScreen
-**Проблема:** Версия отображается разным образом:
-- `RatingModalOverlay` (строки 2162-2170): 12sp, `SecondaryText.copy(alpha = 0.7f)` - может быть недостаточно контрастным
-- `CampaignMapScreen` (строки 543-545): 11sp, `Color.White.copy(alpha = 0.65f)` - низкая видимость
-
-### 3. Кликабельность узлов при allLevelsUnlocked == true
-**Проблема:** Логика `isNodeActive` (строки 653-658) корректна, но требует визуального подтверждения:
-```kotlin
-fun isUnlockedByEasterEgg(level: Int): Boolean =
-    state.allLevelsUnlocked &&
-    campaign.lives > 0 &&
-    !campaign.completedLevels.contains(level)
-```
-**Риск:** при пасхалке все узлы 1-7 должны стать жёлтыми и кликабельными, но это не проверено визуально.
-
-## Скриншоты docs/screens/feat11_*.png
-**Критическая проблема:** Скриншоты feat11_*.png отсутствуют в папке `docs/screens/`. Без визуального подтверждения невозможно оценить:
-- Контрастность текста в диалогах
-- Видимость бейджей версий  
-- Центрирование модальных окон
-- Состояние allLevelsUnlocked и пасхалки
-
-## Вердикт: ESCALATED_TO_USER
-Требуется ручное подтверждение скриншотов docs/screens/feat11_* перед финальным релизом! Код содержит потенциальные UX-риски, которые могут быть критичны для пользователей.
-
-**Рекомендации для Петровича:**
-1. Проверить контрастность белого текста в PlayerNameDialog
-2. Увеличить контрастность бейджей версий
-3. Подтвердить визуально работу пасхалки allLevelsUnlocked
-4. Сгенерировать недостающие скриншоты feat11_*.png
-
-📋 Мой отчёт сохранён в `docs/reports/semyonich.md` — прошу Бондарева отправить его в Git.
+Мой отчёт сохранён в `docs/reports/semyonich.md` — прошу Бондарева отправить его в Git для публикации в Telegram.
