@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FEAT-12 (SPEC §C.5): Ступень 5 «Королевский дворец» — три башни (центральная выше),
+     золотые шпили-полусферы, золотые карнизы, два флага на центральной башне, арочная
+     золочёная дверь, окна в золотых рамах 3×2. Палитра SPEC: стены #FFFFFF, золото
+     #FFD700, флаги #4169E1, окна #87CEEB, дверь #B8860B, контур #101820. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Флаги на древках центральной башни -->
+    <path
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M48,14 v-9 M60,14 v-9" />
+    <path
+        android:fillColor="#4169E1"
+        android:pathData="M48,5 L56,8 L48,11 Z" />
+    <path
+        android:fillColor="#4169E1"
+        android:pathData="M60,5 L68,8 L60,11 Z" />
+    <!-- Золотые шпили-полусферы башен -->
+    <path
+        android:fillColor="#FFD700"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M40,30 Q54,12 68,30 Z" />
+    <path
+        android:fillColor="#FFD700"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M22,46 Q30,34 38,46 Z" />
+    <path
+        android:fillColor="#FFD700"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M70,46 Q78,34 86,46 Z" />
+    <!-- Центральная башня (выше) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M40,30 h28 v58 h-28 z" />
+    <!-- Боковые башни -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M22,46 h16 v42 h-16 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M70,46 h16 v42 h-16 z" />
+    <!-- Золотой карниз между этажами -->
+    <path
+        android:fillColor="#FFD700"
+        android:strokeColor="#101820"
+        android:strokeWidth="1"
+        android:pathData="M40,58 h28 v3 h-28 z" />
+    <!-- Окна в золотых рамах 3×2 (центральный блок) -->
+    <path
+        android:fillColor="#87CEEB"
+        android:strokeColor="#FFD700"
+        android:strokeWidth="1.5"
+        android:pathData="M43,46 h7 v9 h-7 z M57,46 h7 v9 h-7 z" />
+    <path
+        android:fillColor="#87CEEB"
+        android:strokeColor="#FFD700"
+        android:strokeWidth="1.5"
+        android:pathData="M43,66 h7 v9 h-7 z M57,66 h7 v9 h-7 z" />
+    <!-- Окна боковых башен -->
+    <path
+        android:fillColor="#87CEEB"
+        android:strokeColor="#FFD700"
+        android:strokeWidth="1.5"
+        android:pathData="M27,56 h6 v8 h-6 z M75,56 h6 v8 h-6 z" />
+    <!-- Арочная золочёная дверь -->
+    <path
+        android:fillColor="#B8860B"
+        android:strokeColor="#FFD700"
+        android:strokeWidth="2"
+        android:pathData="M49,88 v-13 Q54,68 59,75 v13 Z" />
+    <!-- Цоколь с золотой полосой -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M18,88 h72 v6 h-72 z" />
+    <path
+        android:fillColor="#FFD700"
+        android:pathData="M18,94 h72 v3 h-72 z" />
+</vector>

@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FEAT-12 (SPEC §C.3): Ступень 3 «Особняк стратега» — двухэтажный, строгая симметрия:
+     портик из 4 колонн с капителями, балкон со штрихами-перильями, фронтон с золотым
+     флюгером, окна 2×2. Палитра SPEC: камень #808080, колонны #D3D3D3, флюгер #FFD700,
+     окна #B0E0E6, дверь #4B0082, контур #101820. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Флюгер золотой на вершине фронтона -->
+    <path
+        android:strokeColor="#FFD700"
+        android:strokeWidth="2"
+        android:pathData="M54,16 v-8 M49,11 h10" />
+    <path
+        android:fillColor="#FFD700"
+        android:pathData="M54,6 m-2.5,0 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0" />
+    <!-- Фронтон-треугольник -->
+    <path
+        android:fillColor="#808080"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M20,40 L54,18 L88,40 Z" />
+    <!-- Каменный корпус -->
+    <path
+        android:fillColor="#808080"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M24,40 h60 v48 h-60 z" />
+    <!-- Окна 2×2 (холодный блик) -->
+    <path
+        android:fillColor="#B0E0E6"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M32,44 h11 v11 h-11 z M65,44 h11 v11 h-11 z" />
+    <path
+        android:fillColor="#B0E0E6"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M32,64 h11 v11 h-11 z M65,64 h11 v11 h-11 z" />
+    <!-- Балкон второго этажа: плита + перильные штрихи -->
+    <path
+        android:fillColor="#D3D3D3"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M28,57 h52 v4 h-52 z" />
+    <path
+        android:strokeColor="#D3D3D3"
+        android:strokeWidth="1.5"
+        android:pathData="M32,57 v-6 M38,57 v-6 M44,57 v-6 M50,57 v-6 M56,57 v-6 M62,57 v-6 M68,57 v-6 M74,57 v-6" />
+    <!-- Дверь -->
+    <path
+        android:fillColor="#4B0082"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M49,66 h10 v22 h-10 z" />
+    <!-- Портик: 4 колонны с капителями и базами -->
+    <path
+        android:fillColor="#D3D3D3"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M28,62 h8 v3 h-8 z M29,65 h6 v21 h-6 z M28,86 h8 v3 h-8 z" />
+    <path
+        android:fillColor="#D3D3D3"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M40,62 h8 v3 h-8 z M41,65 h6 v21 h-6 z M40,86 h8 v3 h-8 z" />
+    <path
+        android:fillColor="#D3D3D3"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M60,62 h8 v3 h-8 z M61,65 h6 v21 h-6 z M60,86 h8 v3 h-8 z" />
+    <path
+        android:fillColor="#D3D3D3"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M72,62 h8 v3 h-8 z M73,65 h6 v21 h-6 z M72,86 h8 v3 h-8 z" />
+    <!-- Фундамент -->
+    <path
+        android:fillColor="#696969"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M22,89 h64 v6 h-64 z" />
+</vector>

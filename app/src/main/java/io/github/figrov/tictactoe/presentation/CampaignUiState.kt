@@ -59,6 +59,11 @@ sealed class UiIntent {
     // FEAT-11 S5 (SPEC §3.2): пасхалка «1 — пауза — 5 — пауза — 7» по сердечку в HUD карты —
     // открывает все уровни кампании БЕЗ накрутки очков рейтинга
     object UnlockAllLevelsEasterEgg : UiIntent()
+
+    // FEAT-12 (AC-POLISH-02): закрыть диалог поражения и остаться смотреть поле —
+    // доска с линией победы бота, клики заблокированы, под доской «Заново»/«На карту».
+    // Флаг сбрасывается при запуске уровня, рематче и выходе на карту.
+    object DismissLossDialog : UiIntent()
 }
 
 enum class GameScreen {
@@ -114,7 +119,11 @@ data class CampaignUiState(
     val showNameDialog: Boolean = false,
     // FEAT-11 S5 (SPEC §3.2): пасхалка открыла все уровни — переживает поворот (SavedStateHandle).
     // БЕЗ накрутки очков: rating.totalScore растёт только от реальных результатов.
-    val allLevelsUnlocked: Boolean = false
+    val allLevelsUnlocked: Boolean = false,
+    // FEAT-12 (AC-POLISH-02): диалог поражения закрыт («✕» / «Посмотреть поле») — игрок
+    // остаётся на доске с линией бота. Сбрасывается при запуске уровня, рематче и выходе
+    // на карту; переживает поворот экрана через SavedStateHandle.
+    val isLossDialogDismissed: Boolean = false
 ) {
     val isGameActive: Boolean get() = status is GameStatus.Playing
     val isGameOver: Boolean get() = status is GameStatus.Win || status is GameStatus.Draw
@@ -154,6 +163,8 @@ data class CampaignUiState(
     val statusText: String get() = when {
         // FEAT-10 (SPEC §4.3): явный статус паузы ИИ — anti-ui-slop «Бот думает…»
         isBotThinking -> "Бот думает…"
+        // FEAT-12 (AC-POLISH-02): диалог поражения закрыт — статус объясняет итог на доске
+        isLossScreen && isLossDialogDismissed -> "Поражение. Бот собрал линию."
         else -> when (status) {
             GameStatus.Idle -> "Выберите режим игры"
             is GameStatus.Playing -> "Ход: ${status.currentPlayer.name}"
@@ -248,8 +259,43 @@ data class CampaignUiState(
     /** FEAT-10 (SPEC §3.3): история завершённых серий в одну строку («8200 · 9100 · …»). */
     val campaignHistoryText: String get() = rating.campaignHistory.joinToString(" · ")
 
+    // ===== FEAT-12 производные состояния =====
+
+    /**
+     * FEAT-12 (AC-POLISH-02): партия завершена поражением игрока (победил бот).
+     * Для ничьей и победы — false; Used в GameBoardSection для решения «модалка или доска».
+     */
+    val isLossScreen: Boolean get() =
+        isGameOver && status is GameStatus.Win && (status as GameStatus.Win).winner != playerSide
+
+    /**
+     * FEAT-12 (AC-POLISH-04, SPEC §6.2): источник очков резиденции —
+     * max(текущий сквозной рейтинг, лучший рекорд за всю историю). Резиденция
+     * не «демоунтируется» после NewCampaign/ResetCampaign (bestCampaignScore вечен).
+     */
+    val houseScore: Int get() = maxOf(rating.totalScore, rating.bestCampaignScore)
+
+    /** FEAT-12 (SPEC §6.2): ступень резиденции 1..6 по [houseScore] (чистая [RatingEngine.houseTierFor]). */
+    val houseTier: Int get() = RatingEngine.houseTierFor(houseScore)
+
+    /** FEAT-12 (SPEC §6.2): подпись резиденции — «Шалаш новичка» … «Цитадель ИИ». */
+    val houseNameText: String get() = RatingEngine.houseNameFor(houseTier)
+
+    /**
+     * FEAT-12 (SPEC §6.2): подсказка до следующей ступени для модалки рейтинга.
+     * Ступени 1–5: «до следующей ступени: N очков»; ступень 6 (вершина):
+     * «Высший ранг достигнут».
+     */
+    val nextTierHint: String? get() {
+        val toNext = RatingEngine.pointsToNextTier(houseScore)
+        return if (toNext != null) "до следующей ступени: $toNext очков" else HIGHEST_TIER_HINT
+    }
+
     companion object {
         const val FINAL_LEVEL_NUMBER = 7
+
+        /** FEAT-12 (SPEC §6.2): подсказка модалки рейтинга для высшей ступени резиденции. */
+        const val HIGHEST_TIER_HINT = "Высший ранг достигнут"
 
         /** FEAT-10 (SPEC §3.1): дефолтное имя игрока при пропуске/пустом вводе. */
         const val DEFAULT_PLAYER_NAME = "Игрок"

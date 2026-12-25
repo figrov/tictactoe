@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FEAT-12 (SPEC §C.1): Ступень 1 «Шалаш новичка» — покосившийся домик, соломенная
+     крыша с зубцами, труба слева с дымом, трещина на стене. Палитра SPEC: дерево
+     #8B4513, солома #DEB887, дым #C0C0C0@0.7, окно #FFE4B5@0.5, контур #101820. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Дым: 3 облачка уменьшающегося радиуса над трубой -->
+    <path
+        android:fillColor="#B3C0C0C0"
+        android:pathData="M34,18 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+    <path
+        android:fillColor="#B3C0C0C0"
+        android:pathData="M29,11 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path
+        android:fillColor="#B3C0C0C0"
+        android:pathData="M25,5 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+    <!-- Труба слева -->
+    <path
+        android:fillColor="#8B4513"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M30,24 h9 v18 h-9 z" />
+    <!-- Покосившиеся стены (наклон ~4°) -->
+    <path
+        android:fillColor="#8B4513"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M34,52 L74,47 L78,90 L30,90 Z" />
+    <!-- Соломенная крыша: два ската, рваная нижняя кромка (зубцы) -->
+    <path
+        android:fillColor="#DEB887"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M24,55 L52,26 L84,51 L78,58 L71,51 L64,59 L57,52 L50,59 L43,52 L36,58 L30,52 Z" />
+    <!-- Окно с тусклым светом -->
+    <path
+        android:fillColor="#80FFE4B5"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M41,62 h13 v13 h-13 z" />
+    <path
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M47.5,62 v13 M41,68.5 h13" />
+    <!-- Кривая дверь -->
+    <path
+        android:fillColor="#5C2E0C"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M60,66 L70,64 L71,90 L59,90 Z" />
+    <!-- Трещина на стене (изломанная линия) -->
+    <path
+        android:strokeColor="#5C2E0C"
+        android:strokeWidth="1.5"
+        android:pathData="M50,72 l3,5 l-2,4 l3,5" />
+</vector>

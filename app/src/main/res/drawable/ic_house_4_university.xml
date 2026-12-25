@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FEAT-12 (SPEC §C.4): Ступень 4 «Академия логики» — широкий портик из 6 колонн,
+     треугольный фронтон, центральный купол со шпилем, часовая башня справа с
+     циферблатом, лестница из 3 ступеней. Палитра SPEC: серый #696969, купол #708090,
+     циферблат #FFD700, колонны #D3D3D3, ступени #A9A9A9, контур #101820. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Часовая башня справа (корпус + шатёр + циферблат со стрелками) -->
+    <path
+        android:fillColor="#696969"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M78,30 h14 v58 h-14 z" />
+    <path
+        android:fillColor="#708090"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M75,30 L85,18 L95,30 Z" />
+    <path
+        android:fillColor="#FFD700"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M85,42 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+    <path
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M85,42 v-4 M85,42 l3,2" />
+    <!-- Центральный купол (полуокружность) + шпиль с шаром -->
+    <path
+        android:fillColor="#708090"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M38,26 Q48,10 58,26 Z" />
+    <path
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M48,12 v-6" />
+    <path
+        android:fillColor="#FFD700"
+        android:pathData="M48,5 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    <!-- Треугольный фронтон -->
+    <path
+        android:fillColor="#696969"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M16,46 L48,26 L80,46 Z" />
+    <!-- Корпус -->
+    <path
+        android:fillColor="#696969"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M20,46 h56 v42 h-56 z" />
+    <!-- Портик: 6 колонн с капителями -->
+    <path
+        android:fillColor="#D3D3D3"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M23,50 h7 v3 h-7 z M24,53 h5 v31 h-5 z M23,84 h7 v3 h-7 z" />
+    <path
+        android:fillColor="#D3D3D3"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M32,50 h7 v3 h-7 z M33,53 h5 v31 h-5 z M32,84 h7 v3 h-7 z" />
+    <path
+        android:fillColor="#D3D3D3"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M41,50 h7 v3 h-7 z M42,53 h5 v31 h-5 z M41,84 h7 v3 h-7 z" />
+    <path
+        android:fillColor="#D3D3D3"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M50,50 h7 v3 h-7 z M51,53 h5 v31 h-5 z M50,84 h7 v3 h-7 z" />
+    <path
+        android:fillColor="#D3D3D3"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M59,50 h7 v3 h-7 z M60,53 h5 v31 h-5 z M59,84 h7 v3 h-7 z" />
+    <path
+        android:fillColor="#D3D3D3"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M68,50 h7 v3 h-7 z M69,53 h5 v31 h-5 z M68,84 h7 v3 h-7 z" />
+    <!-- Лестница: 3 ступени спереди -->
+    <path
+        android:fillColor="#A9A9A9"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M22,88 h52 v4 h-52 z" />
+    <path
+        android:fillColor="#A9A9A9"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M18,92 h60 v4 h-60 z" />
+    <path
+        android:fillColor="#A9A9A9"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M14,96 h68 v4 h-68 z" />
+</vector>

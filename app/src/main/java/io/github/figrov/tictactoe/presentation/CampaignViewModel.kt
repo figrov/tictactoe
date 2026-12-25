@@ -116,6 +116,8 @@ class CampaignViewModel(
             UiIntent.SkipPlayerName -> handleSavePlayerName(CampaignUiState.DEFAULT_PLAYER_NAME)
             // FEAT-11 S5 (SPEC §3.2): пасхалка «1 — пауза — 5 — пауза — 7» по сердечку
             UiIntent.UnlockAllLevelsEasterEgg -> handleUnlockAllLevelsEasterEgg()
+            // FEAT-12 (AC-POLISH-02): закрыть диалог поражения и остаться смотреть поле
+            UiIntent.DismissLossDialog -> handleDismissLossDialog()
         }
         // FEAT-08: тик секундомера не пишем в хранилище — состояние обновляется дёшево,
         // персистентность нужна только на значимых событиях
@@ -199,6 +201,8 @@ class CampaignViewModel(
             movesMade = 0,
             isRematchAttempt = true,
             lossQuote = null,
+            // FEAT-12 (AC-POLISH-02): рематч = новый запуск уровня — «посмотреть поле» сбрасывается
+            isLossDialogDismissed = false,
             currentScreen = GameScreen.GameBoard
         )
         maybeScheduleBotMove()
@@ -238,7 +242,9 @@ class CampaignViewModel(
             isRematchAttempt = current.campaignState.levelScores.containsKey(levelInfo.number),
             showRatingScreen = false,
             lossQuote = null,
-            finalQuote = null
+            finalQuote = null,
+            // FEAT-12 (AC-POLISH-02): запуск уровня — флаг «посмотреть поле» сбрасывается
+            isLossDialogDismissed = false
         )
         levelTimer.reset()
         maybeScheduleBotMove()
@@ -268,7 +274,9 @@ class CampaignViewModel(
             levelElapsedSec = 0,
             lastMoveIndex = null,
             movesMade = 0,
-            showRatingScreen = false
+            showRatingScreen = false,
+            // FEAT-12 (AC-POLISH-02): выход на карту — флаг «посмотреть поле» сбрасывается
+            isLossDialogDismissed = false
         )
     }
     
@@ -296,7 +304,9 @@ class CampaignViewModel(
             rating = freshRating,
             xWins = 0,
             oWins = 0,
-            draws = 0
+            draws = 0,
+            // FEAT-12 (AC-POLISH-02): сброс кампании — флаг «посмотреть поле» гаснет
+            isLossDialogDismissed = false
         )
     }
 
@@ -327,7 +337,9 @@ class CampaignViewModel(
             isRematchAttempt = current.campaignState.levelScores.containsKey(levelNumber),
             showRatingScreen = false,
             lossQuote = null,
-            finalQuote = null
+            finalQuote = null,
+            // FEAT-12 (AC-POLISH-02): выбор уровня на карте — флаг «посмотреть поле» сбрасывается
+            isLossDialogDismissed = false
         )
         levelTimer.reset()
         maybeScheduleBotMove()
@@ -413,6 +425,18 @@ class CampaignViewModel(
             // Короткий отклик «звук включён»
             soundManager.play(SoundEvent.CLICK_X)
         }
+    }
+
+    /**
+     * FEAT-12 (AC-POLISH-02): «✕» / «Посмотреть поле» в LossDialog — диалог скрывается,
+     * игрок остаётся на доске с линией победы бота (клики заблокированы isBoardLocked).
+     * Флаг сбрасывается при запуске уровня (CampaignPlayCurrent/CampaignLevelSelect),
+     * рематче и выходе на карту; переживает поворот через SavedStateHandle.
+     */
+    private fun handleDismissLossDialog() {
+        val current = _uiState.value
+        if (!current.isLossScreen || current.isLossDialogDismissed) return
+        _uiState.value = current.copy(isLossDialogDismissed = true)
     }
 
     /**
@@ -746,6 +770,8 @@ class CampaignViewModel(
             oWins = 0,
             draws = 0,
             rating = freshRating,
+            // FEAT-12 (AC-POLISH-02): новая кампания — флаг «посмотреть поле» гаснет
+            isLossDialogDismissed = false,
             currentScreen = GameScreen.CampaignMap
         )
     }
@@ -890,6 +916,8 @@ class CampaignViewModel(
         savedStateHandle[KEY_SHOW_NAME_DIALOG] = state.showNameDialog
         // FEAT-11 S5 (SPEC §3.2): пасхалка «открыть все уровни» переживает поворот экрана
         savedStateHandle[KEY_ALL_LEVELS_UNLOCKED] = state.allLevelsUnlocked
+        // FEAT-12 (AC-POLISH-02): «посмотреть поле» после поражения переживает поворот экрана
+        savedStateHandle[KEY_LOSS_DIALOG_DISMISSED] = state.isLossDialogDismissed
     }
 
     private fun restoreState(): CampaignUiState {
@@ -1018,7 +1046,10 @@ class CampaignViewModel(
             // FEAT-10 (SPEC §3.1): диалог имени переживает поворот (открытый на момент rotation)
             showNameDialog = savedStateHandle.get<Boolean>(KEY_SHOW_NAME_DIALOG) ?: false,
             // FEAT-11 S5 (SPEC §3.2): флаг пасхалки переживает поворот
-            allLevelsUnlocked = savedStateHandle.get<Boolean>(KEY_ALL_LEVELS_UNLOCKED) ?: false
+            allLevelsUnlocked = savedStateHandle.get<Boolean>(KEY_ALL_LEVELS_UNLOCKED) ?: false,
+            // FEAT-12 (AC-POLISH-02): закрытый LossDialog («посмотреть поле») переживает поворот —
+            // доска с линией бота и кнопками «Заново»/«На карту» восстанавливается как есть
+            isLossDialogDismissed = savedStateHandle.get<Boolean>(KEY_LOSS_DIALOG_DISMISSED) ?: false
         )
     }
 
@@ -1175,6 +1206,9 @@ class CampaignViewModel(
 
         // FEAT-11 S5 (SPEC §3.2): пасхалка «открыть все уровни» — переживает поворот экрана
         private const val KEY_ALL_LEVELS_UNLOCKED = "campaign.allLevelsUnlocked"
+
+        // FEAT-12 (AC-POLISH-02): диалог поражения закрыт — «посмотреть поле» переживает поворот
+        private const val KEY_LOSS_DIALOG_DISMISSED = "game.isLossDialogDismissed"
 
         private const val STATUS_IDLE = "idle"
         private const val STATUS_PLAYING = "playing"

@@ -92,4 +92,11 @@ object UiTags {
     // FEAT-11 (SPEC §4.4): версия приложения — строка «Версия …» в модалке рейтинга
     // и бейдж «v1.0.N» на карте. Только дополнение справочника.
     const val APP_VERSION = "app_version"
+
+    // FEAT-12 (SPEC §3/§5.4/§6.2): просмотр доски при поражении, резиденция на карте
+    // и в модалке рейтинга. Только дополнение справочника — существующие константы
+    // и значения переименовывать запрещено (анти-слом контракт Кузьмича/CI).
+    const val BTN_INSPECT_BOARD = "btn_inspect_board"
+    const val SAGA_HOUSE = "saga_house"
+    const val RATING_HOUSE = "rating_house"
 }
