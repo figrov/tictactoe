@@ -3,8 +3,8 @@
 - **Активная ветка:** `feat/polish-v2-map-and-loss`
 - **Текущая фича:** `FEAT-12`
 - **Спецификация:** `docs/SPEC_feat12_polish_v2.md`
-- **Текущий статус:** READY_FOR_DEV
-- **Следующий агент:** `android-dev` (Петрович)
+- **Текущий статус:** READY_FOR_VISUAL_REVIEW
+- **Следующий агент:** `game-analyst` (Семёныч)
 - **QA_ATTEMPT:** `0 / 3`
 
 ## История:
@@ -15,3 +15,6 @@
 - (FEAT-11: Бондарев — CI зелёная: BUILD SUCCESSFUL in 5m 31s, Exit code 0, тесты 279/279 (0 failed/0 errors/0 skipped, 38 JUnit-XML), APK 2261.7 KB + AAB 3819.1 KB, подпись release-ключом (v2, CN=Sergey Belkov, не debug-fallback), R8+lintVital OK, аудит безопасности и wiring чист (замечание не-блокер: удалить `test_output.txt` до финального коммита); статус READY_FOR_QA, следующий: Кузьмич (`qa-engineer`))
 - (FEAT-11: Кузьмич — QA-проверка завершена: тесты 279/279 зелёных, скриншоты feat11_01-04.png, пасхалка 1-5-7, усиления ИИ, версия в UI, отсутствие com.example.game; протокол PROTOCOL_feat11_store_release.md, отчёт kuzmich.md; статус READY_FOR_VISUAL_REVIEW, следующий: Семёныч (`game-analyst`))
 - (Старт FEAT-12: Release Polish v2 — ветка `feat/polish-v2-map-and-loss`; Семёныч: спецификация `docs/SPEC_feat12_polish_v2.md` готова (AC-POLISH-01…05, под-таски S1–S6, арт-спеки 6 VectorDrawable, уточнённые координаты тропы L1–L7), `docs/GDD.md` обновлён; статус READY_FOR_DEV, следующий: Петрович (`android-dev`))
+- (FEAT-12: Петрович — разработка завершена: S1 пасхалка (`.size(48.dp)` + VIRTUAL_KEY-хаптик, `SecretKnockDetector` 700L/3000L, тесты обновлены), S2 просмотр доски при поражении (`isLossDialogDismissed` + `DismissLossDialog` + SavedStateHandle, «✕»/«Посмотреть поле» в LossDialog, WinLineOverlay бота + «Заново»/«На карту» под доской Portrait и в правой колонке Landscape, статус «Поражение. Бот собрал линию.»), S3 координаты тропы уточнены пиксельным анализом bg_saga_map.png (L3/L4/L6/L7 — отступление от таблицы SPEC по праву §A, правка в отчёте; Feat10MapCropTest расширен), S4 резиденция (`houseTierFor` 1500/3000/5000/7000/8500, 6 VectorDrawable ic_house_1_hut…ic_house_6_skyscraper, дом на карте SAGA_HOUSE 72/64.dp + блок в RatingModalOverlay RATING_HOUSE + nextTierHint), S5 тесты Feat12 (8 VM + 7 house-tier + 8 скриншотов feat12_01…08) + фильтр updateDocsScreens строго feat12_, компиляция и testDebugUnitTest Exit code 0; статус READY_FOR_BUILD_CHECK, следующий: Бондарев (`build-controller`))
+- (FEAT-12: Бондарев — CI зелёная: первый прогон 304 tests / 1 failed (wall-clock тайминг-тест FEAT-07 AC-G4, 402 мс под нагрузкой — флейк, FEAT-12 движок не трогал), точечный перезапуск зелёный; официальный повторный прогон BUILD SUCCESSFUL in 1m 51s, Exit code 0, тесты 304/304 (0 failed/0 errors/0 skipped, 42 JUnit-XML), APK 2283.5 KB + AAB 3819.1 KB, R8+lintVital OK; аудит diff чист: hit-зоны ≥48.dp, клики не блокируются, теги через UiTags, ноль `!!`, wiring без dead-кода, UTF-8 без BOM + LF; статус READY_FOR_QA, следующий: Кузьмич (`qa-engineer`))
+- (FEAT-12: Кузьмич — QA-проверка завершена: тесты 304/304 зелёных, скриншоты feat12_01-08.png в docs/screens/, пасхалка с таймингами 700/3000 мс и `.size(48.dp)`, LossDialog с флагом isLossDialogDismissed и SavedStateHandle, координаты тропы L3/L4/L6/L7 по праву §A, резиденция 6 ступеней houseTierFor 1500/3000/5000/7000/8500, 6 ic_house_*.xml, синхронность карта/рейтинг, фильтр updateDocsScreens строго feat12_; протокол PROTOCOL_feat12_polish_v2.md, отчёт kuzmich.md; статус READY_FOR_VISUAL_REVIEW, следующий: Семёныч (`game-analyst`))
