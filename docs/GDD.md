@@ -23,7 +23,7 @@
 | `FEAT-09` | Release Polish: AI, Saga Map, Dialogs, Homoku Zoom, Rating/LLM, Sound | `docs/SPEC_feat09_release_polish.md` | `[Done]` |
 | `FEAT-10` | Release Hotfix & UX Polish (Map, Rating, Logic, HUD & Sound) | `docs/SPEC_feat10_hotfix_polish.md` | `[Done]` |
 | `FEAT-10-FIX` | Финальные правки перед релизом: скриншоты, регресс FEAT-10, UI/UX-аудит, релиз-гигиена | `docs/SPEC_feat10_hotfix_polish.md` §8 | `[Done]` |
-| `FEAT-11` | Store Release Prep & AI Hardening (пакет `io.github.figrov.tictactoe`, версия в UI, подпись/R8/AAB, BotEngine L3–L7, пасхалка «1—пауза—5—пауза—7») | `docs/SPEC_feat11_store_release.md` | `[In Progress]` |
+| `FEAT-11` | Store Release Prep & AI Hardening (пакет `io.github.figrov.tictactoe`, версия в UI, подпись/R8/AAB, BotEngine L3–L7, пасхалка «1—пауза—5—пауза—7») | `docs/SPEC_feat11_store_release.md` | `[Done]` |
 
 
 ## 3. UX-аудит
