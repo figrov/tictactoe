@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FEAT-12 (SPEC §C.6): Ступень 6 «Цитадель ИИ» — футуристический небоскрёб: сужающаяся
+     кверху башня, стеклянный фасад-сетка, неоновые рёбра, шпиль с золотым шаром, корона
+     из 3 зубцов, широкое подножие с неоновой полосой. Палитра SPEC: неон #4FC3F7,
+     стекло #E0FFFF@0.85, золото #FFD700, тёмное стекло #191970, контур #101820. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Корона из 3 зубцов на вершине -->
+    <path
+        android:fillColor="#FFD700"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M47,12 L47,4 L51,8 L54,2 L57,8 L61,4 L61,12 Z" />
+    <!-- Шпиль с золотым шаром -->
+    <path
+        android:strokeColor="#FFD700"
+        android:strokeWidth="2"
+        android:pathData="M54,24 v-9" />
+    <path
+        android:fillColor="#FFD700"
+        android:pathData="M54,15 m-2.5,0 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0" />
+    <!-- Стеклянный фасад: сужающаяся кверху башня -->
+    <path
+        android:fillColor="#D9E0FFFF"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M44,26 L64,26 L68,90 L40,90 Z" />
+    <!-- Сетка окон 5×8: тёмное стекло #191970 (горизонтальные перекрытия + вертикальные штрихи) -->
+    <path
+        android:strokeColor="#191970"
+        android:strokeWidth="1.5"
+        android:pathData="M44.6,33 h18.8 M45.2,41 h17.6 M45.8,49 h16.4 M46.4,57 h15.2 M47.0,65 h14.0 M47.6,73 h12.8 M48.2,81 h11.6" />
+    <path
+        android:strokeColor="#191970"
+        android:strokeWidth="1.5"
+        android:pathData="M48,28 v60 M52,27 v62 M56,27 v62 M60,28 v60" />
+    <!-- Неоновые рёбра по вертикальным кромкам -->
+    <path
+        android:strokeColor="#4FC3F7"
+        android:strokeWidth="2"
+        android:pathData="M44,26 L40,90 M64,26 L68,90" />
+    <!-- Широкое подножие с неоновой полосой -->
+    <path
+        android:fillColor="#191970"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M34,90 h40 v8 h-40 z" />
+    <path
+        android:fillColor="#4FC3F7"
+        android:pathData="M36,93 h36 v2 h-36 z" />
+</vector>

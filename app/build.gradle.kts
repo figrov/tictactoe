@@ -158,18 +158,12 @@ abstract class UpdateDocsScreensTask : DefaultTask() {
         }
         val inDir = snapshotsDir.orNull?.asFile
         if (inDir != null && inDir.exists()) {
-            // Копируем ключевые скриншоты активной фичи (FEAT-06…FEAT-09 + FEAT-10 hotfix/polish).
-            // Регрессионные скриншоты (RegressionSnapshotsTest) в docs/screens/ не попадают.
+            // FEAT-12 (AC-POLISH-05): фильтр сужен строго до feat12_ — накопление старых
+            // feat06_…feat11_ кадров в docs/screens/ прекращён, остаются только свежие
+            // кадры активной фичи (Release Polish v2).
             inDir.listFiles()
                 ?.filter {
-                    it.extension == "png" && (
-                        it.name.contains("feat06_") ||
-                            it.name.contains("feat07_") ||
-                            it.name.contains("feat08_") ||
-                            it.name.contains("feat09_") ||
-                            it.name.contains("feat10_") ||
-                            it.name.contains("feat11_")
-                        )
+                    it.extension == "png" && it.name.contains("feat12_")
                 }
                 ?.forEach { png ->
                     val src = ImageIO.read(png)

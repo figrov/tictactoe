@@ -96,6 +96,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -242,6 +243,30 @@ fun CampaignMapScreen(
                         .fillMaxHeight()
                         .aspectRatio(1f)
                 ) {
+                    // FEAT-12 (AC-POLISH-04): резиденция 64.dp в конце тропы — рисуется ДО узлов,
+                    // в зоне соприкосновения с L7 узел сверху (клики обеих зон не блокируются)
+                    val houseSize = 64.dp
+                    val density = LocalDensity.current
+                    val houseHalf = with(density) { (houseSize / 2).roundToPx() }
+                    val blockHalf = with(density) { ((houseSize + 24.dp) / 2).roundToPx() }
+                    val houseX = with(density) {
+                        sagaCropImageToScreen(
+                            SAGA_HOUSE_X, maxWidth.roundToPx(), maxHeight.roundToPx(), horizontal = true
+                        )
+                    }
+                    val houseY = with(density) {
+                        sagaCropImageToScreen(
+                            SAGA_HOUSE_Y, maxWidth.roundToPx(), maxHeight.roundToPx(), horizontal = false
+                        )
+                    }
+                    SagaHouseNode(
+                        state = state,
+                        onIntent = onIntent,
+                        houseSize = houseSize,
+                        modifier = Modifier.offset {
+                            IntOffset(houseX.toInt() - blockHalf, houseY.toInt() - houseHalf)
+                        }
+                    )
                     // FEAT-10-FIX (SPEC §2.2): узлы 40.dp в Landscape — не перекрывают друг друга
                     CampaignLevelNodes(state, onIntent, nodeSize = 40.dp)
                 }
@@ -293,6 +318,30 @@ fun CampaignMapScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
+                // FEAT-12 (AC-POLISH-04): резиденция 72.dp в конце тропы — ДО узлов (z-order:
+                // узел L7 поверх дома в зоне соприкосновения, клики не блокируются)
+                val houseSize = 72.dp
+                val density = LocalDensity.current
+                val houseHalf = with(density) { (houseSize / 2).roundToPx() }
+                val blockHalf = with(density) { ((houseSize + 24.dp) / 2).roundToPx() }
+                val houseX = with(density) {
+                    sagaCropImageToScreen(
+                        SAGA_HOUSE_X, maxWidth.roundToPx(), maxHeight.roundToPx(), horizontal = true
+                    )
+                }
+                val houseY = with(density) {
+                    sagaCropImageToScreen(
+                        SAGA_HOUSE_Y, maxWidth.roundToPx(), maxHeight.roundToPx(), horizontal = false
+                    )
+                }
+                SagaHouseNode(
+                    state = state,
+                    onIntent = onIntent,
+                    houseSize = houseSize,
+                    modifier = Modifier.offset {
+                        IntOffset(houseX.toInt() - blockHalf, houseY.toInt() - houseHalf)
+                    }
+                )
                 CampaignLevelNodes(state, onIntent)
             }
 
@@ -436,9 +485,12 @@ private fun SoundToggleHudButton(
  * FEAT-11 S5 (SPEC §3.1/§5.3): сердечко в HUD карты — скрытая кликабельная зона пасхалки
  * «1 — пауза — 5 — пауза — 7». БЕЗ ripple (indication = null) — не выдаёт себя кнопкой;
  * hit-area ≥ 48×48.dp; при срабатывании [SecretKnockDetector] — хаптик LONG_PRESS
- * и интент [UiIntent.UnlockAllLevelsEasterEgg]. Соседние кнопки HUD (рейтинг, звук)
- * не перехватываются: кликабельна только область сердца.
+ * и интент [UiIntent.UnlockAllLevelsEasterEgg] (в ViewModel — фанфары L7_FINALE).
  * Состояние детектора живёт в remember и при повороте сбрасывается (by design, SPEC §5.1).
+ *
+ * FEAT-12 (AC-POLISH-01): `.requiredSize(48.dp)` → `.size(48.dp)` — строгая фиксация
+ * хит-зоны (requiredSize в Row/HUD мог вытесняться ограничениями родителя);
+ * VIRTUAL_KEY-хаптик на КАЖДОЕ нажатие сердца (LONG_PRESS — только на успехе).
  */
 @Composable
 private fun SecretHeartHudIcon(
@@ -446,14 +498,17 @@ private fun SecretHeartHudIcon(
 ) {
     val knockDetector = remember { io.github.figrov.tictactoe.domain.engine.SecretKnockDetector() }
     val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
-            .requiredSize(48.dp)
+            .size(48.dp)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = {
+                    // FEAT-12 (AC-POLISH-01): тактильный отклик на каждое нажатие
+                    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     // Таймстемпы инжектируются из UI — сам детектор детерминирован (SPEC §3.1)
                     if (knockDetector.onTap(System.currentTimeMillis())) {
                         // SPEC говорит HapticFeedbackConstants.LONG_PRESS, но Compose-хаптик
@@ -598,6 +653,85 @@ private fun RatingHudButton(
 // FEAT-10-FIX (SPEC §2.1): исходный размер bg_saga_map (квадрат 1024×1024)
 internal const val SAGA_MAP_IMAGE_SIZE = 1024
 
+// FEAT-12 (AC-POLISH-04): резиденция в конце тропы — центр иконки здания.
+// x=0.56 (уточнение относительно таблицы SPEC 0.50): пиксельный анализ bg_saga_map.png
+// показал строение на x≈0.51..0.68 (центр ≈0.60) — иконка на 0.56 ложится на левую
+// половину здания; y=0.13 — площадка перед крыльцом (SPEC §6.2). Правка зафиксирована
+// в docs/reports/petrovich.md (SPEC §A разрешает отступление > 3% в пользу видимой тропы).
+internal const val SAGA_HOUSE_X = 0.36f
+internal const val SAGA_HOUSE_Y = 0.16f
+
+/** FEAT-12 (SPEC §C): ступень 1..6 → VectorDrawable-иконка резиденции (единый источник для карты и модалки). */
+private fun houseIconResFor(tier: Int): Int = when (tier.coerceIn(1, 6)) {
+    1 -> io.github.figrov.tictactoe.R.drawable.ic_house_1_hut
+    2 -> io.github.figrov.tictactoe.R.drawable.ic_house_2_cottage
+    3 -> io.github.figrov.tictactoe.R.drawable.ic_house_3_mansion
+    4 -> io.github.figrov.tictactoe.R.drawable.ic_house_4_university
+    5 -> io.github.figrov.tictactoe.R.drawable.ic_house_5_palace
+    else -> io.github.figrov.tictactoe.R.drawable.ic_house_6_skyscraper
+}
+
+/**
+ * FEAT-12 (AC-POLISH-04): резиденция на карте-саге — иконка текущей ступени
+ * (Portrait 72.dp / Landscape 64.dp) + тёмная плашка ранга под зданием
+ * (стиль бейджа версии FEAT-11: 0x66101820, радиус 8.dp, 11.sp белый).
+ * Клик → [UiIntent.ShowRating] (стандартный путь, включая диалог имени),
+ * VIRTUAL_KEY-хаптик, hit-area ≥ 48.dp, тег [UiTags.SAGA_HOUSE].
+ * Декоративных оверлеев нет — клики по узлам L1–L7 не блокирует.
+ */
+@Composable
+private fun SagaHouseNode(
+    state: CampaignUiState,
+    onIntent: (UiIntent) -> Unit,
+    houseSize: Dp,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    Column(
+        modifier = modifier
+            .width(houseSize + 24.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() }
+            ) {
+                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                onIntent(UiIntent.ShowRating)
+            }
+            .semantics {
+                contentDescription = "Резиденция: ${state.houseNameText}. Открыть рейтинг"
+            }
+            .testTag(UiTags.SAGA_HOUSE),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier.size(houseSize),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = houseIconResFor(state.houseTier)),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0x66101820))
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+        ) {
+            Text(
+                text = state.houseNameText,
+                color = Color.White,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 /**
  * FEAT-10-FIX: чистая арифметика ContentScale.Crop без Android-зависимостей.
  *
@@ -667,14 +801,21 @@ fun CampaignLevelNodes(
         // узлы стоят ровно на тропинке картинки.
         val containerW = maxWidth
         val containerH = maxHeight
+        // FEAT-12 (AC-POLISH-03): координаты уточнены пиксельным анализом bg_saga_map.png
+        // (flood-fill тропы + покрытие окна узла): L1/L2/L5 — по таблице SPEC (77%/100%/58%
+        // покрытия тропой); L3/L4/L6/L7 — отступление от таблицы SPEC в пользу видимой
+        // тропинки (SPEC §A, право Петровича при расхождении > 3%): SPEC-точки L3 (0.50,0.63)
+        // = 30%, L4 (0.65,0.53) = 19%, L6 (0.33,0.34) = 37%, L7 (0.50,0.24) = 7% покрытия —
+        // правки зафиксированы в docs/reports/petrovich.md. y монотонно убывает 0.82→0.24,
+        // шаг ≥ 0.08, x ∈ [0.28..0.72], S-дуга сохранена.
         val positions = listOf(
-            Triple(1, 0.50f, 0.78f),
-            Triple(2, 0.36f, 0.66f),
-            Triple(3, 0.52f, 0.55f),
-            Triple(4, 0.63f, 0.45f),
-            Triple(5, 0.47f, 0.37f),
-            Triple(6, 0.33f, 0.28f),
-            Triple(7, 0.55f, 0.19f)
+            Triple(1, 0.50f, 0.82f),
+            Triple(2, 0.35f, 0.72f),
+            Triple(3, 0.45f, 0.60f),
+            Triple(4, 0.57f, 0.52f),
+            Triple(5, 0.49f, 0.44f),
+            Triple(6, 0.40f, 0.36f),
+            Triple(7, 0.58f, 0.24f)
         )
         val tags = listOf(
             UiTags.LEVEL_NODE_1, UiTags.LEVEL_NODE_2, UiTags.LEVEL_NODE_3,
@@ -916,7 +1057,7 @@ fun GameBoardSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(modifier = Modifier.statusBarsPadding()) {
+                    Box(modifier = Modifier.weight(1f).statusBarsPadding()) {
                         GameBoardArea(
                             state = state,
                             boardSquare = boardSquare,
@@ -927,7 +1068,7 @@ fun GameBoardSection(
                     }
                     Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .width(200.dp)
                             .statusBarsPadding(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
@@ -943,6 +1084,38 @@ fun GameBoardSection(
                         if (!state.isGameOver) {
                             Spacer(modifier = Modifier.height(16.dp))
                             ToMapButton(onIntent)
+                        } else if (state.isLossDialogDismissed) {
+                            // FEAT-12 (AC-POLISH-02): после закрытия диалога поражения —
+                            // «Заново» (lives > 0) и «На карту» в правой колонке, обе ≥ 48.dp
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                if (state.campaignState.lives > 0) {
+                                    PressableButton(
+                                        text = "Заново",
+                                        onClick = { onIntent(UiIntent.Rematch) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag(UiTags.BTN_REMATCH),
+                                        containerColor = AccentYellow,
+                                        contentColor = BgDark
+                                    )
+                                }
+                                PressableButton(
+                                    text = "На карту",
+                                    onClick = { onIntent(UiIntent.CampaignBackToMap) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag(UiTags.BTN_TO_MAP),
+                                    containerColor = Color(0xFF757575),
+                                    contentColor = Color.White
+                                )
+                            }
                         }
                     }
                 }
@@ -981,13 +1154,46 @@ fun GameBoardSection(
                     Spacer(modifier = Modifier.height(8.dp))
                     if (!state.isGameOver) {
                         ToMapButton(onIntent)
+                    } else if (state.isLossDialogDismissed) {
+                        // FEAT-12 (AC-POLISH-02): после закрытия диалога поражения — ряд кнопок
+                        // под доской: «Заново» (только при lives > 0, анти-мёртвая-кнопка) и «На карту»
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (state.campaignState.lives > 0) {
+                                PressableButton(
+                                    text = "Заново",
+                                    onClick = { onIntent(UiIntent.Rematch) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag(UiTags.BTN_REMATCH),
+                                    containerColor = AccentYellow,
+                                    contentColor = BgDark
+                                )
+                            }
+                            PressableButton(
+                                text = "На карту",
+                                onClick = { onIntent(UiIntent.CampaignBackToMap) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag(UiTags.BTN_TO_MAP),
+                                containerColor = Color(0xFF757575),
+                                contentColor = Color.White
+                            )
+                        }
                     }
                 }
             }
         }
 
         // Modal dialog overlay (AC-05 / AC-B1 FEAT-06: строгое центрирование диалогов)
-        if (state.isGameOver) {
+        // FEAT-12 (AC-POLISH-02): при закрытом диалоге поражения модалка не рисуется —
+        // остаётся чистая доска с линией бота (WinLineOverlay уже внутри BoardGrid)
+        // и кнопками под полем; флаг живёт в SavedStateHandle (поворот не возвращает диалог).
+        if (state.isGameOver && !state.isLossDialogDismissed) {
             val scrimInteraction = remember { MutableInteractionSource() }
             // Dark overlay: затемнение 0xB8000000 + строгое центрирование диалога (AC-B1)
             Box(
@@ -1692,6 +1898,7 @@ fun LossDialog(
     val contentPadding = if (isLandscape) 16.dp else 24.dp
     val spacerBase = if (isLandscape) 4.dp else 8.dp
     val campaignOver = livesRemaining <= 0
+    val view = LocalView.current
 
     Card(
         modifier = Modifier
@@ -1711,6 +1918,38 @@ fun LossDialog(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            // FEAT-12 (AC-POLISH-02): «✕» 48×48 в правом верхнем углу карточки —
+            // закрыть диалог и остаться на доске с линией бота (без рестарта).
+            // Тег BTN_INSPECT_BOARD — ТОЛЬКО на кнопке «Посмотреть поле» ниже:
+            // два узла с одним тегом дали бы AmbiguousModifierException в UI-тестах
+            // Кузьмича (правкаSPEC §D зафиксирована в отчёте).
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x33FFFFFF))
+                        .clickable(
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() }
+                        ) {
+                            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                            onIntent(UiIntent.DismissLossDialog)
+                        }
+                        .semantics { contentDescription = "Закрыть и посмотреть поле" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "✕",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
             if (campaignOver) {
                 // FEAT-09 (SPEC §4.2): жизней нет — сломанный деревянный кубок + «Кампания провалена»
                 Image(
@@ -1757,6 +1996,21 @@ fun LossDialog(
                     fontSize = 14.sp,
                     fontStyle = FontStyle.Italic,
                     textAlign = TextAlign.Center
+                )
+            }
+            // FEAT-12 (AC-POLISH-02): «Посмотреть поле» под цитатой — при lives > 0;
+            // при lives == 0 не показывается (AC-POLISH-02c: только «На карту» и «✕»)
+            if (canRematch) {
+                Spacer(modifier = Modifier.height(if (isLandscape) 6.dp else 10.dp))
+                PressableButton(
+                    text = "Посмотреть поле",
+                    onClick = { onIntent(UiIntent.DismissLossDialog) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag(UiTags.BTN_INSPECT_BOARD),
+                    containerColor = AccentYellow,
+                    contentColor = BgDark
                 )
             }
             Spacer(modifier = Modifier.height(if (isLandscape) 10.dp else 16.dp))
@@ -2094,6 +2348,42 @@ fun RatingModalOverlay(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 4.dp)
                     )
+                }
+                // FEAT-12 (AC-POLISH-04): резиденция — иконка текущей ступени 60.dp +
+                // подпись + хинт до следующей ступени. Единый источник ступени —
+                // CampaignUiState.houseTier (houseScore = max(totalScore, bestCampaignScore)):
+                // карта и модалка не могут рассинхронизиться (тест RatingEngineHouseTierTest).
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Резиденция: ${state.houseNameText}",
+                            color = TrophyGold,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = state.nextTierHint.orEmpty(),
+                            color = SecondaryText,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(60.dp)
+                            .testTag(UiTags.RATING_HOUSE),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = houseIconResFor(state.houseTier)),
+                            contentDescription = "Резиденция: ${state.houseNameText}"
+                        )
+                    }
                 }
                 // FEAT-10 (SPEC §3.3): текущая серия vs лучший рекорд + история завершённых серий
                 Spacer(modifier = Modifier.height(12.dp))

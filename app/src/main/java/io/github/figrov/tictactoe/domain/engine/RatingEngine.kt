@@ -201,4 +201,45 @@ object RatingEngine {
         percentileValue <= 95.0 -> 5
         else -> 6
     }
+
+    // ===== FEAT-12 (SPEC §6.2): эволюция резиденции — 6 ступеней по рейтингу =====
+
+    /**
+     * Пороговые очки ступеней резиденции (SPEC §6.2): 1500 / 3000 / 5000 / 7000 / 8500.
+     * Ступень N открывается при score ≥ порога[N-1]; ступень 6 — вершина (≥ 8500).
+     */
+    val HOUSE_TIER_THRESHOLDS: List<Int> = listOf(1500, 3000, 5000, 7000, 8500)
+
+    /** Названия резиденций по ступеням 1..6 (SPEC §6.2; иконки ic_house_1_hut … ic_house_6_skyscraper). */
+    val HOUSE_NAMES: List<String> = listOf(
+        "Шалаш новичка",    // 1: < 1500   — ic_house_1_hut
+        "Уютный коттедж",   // 2: 1500..2999 — ic_house_2_cottage
+        "Особняк стратега", // 3: 3000..4999 — ic_house_3_mansion
+        "Академия логики",  // 4: 5000..6999 — ic_house_4_university
+        "Королевский дворец", // 5: 7000..8499 — ic_house_5_palace
+        "Цитадель ИИ"       // 6: ≥ 8500   — ic_house_6_skyscraper
+    )
+
+    /**
+     * FEAT-12 (AC-POLISH-04): чистая детерминированная функция ступени резиденции по очкам.
+     * 1499 → 1, 1500 → 2, 2999 → 2, 3000 → 3, 4999 → 3, 5000 → 4, 6999 → 4,
+     * 7000 → 5, 8499 → 5, 8500 → 6. Источник очков — [io.github.figrov.tictactoe.presentation.CampaignUiState.houseScore]
+     * (max текущего series и bestCampaignScore) — резиденция не «демоунтируется» после NewCampaign.
+     */
+    fun houseTierFor(score: Int): Int = HOUSE_TIER_THRESHOLDS.count { score >= it } + 1
+
+    /** Название резиденции по ступени (1..6), клампится границами — без исключений. */
+    fun houseNameFor(tier: Int): String =
+        HOUSE_NAMES[(tier - 1).coerceIn(0, HOUSE_NAMES.lastIndex)]
+
+    /**
+     * Очков до следующей ступени (ступени 1–5); для ступени 6 (вершина) — null,
+     * подсказка в модалке рейтинга скрывается. Отрицательных значений не бывает:
+     * порог следующей ступени всегда строгo выше текущего score.
+     */
+    fun pointsToNextTier(score: Int): Int? {
+        val tier = houseTierFor(score)
+        if (tier >= HOUSE_TIER_THRESHOLDS.size + 1) return null
+        return HOUSE_TIER_THRESHOLDS[tier - 1] - score
+    }
 }

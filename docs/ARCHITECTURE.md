@@ -14,7 +14,7 @@
 - `CampaignEngine.kt` — логика кампании и уровней с FIFO механикой для VANISHING уровней, поддержка boardSize 3/5/9/11/15. FEAT-07 (AC-G2): `needsBoardExpansion(index, side)` — расширение нужно, если ход в ≤2 клетках от границы видимой области (ряд/колонка ≤2 или ≥side−3, только для базовой стороны 11); `expandBoard(board, 15)` — расширение 11×11→15×15 с центрированием фигур (offset=2), никогда не сжимается (null при newSide ≤ oldSide); `expansionHistoryShift(11, 15)` = +32 (сдвиг индексов `xMoves`/`oMoves`); `sideOf(board)`.
 - `CampaignViewModel.kt` — управление состоянием кампании с историей ходов (`xMoves`, `oMoves`), сохранением через `SavedStateHandle`. AC-B3 (FEAT-06): дублирующего `private var selectedLevel` НЕТ — размер доски только из `_uiState.value.selectedLevel?.boardSize ?: 3`; `restoreState()` восстанавливает `selectedLevel` из handle ДО расчёта размера (9×9 выживает после поворота/рестарта). FEAT-06-FIX/07: `commitMove(current, player, move, engineResult)` — единая точка коммита хода для игрока и бота (FIFO-история + расширение Гомоку 11→15 со сдвигом истории + `vanishFlashCellIndex`); `scheduleVanishFlashClear()` — одноразовая корутина автосброса вспышки через `VANISH_FLASH_DURATION_MS = 300`; сложность бота из `levelInfo.difficulty` (AC-G5: L6/L7 = UNBEATABLE); `saveState()`/`restoreState()` переехали панораму (`game.boardPanX/Y`), вспышку (`game.vanishFlashCell`) и расширенную доску 15×15 (принимается любой точный квадрат больше базовой стороны уровня); `UiIntent.BoardPan` → `handleBoardPan`.
 - `CampaignUiState.kt` — состояние UI с полями HUD, ботом, экранами, `vanishingOldestFigureIndex` для пульсации AC-04. FEAT-06-FIX/07: `vanishFlashCellIndex: Int?` (клетка-вспышка исчезнувшей фигуры, AC-F5), `boardPanX/boardPanY: Int` (offset панорамы 11×11+ в dp, AC-G3), `boardSide` (сторона текущего квадратного поля 3/5/9/11/15), `UiIntent.BoardPan(xDp, yDp)`; `vanishingOldestFigureIndex` устойчив к рассинхрону истории — возвращает первую фигуру, реально стоящую на доске (AC-F4: пульсация ВСЕГДА при набранных `maxFigures` и ходе игрока).
-- `CampaignScreen.kt` — экран карты-саги с S-образной кривой, адаптивная сетка 3×3/5×5/9×9/11×11/15×15, фон сага-карты + оверлей `0xA6101820`. FEAT-06: оверлей модалок `contentAlignment = Alignment.Center` (AC-B1), scrim реально блокирует клики, `testTag(UiTags.BTN_TO_MAP)` на кнопках «На карту» и `UiTags.BTN_BACK` вместо литералов (AC-B2), `navigationBarsPadding()` на игровом экране. FEAT-06-FIX (AC-F1/F2/F3/F5): `GameBoardSection` на `BoxWithConstraints` — квадрат доски = `min(maxWidth, maxHeight − reservedVertical)` (HUD 76.dp + статус 44.dp + контролы 76.dp), Landscape — двухколоночный `Row` (поле слева на всю высоту, HUD/статус/кнопки справа), внешние отступы 24→8.dp на полях ≥9×9; карта-сага в центрированном квадратном контейнере (`bg_saga_map` 1024×1024 = 1:1, `ContentScale.Fit`) — узлы не съезжают с тропинки при повороте; звезда ★ на активном узле L7. `PressableOutlinedButton` БЕЗ захардкоженного testTag (AC-G6) — теги только через modifier вызывающей стороны.
+- `CampaignScreen.kt` — экран карты-саги с S-образной кривой, адаптивная сетка 3×3/5×5/9×9/11×11/15×15, фон сага-карты + оверлей `0xA6101820`. FEAT-06: оверлей модалок `contentAlignment = Alignment.Center` (AC-B1), scrim реально блокирует клики, `testTag(UiTags.BTN_TO_MAP)` на кнопках «На карту» и `UiTags.BTN_BACK` вместо литералов (AC-B2), `navigationBarsPadding()` на игровом экране. FEAT-06-FIX (AC-F1/F2/F3/F5): `GameBoardSection` на `BoxWithConstraints` — квадрат доски = `min(maxWidth, maxHeight − reservedVertical)` (HUD 76.dp + статус 44.dp + контролы 76.dp), Landscape — двухколоночный `Row` (поле слева на всю высоту, HUD/статус/кнопки справа), внешние отступы 24→8.dp на полях ≥9×9; карта-сага в центрированном квадратном контейнере (`bg_saga_map` 1024×1024 = 1:1, `ContentScale.Fit`) — узлы не съезжают с тропинки при повороте; звезда ★ на активном узле L7. Резиденция (SAGA_HOUSE) позиционирована на (0.36, 0.16) для исключения обрезания и наложений. `PressableOutlinedButton` БЕЗ захардкоженного testTag (AC-G6) — теги только через modifier вызывающей стороны.
 - `GameRules.kt` — обобщённые правила: `evaluate(board, winCondition, currentPlayer)` для любого размера доски; использует кэш линий `WinLines.cachedWinLines`.
 - `WinLines.kt` — генератор `generateWinLines(boardSize, winCondition)`: горизонтали/вертикали/диагонали любой длины. AC-B4 (FEAT-06): кэш `cachedWinLines(boardSize, winCondition)` на `ConcurrentHashMap` — для 9×9/win=5 это 140 линий, вычисляемых один раз. FEAT-07: 11×11/win=5 → **252** линии (11·7·2 + 7·7·2), 15×15/win=5 → **572** линии (15·11·2 + 11·11·2).
 - `BotEngine.kt` — ИИ-оппонент: minimax с alpha-beta, эвристика оценки позиций (линии 2–4 символов), Dispatchers.Default. FEAT-06 (AC-B4): параметр `opponentHistory` в `chooseMove()` — реальная история `xMoves`/`oMoves` оппонента для точной FIFO-симуляции (fallback `historyFromBoard`); `candidateMoves()` — кандидаты радиусом 2 (Чебышёв) от стоящих фигур для полей ≥5×5; `depthLimit()` — глубина 2 на 9×9+ / 3 на малых полях; `prioritizedMoves()` сортирует список кандидатов (центр → углы). FEAT-07 (AC-G4) gomoku-ветка (`levelType == GOMOKU`): перед minimax — немедленная победа/блокировка (`findWinningMove` для бота и оппонента — открытые/закрытые четвёрки есть критический приоритет); `evaluateGomokuPosition()` — своя/вражеская четвёрка 4+пустая = 10000/−9000 (критический), открытая тройка 3+2 = 600/−700, закрытая четвёрка ниже открытой; `gomokuCandidates()` — отбор кандидатов по «активности соседей» (радиус 1 Чебышёв) + привязка к центру: root ≤16, узел minimax ≤12 (бюджет <300 мс на 11×11 и 15×15).
@@ -43,6 +43,9 @@
 - `cell_0` .. `cell_144` — ячейки поля 15×15 (FEAT-07, индекс `row * 15 + col`)
 - `board_zoom_level` — индикатор масштаба поля 11×11+ при панорамировании (FEAT-07, AC-G3)
 - `bot_thinking_indicator` — индикатор хода бота
+- `btn_inspect_board` — кнопка «Посмотреть поле» в LossDialog (FEAT-12, AC-POLISH-02; тег ТОЛЬКО на этой кнопке — «✕» без тега, см. раздел 14)
+- `saga_house` — дом резиденции на карте-саге, клик → ShowRating (FEAT-12, AC-POLISH-04)
+- `rating_house` — иконка резиденции в RatingModalOverlay (FEAT-12, AC-POLISH-04)
 
 ## 5. S-образная кривая координат (FEAT-04)
 | Уровень | X    | Y    | Описание |
@@ -277,5 +280,49 @@
 **Новый тег (UiTags.kt, только дополнение):** `APP_VERSION = "app_version"`.
 
 **Тесты FEAT-11:** `SecretKnockDetectorTest` (9 — канонический ритм, границы 449/450/2000/2001, длинная пауза деармит, хаос 500 тапов, лишние тапы, пост-успешный сброс), `Feat11CampaignViewModelTest` (6 — активация флаг+жизни+L7_FINALE, `maxOf` без понижения, идемпотентность звука, честный 0 без накрутки, поворот через SavedStateHandle, дефолт выключен), дополнения `Feat10BotEngineTest` (5 — блокировка разрыва `X X _ X` на 11×11 в клетку 46, FIFO-контракт повторного занятия, скейл VANISHING_5X5, бюджет 15×15 с root 24), `Feat11ScreenSnapshotsTest` (4 сцены `feat11_01..04`). Фильтр `updateDocsScreens` дополнён `feat11_`. Прогон `testDebugUnitTest` — **279/279** зелёных; 44 PNG в `docs/screens/` (feat06–feat11).
+
+**STATE:** `READY_FOR_BUILD_CHECK` (следующий: Бондарев).
+
+## 14. FEAT-12 — Release Polish v2 (пасхалка, тропица карты, просмотр доски при поражении, резиденция)
+
+**AC-POLISH-01 — пасхалка (фикс клика + мягкие тайминги):**
+- `SecretHeartHudIcon`: `.requiredSize(48.dp)` → `.size(48.dp)` (строгая фиксация хит-зоны); `HapticFeedbackConstants.VIRTUAL_KEY` через `LocalView` на КАЖДОЕ нажатие сердца; `HapticFeedbackType.LongPress` + интент `UnlockAllLevelsEasterEgg` (в VM — `SoundEvent.L7_FINALE`) только при успехе.
+- `SecretKnockDetector`: `FAST_TAP_MAX_MS` 450L → **700L**, `PAUSE_MAX_MS` 2000L → **3000L**; логика burst-серий не изменена. Тесты: границы 699/700 и 3000/3001; хаос-диапазон расширен 1..3000 → 1..4500 (иначе при новых порогах сбрасывающих пауз не существовало бы и тест терял смысл).
+
+**AC-POLISH-02 — просмотр доски при поражении:**
+- `CampaignUiState.isLossDialogDismissed: Boolean = false`; `UiIntent.DismissLossDialog`; VM `handleDismissLossDialog()` — no-op вне поражения (`isLossScreen`); сохранение `SavedStateHandle["game.isLossDialogDismissed"]` (поворот НЕ возвращает диалог); сброс флага: `handleCampaignPlayCurrent`, `handleCampaignLevelSelect`, `handleRematch`, `handleCampaignBackToMap`, `handleResetCampaign`, `handleNewCampaign`.
+- Производные: `isLossScreen` (Win и winner ≠ playerSide), `statusText` → «Поражение. Бот собрал линию.» при закрытом диалоге.
+- `LossDialog`: «✕» 48×48.dp в правом верхнем углу (contentDescription «Закрыть и посмотреть поле», БЕЗ testTag) + «Посмотреть поле» (полная ширина, ≥48.dp, `UiTags.BTN_INSPECT_BOARD`) под цитатой — только при `canRematch` (lives > 0); при lives == 0 — только «✕» + «На карту» (AC-POLISH-02c). **Отклонение от SPEC §D:** тег `BTN_INSPECT_BOARD` назначен ОДНОЙ кнопке — два узла с одинаковым тегом дают `AmbiguousModifierException` в `onNodeWithTag` UI-тестов Кузьмича.
+- `GameBoardSection`: модалка результата рисуется при `isGameOver && !isLossDialogDismissed`; при закрытом диалоге — чистая доска с `WinLineOverlay` бота (линия уже рисуется внутри `BoardGrid`), клики заблокированы (`isLocked`), под доской ряд «Заново» (`BTN_REMATCH`, только lives > 0) + «На карту» (`BTN_TO_MAP`), обе ≥48.dp; Landscape — те же кнопки в правой колонке.
+
+**AC-POLISH-03 — координаты тропы L1–L7 (пиксельный анализ `bg_saga_map.png`):**
+- Модель без image-input → координаты верифицированы программно (System.Drawing): flood-fill связности «поляна ↔ крыльцо», трекинг центральной линии, покрытие окна узла (120×120 px) тропой.
+- Итоговая таблица `CampaignLevelNodes` (доли original-изображения, привязка `sagaCropImageToScreen`):
+
+| Узел | X | Y | Покрытие тропой | Источник |
+|------|------|------|------|----------|
+| L1 | 0.50 | 0.82 | 77% | SPEC |
+| L2 | 0.35 | 0.72 | 100% | SPEC |
+| L3 | 0.45 | 0.60 | ~70% | **уточнение** (SPEC 0.50/0.63 = 30%) |
+| L4 | 0.57 | 0.52 | ~75% | **уточнение** (SPEC 0.65/0.53 = 19%) |
+| L5 | 0.49 | 0.44 | 58% | SPEC |
+| L6 | 0.40 | 0.36 | 79% | **уточнение** (SPEC 0.33/0.34 = 37%, центр — трава) |
+| L7 | 0.58 | 0.24 | 55% | **уточнение** (SPEC 0.50/0.24 = 7%) |
+
+- y монотонно убывает 0.82→0.24, шаг ≥ 0.08, x ∈ [0.28..0.72], S-дуга сохранена; отступление от таблицы SPEC оформлено по праву SPEC §A (> 3% расхождения — в пользу видимой тропинки). Наложения исключены: Portrait — шаг y ≥ 0.08 даёт ≥192px при узле 147px; Landscape — min-дистанция L6↔L7 ≈ 138px при узле 105px.
+- `Feat10MapCropTest` расширен: все 7 долей + дом при 1080×2400 внутри экрана с отступом ≥ 8.dp (24px) вместе с полуразмером узла.
+
+**AC-POLISH-04 — резиденция (6 ступеней):**
+- `RatingEngine`: `HOUSE_TIER_THRESHOLDS = [1500, 3000, 5000, 7000, 8500]`, `HOUSE_NAMES` («Шалаш новичка» … «Цитадель ИИ»), чистые `houseTierFor(score)` / `houseNameFor(tier)` / `pointsToNextTier(score)` (null для ступени 6).
+- `CampaignUiState`: `houseScore = maxOf(rating.totalScore, rating.bestCampaignScore)` (дом не «демоунтируется» после NewCampaign), `houseTier`, `houseNameText`, `nextTierHint` («до следующей ступени: N очков» / `HIGHEST_TIER_HINT` = «Высший ранг достигнут»). Единый источник для карты и модалки — рассинхрон структурно невозможен (тест).
+- 6 VectorDrawable `app/src/main/res/drawable/`: `ic_house_1_hut`, `ic_house_2_cottage`, `ic_house_3_mansion`, `ic_house_4_university`, `ic_house_5_palace`, `ic_house_6_skyscraper` — viewport 108×108, палитры/геометрия по SPEC §C, контур #101820 2px.
+- `SagaHouseNode` (CampaignScreen.kt): дом на карте — Portrait 72.dp / Landscape 64.dp, центр `(SAGA_HOUSE_X=0.56, SAGA_HOUSE_Y=0.13)` (**уточнение** SPEC 0.50: пиксельный анализ — строение на x≈0.51..0.68, центр ≈0.60), тёмная плашка ранга под зданием (0x66101820, радиус 8.dp, 11.sp белый — стиль бейджа версии), тег `UiTags.SAGA_HOUSE`, hit-area ≥ 48.dp, VIRTUAL_KEY-хаптик, клик → `UiIntent.ShowRating`. Рисуется ДО узлов (z-order: L7-узел поверх дома в зоне соприкосновения — клики не блокируются).
+- `RatingModalOverlay`: блок резиденции — иконка ступени 60.dp (`UiTags.RATING_HOUSE`) + «Резиденция: <имя>» + `nextTierHint`.
+- `houseIconResFor(tier)` — маппинг ступень → drawable (единственный источник для карты и модалки).
+
+**AC-POLISH-05 — тесты и скриншоты:**
+- `app/build.gradle.kts` (`UpdateDocsScreensTask`): фильтр сужен строго до `feat12_` (накопление feat06_…feat11_ прекращено).
+- Новые тесты: `Feat12CampaignViewModelTest` (8), `RatingEngineHouseTierTest` (7), сцены `Feat12ScreenSnapshotsTest` (6) + `Feat12LandscapeSnapshotsTest` (2) — `feat12_01..08` в `docs/screens/`.
+- Прогон `testDebugUnitTest` — Exit code 0 (все регрессии FEAT-01…11 зелёные).
 
 **STATE:** `READY_FOR_BUILD_CHECK` (следующий: Бондарев).

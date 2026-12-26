@@ -57,40 +57,41 @@ class SecretKnockDetectorTest {
     }
 
     @Test
-    fun `граница 450 мс — пауза фиксирует серию, пасхалка срабатывает`() {
-        // gap == FAST_TAP_MAX_MS (450) включительно — это ПАУЗА (серия фиксируется)
+    fun `граница 700 мс — пауза фиксирует серию, пасхалка срабатывает`() {
+        // FEAT-12 (AC-POLISH-01): gap == FAST_TAP_MAX_MS (700) включительно — это ПАУЗА (серия фиксируется)
         val detector = SecretKnockDetector()
         assertTrue(
-            easterEggSequence(detector, firstPauseMs = 450L, secondPauseMs = 450L),
-            "Пауза ровно 450 мс — граница включительно"
+            easterEggSequence(detector, firstPauseMs = 700L, secondPauseMs = 700L),
+            "Пауза ровно 700 мс — граница включительно"
         )
     }
 
     @Test
-    fun `граница 449 мс — тап слишком быстрый, серия не фиксируется, пасхалка НЕ срабатывает`() {
-        // gap == 449 < 450 — быстрый тап: вторая серия становится [6], armed не достигается
+    fun `граница 699 мс — тап слишком быстрый, серия не фиксируется, пасхалка НЕ срабатывает`() {
+        // FEAT-12: gap == 699 < 700 — быстрый тап: вторая серия становится [6], armed не достигается
         val detector = SecretKnockDetector()
         assertFalse(
-            easterEggSequence(detector, firstPauseMs = 449L, secondPauseMs = 1000L),
-            "449 мс — ещё burst, последовательность ломается"
+            easterEggSequence(detector, firstPauseMs = 699L, secondPauseMs = 1000L),
+            "699 мс — ещё burst, последовательность ломается"
         )
     }
 
     @Test
-    fun `граница 2000 мс — пауза ещё связная, пасхалка срабатывает`() {
+    fun `граница 3000 мс — пауза ещё связная, пасхалка срабатывает`() {
+        // FEAT-12 (AC-POLISH-01): PAUSE_MAX_MS 2000 → 3000
         val detector = SecretKnockDetector()
         assertTrue(
-            easterEggSequence(detector, firstPauseMs = 2000L, secondPauseMs = 2000L),
-            "Пауза ровно 2000 мс — включительно"
+            easterEggSequence(detector, firstPauseMs = 3000L, secondPauseMs = 3000L),
+            "Пауза ровно 3000 мс — включительно"
         )
     }
 
     @Test
-    fun `пауза 2001 мс — сброс прогресса, пасхалка НЕ срабатывает`() {
+    fun `пауза 3001 мс — сброс прогресса, пасхалка НЕ срабатывает`() {
         val detector = SecretKnockDetector()
         assertFalse(
-            easterEggSequence(detector, firstPauseMs = 2001L, secondPauseMs = 1000L),
-            "Пауза > 2000 мс обнуляет последовательность"
+            easterEggSequence(detector, firstPauseMs = 3001L, secondPauseMs = 1000L),
+            "Пауза > 3000 мс обнуляет последовательность"
         )
     }
 
@@ -103,7 +104,7 @@ class SecretKnockDetectorTest {
         t += 1000L
         detector.onTap(t)                  // sequence = [1], burst = 1
         repeat(4) { t += 100L; detector.onTap(t) } // burst = 5
-        t += 5000L                         // > 2000 — ПОЛНЫЙ сброс
+        t += 5000L                         // > 3000 (FEAT-12) — ПОЛНЫЙ сброс
         var triggered = false
         repeat(7) {
             t += 100L
@@ -119,7 +120,9 @@ class SecretKnockDetectorTest {
         var t = 0L
         var triggered = false
         repeat(500) {
-            t += random.nextLong(1L, 3000L)
+            // FEAT-12: диапазон расширен 1..3000 → 1..4500 — при новых порогах (пауза ≤ 3000)
+            // хаос обязан включать и сбрасывающие паузы > 3000 мс, иначе тест терял бы смысл
+            t += random.nextLong(1L, 4500L)
             if (detector.onTap(t)) triggered = true
         }
         assertFalse(triggered, "Случайный ритм не открывает пасхалку")
