@@ -205,17 +205,15 @@ fun CampaignMapScreen(
                 Image(
                     painter = sagaPainter,
                     contentDescription = null,
-                    contentScale = ContentScale.Fit,
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .fillMaxHeight()
-                        .aspectRatio(1f)
-                        .graphicsLayer { alpha = 0.35f }
-                        .blur(18.dp)
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = 0.45f }
+                        .blur(20.dp)
                 )
                 Box(
                     modifier = Modifier
-                        .fillMaxHeight()
-                        .aspectRatio(1f)
+                        .fillMaxSize()
                         .background(Color(0x66000000))
                 )
                 Image(

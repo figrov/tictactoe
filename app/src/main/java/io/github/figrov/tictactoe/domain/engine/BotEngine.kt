@@ -88,8 +88,6 @@ class BotEngine(
         findWinningMove(board, botPlayer, levelType, moveHistory)?.let { return it }
         // Приоритет 2: немедленная блокировка победного хода игрока
         findBlockingMove(board, opponent, levelType, oppHistory)?.let { return it }
-        // Приоритет 2.5: блокировка почти-победной линии игрока (дублирование для надёжности)
-        findBlockingMove(board, opponent, levelType, oppHistory)?.let { return it }
 
         val candidates = if (levelType == LevelType.GOMOKU) {
             gomokuCandidates(board, TACTICAL_GOMOKU_ROOT)
@@ -150,41 +148,22 @@ class BotEngine(
         val opponentCell = CellState.fromPlayer(player.opponent())
         val lines = WinLines.cachedWinLines(board.size, winCondition)
 
-        // Немедленные победные клетки (дистинктные пустые клетки, дающие линию)
-        var winningCells = 0
-        var opponentThreatCells = 0
-        for (line in lines) {
-            if (line.any { it >= board.size }) continue
-            val ownCount = line.count { board[it] == own }
-            val oppCount = line.count { board[it] == opponentCell }
-            
-            // Свои почти-победные линии
-            if (ownCount == winCondition - 1 && oppCount == 0) {
-                line.filter { board[it] == CellState.EMPTY }.forEach { winningCells++ }
-            }
-            
-            // Угрозы от оппонента (блокируем их!)
-            if (oppCount == winCondition - 1 && ownCount == 0) {
-                line.filter { board[it] == CellState.EMPTY }.forEach { opponentThreatCells++ }
-            }
-        }
-
+        val winningCells = mutableSetOf<Int>()
         var preWinLines = 0
         var openTwoLines = 0
         for (line in lines) {
             if (line.any { it >= board.size }) continue
             val ownCount = line.count { board[it] == own }
             val oppCount = line.count { board[it] == opponentCell }
-            val emptyCount = line.count { board[it] == CellState.EMPTY }
-            
             if (oppCount > 0) continue
-            if (ownCount == winCondition - 1 && emptyCount >= 1) preWinLines++
+            val emptyCount = line.count { board[it] == CellState.EMPTY }
+            if (ownCount == winCondition - 1 && emptyCount >= 1) {
+                preWinLines++
+                line.filter { board[it] == CellState.EMPTY }.forEach { winningCells.add(it) }
+            }
             if (ownCount == winCondition - 2 && emptyCount >= 2) openTwoLines++
         }
-
-        // Блокировка угрозы от оппонента имеет АБСОЛЮТНЫЙ ПРИОРИТЕТ над всеми эвристиками
-        // Используем более безопасные веса для избежания переполнения
-        return opponentThreatCells * 1000 + winningCells * 1000 + preWinLines * 100 + openTwoLines * 20
+        return winningCells.size * 1000 + preWinLines * 100 + openTwoLines * 20
     }
 
     /**
