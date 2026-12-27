@@ -136,7 +136,7 @@ class Feat08CampaignViewModelTest {
         val quote = state.lossQuote
         assertNotNull(quote, " LossDialog получает фразу")
         val idx = QuoteDatabase.quotes.indexOf(quote)
-        assertTrue(idx in 0..19, "SPEC §4.2: Tier 1–2 при поражении, индекс $idx")
+        assertTrue(idx in 0..39, "SPEC §4.2: Tier 1–2 при поражении, индекс $idx")
         assertTrue(state.rating.lastShownIndices.contains(idx), "Индекс фразы попал в окно анти-повтора")
         assertNotNull(storage.saved)
         // FEAT-09: поражение не даёт очков уровня — только losses++ → штраф −150.
@@ -164,7 +164,7 @@ class Feat08CampaignViewModelTest {
         val quote = state.finalQuote
         assertNotNull(quote)
         val idx = QuoteDatabase.quotes.indexOf(quote)
-        assertTrue(idx >= 50, "SPEC §4.2: Tier 6 на финале, индекс $idx")
+        assertTrue(idx >= 100, "SPEC §4.2: Tier 6 на финале, индекс $idx")
         assertEquals(7, state.campaignState.maxCompleted)
         // FEAT-09: L7 UNBEATABLE = 1400*1.5=2100 + 150 (кэп скорости, время 0 = ParTime) + 450 + 200 = 2900
         assertEquals(2900, state.rating.totalScore)
@@ -287,7 +287,7 @@ class Feat08CampaignViewModelTest {
         assertNotNull(quote1)
         val idx1 = QuoteDatabase.quotes.indexOf(quote1)
         // 0 очков → «честный 0» (FEAT-10), но тир фраз по-прежнему Tier 1 (SPEC §3)
-        assertTrue(idx1 in 0..9, "Tier 1: индекс $idx1")
+        assertTrue(idx1 in 0..19, "Tier 1: индекс $idx1")
         assertEquals(1, state1.rating.lastShownIndices.size)
 
         model.onIntent(UiIntent.HideRating)
