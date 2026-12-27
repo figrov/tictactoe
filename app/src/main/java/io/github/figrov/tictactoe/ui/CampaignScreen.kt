@@ -691,7 +691,7 @@ fun CampaignLevelNodes(
             Triple(3, 0.39f, 0.60f),
             Triple(4, 0.49f, 0.53f),
             Triple(5, 0.40f, 0.45f),
-            Triple(6, 0.40f, 0.36f),
+            Triple(6, 0.52f, 0.33f),
             Triple(7, 0.64f, 0.26f)
         )
         val tags = listOf(

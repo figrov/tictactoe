@@ -69,7 +69,7 @@ class Feat10MapCropTest {
             0.39f to 0.60f, // L3
             0.49f to 0.53f, // L4
             0.40f to 0.45f, // L5
-            0.40f to 0.36f, // L6
+            0.52f to 0.33f, // L6
             0.64f to 0.26f  // L7
         )
         val marginPx = 24f // 8.dp при плотности 3
