@@ -43,11 +43,9 @@ android {
         minSdk = 26
         targetSdk = 35
 
-        val buildNum = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
-            ?: providers.exec {
-                commandLine("git", "rev-list", "--count", "HEAD")
-            }.standardOutput.asText.get().trim().toIntOrNull()
-            ?: 1
+        val buildNum = providers.exec {
+            commandLine("git", "rev-list", "--count", "HEAD")
+        }.standardOutput.asText.get().trim().toIntOrNull() ?: 1
 
         versionCode = buildNum
         versionName = "1.0.$buildNum"
