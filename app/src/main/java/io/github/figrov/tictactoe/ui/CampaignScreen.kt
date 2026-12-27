@@ -654,10 +654,7 @@ private fun RatingHudButton(
 internal const val SAGA_MAP_IMAGE_SIZE = 1024
 
 // FEAT-12 (AC-POLISH-04): резиденция в конце тропы — центр иконки здания.
-// x=0.56 (уточнение относительно таблицы SPEC 0.50): пиксельный анализ bg_saga_map.png
-// показал строение на x≈0.51..0.68 (центр ≈0.60) — иконка на 0.56 ложится на левую
-// половину здания; y=0.13 — площадка перед крыльцом (SPEC §6.2). Правка зафиксирована
-// в docs/reports/petrovich.md (SPEC §A разрешает отступление > 3% в пользу видимой тропы).
+// x=0.36, y=0.16 — позиция относительно карты (SAGA_HOUSE_X, SAGA_HOUSE_Y)
 internal const val SAGA_HOUSE_X = 0.36f
 internal const val SAGA_HOUSE_Y = 0.16f
 
@@ -1068,7 +1065,7 @@ fun GameBoardSection(
                     }
                     Column(
                         modifier = Modifier
-                            .width(200.dp)
+                            .widthIn(max = 520.dp)
                             .statusBarsPadding(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
