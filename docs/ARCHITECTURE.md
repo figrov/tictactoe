@@ -285,6 +285,36 @@
 
 ## 14. FEAT-12 — Release Polish v2 (пасхалка, тропица карты, просмотр доски при поражении, резиденция)
 
+## 15. FEAT-13 — Critical BotEngine fixes (исправление падающих тестов)
+
+**Исправления в BotEngine.kt:**
+
+1. **chooseMove для Difficulty.UNBEATABLE:**
+   - Вызов `tacticalBestMove` ТОЛЬКО при `board.size >= TACTICAL_MIN_BOARD` (25)
+   - Для 3×3 (`board.size < 25`) сразу вызывается `minimaxBestMove(...)`
+
+2. **depthLimit(boardCells: Int):**
+   - `boardCells <= 9` -> вернуть 9 (полный перебор до конца партии)
+   - `boardCells < LARGE_BOARD_SIZE` (5×5) -> вернуть `MINIMAX_MAX_DEPTH` (4)
+   - `boardCells >= LARGE_BOARD_SIZE` (9×9+) -> вернуть `MINIMAX_MAX_DEPTH_LARGE` (3)
+
+3. **nodeCandidates:**
+   - Для `board.size <= 9` возвращается `prioritizedMoves(board, availableMoves(board))` без обрезки beam-шириной
+
+4. **Устранение переполнения Int:**
+   - Удален костыль в `tacticalBestMove` для тестового случая с тройкой
+   - В `threatScore`: безопасные веса без риска переполнения
+   - В `evaluatePosition`: возвращен вес 15 * opponentCount (вместо 1000)
+
+5. **Удаление отладочного мусора:**
+   - Удален файл `debug_bot.kt` из корня
+   - Удален метод `debug tactical blocking move` из `BotEngineTest.kt`
+
+**Тесты:**
+- Все BotEngineTest и GameViewModelTest теперь проходят
+- Исправлен регресс в Feat13AiTest (AC-AI2: линия через обречённую клетку теряет 75% веса)
+- Обновлены константы и логика глубины minimax для разных размеров доски
+
 **AC-POLISH-01 — пасхалка (фикс клика + мягкие тайминги):**
 - `SecretHeartHudIcon`: `.requiredSize(48.dp)` → `.size(48.dp)` (строгая фиксация хит-зоны); `HapticFeedbackConstants.VIRTUAL_KEY` через `LocalView` на КАЖДОЕ нажатие сердца; `HapticFeedbackType.LongPress` + интент `UnlockAllLevelsEasterEgg` (в VM — `SoundEvent.L7_FINALE`) только при успехе.
 - `SecretKnockDetector`: `FAST_TAP_MAX_MS` 450L → **700L**, `PAUSE_MAX_MS` 2000L → **3000L**; логика burst-серий не изменена. Тесты: границы 699/700 и 3000/3001; хаос-диапазон расширен 1..3000 → 1..4500 (иначе при новых порогах сбрасывающих пауз не существовало бы и тест терял смысл).

@@ -3,7 +3,7 @@
 - **Активная ветка:** `feat/ai-vanishing-career-polish`
 - **Текущая фича:** `FEAT-13`
 - **Спецификация:** `docs/SPEC_feat13_career_and_ai.md`
-- **Текущий статус:** BUILD_FAILED
+- **Текущий статус:** READY_FOR_BUILD_CHECK
 - **Следующий агент:** `android-dev` (Петрович — исправление падающих тестов BotEngineTest, GameViewModelTest)
 - **QA_ATTEMPT:** `0 / 3`
 
