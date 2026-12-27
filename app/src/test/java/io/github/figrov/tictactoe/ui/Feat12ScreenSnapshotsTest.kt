@@ -19,9 +19,10 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * FEAT-12 (AC-POLISH-03/04, SPEC §7.4) — скриншот-тесты Portrait Release Polish v2:
- * карта-сага с домом резиденции и подписью ранга, три ступени дома (0/3500/9000),
- * модалка рейтинга с резиденцией и доска после закрытия LossDialog с линией бота.
+ * FEAT-12 (AC-POLISH-03/04, SPEC §7.4) — скриншот-тесты Portrait Release Polish v2.
+ * FEAT-13 (SPEC §T3.1/§T4.1): домик резиденции УДАЛЁН с карты и из модалки рейтинга —
+ * сцены карты рендерят чистую тропицу L1–L7, модалка показывает карьерную лестницу НИИ
+ * ([UiTags.RATING_CAREER]). Ассерты ступеней переведены с houseTier на careerTier.
  * PNG с префиксом feat12_ копируются в docs/screens/ (фильтр updateDocsScreens).
  * Landscape-сцены — в Feat12LandscapeSnapshotsTest ниже.
  */
@@ -30,7 +31,7 @@ class Feat12ScreenSnapshotsTest {
     @get:Rule
     val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
 
-    /** Карта-сага с заданным рейтингом (ступень дома = max(totalScore, bestCampaignScore)). */
+    /** Карта-сага с заданным рейтингом (ступень карьеры = max(totalScore, bestCampaignScore)). */
     private fun mapState(rating: RatingStats, lives: Int = 3, currentLevel: Int = 3) = CampaignUiState(
         campaignState = CampaignState(
             lives = lives,
@@ -41,14 +42,18 @@ class Feat12ScreenSnapshotsTest {
         soundEnabled = true
     )
 
-    // ===== Кадр 1: карта Portrait — дом резиденции (ступень 1) + подпись ранга =====
+    // ===== Кадр 1: карта Portrait — чистая тропица L1–L7 без домика (FEAT-13) =====
 
     @Test
     fun feat12_01_map_portrait() {
         val state = mapState(RatingStats())
-        assertEquals(1, state.houseTier, "Score 0 → Шалаш новичка")
-        assertEquals("Шалаш новичка", state.houseNameText)
-        assertEquals("до следующей ступени: 1500 очков", state.nextTierHint)
+        assertEquals(1, state.careerTier, "Score 0 → ступень 1 карьеры НИИ")
+        assertEquals(
+            io.github.figrov.tictactoe.domain.engine.CareerLadder.CAREER_TITLES.first().first(),
+            state.careerTitleText,
+            "Дефолтная должность ступени 1 (вариант 0)"
+        )
+        assertEquals("До повышения: 1500 очков", state.careerHintText)
 
         paparazzi.snapshot("feat12_01_map_portrait") {
             CampaignContent(state = state, onIntent = {})
@@ -58,33 +63,32 @@ class Feat12ScreenSnapshotsTest {
     // ===== Кадр 2: карта Landscape (отдельный класс ниже — Feat12LandscapeSnapshotsTest) =====
     // Здесь только Portrait-сцены; feat12_02 снимается в landscape-классе.
 
-    // ===== Кадр 3: ступень 1 дома — score 0 (дубль ракурса карты для регресса иконки) =====
+    // ===== Кадр 3: ступень 1 карьеры — score 0 (дубль ракурса карты для регресса тропицы) =====
 
     @Test
     fun feat12_03_house_tier1() {
         val state = mapState(RatingStats(bestCampaignScore = 0))
-        assertEquals(1, state.houseTier)
+        assertEquals(1, state.careerTier)
 
         paparazzi.snapshot("feat12_03_house_tier1") {
             CampaignContent(state = state, onIntent = {})
         }
     }
 
-    // ===== Кадр 4: ступень 3 дома — score 3500 «Особняк стратега» =====
+    // ===== Кадр 4: ступень 3 карьеры — score 3500 =====
 
     @Test
     fun feat12_04_house_tier3() {
         val state = mapState(RatingStats(levelBestScores = mapOf(1 to 3500)))
-        assertEquals(3, state.houseTier, "3500 → Особняк стратега")
-        assertEquals("Особняк стратега", state.houseNameText)
-        assertEquals("до следующей ступени: 1500 очков", state.nextTierHint, "5000 − 3500 = 1500")
+        assertEquals(3, state.careerTier, "3500 → ступень 3 карьеры НИИ")
+        assertEquals("До повышения: 1500 очков", state.careerHintText, "5000 − 3500 = 1500")
 
         paparazzi.snapshot("feat12_04_house_tier3") {
             CampaignContent(state = state, onIntent = {})
         }
     }
 
-    // ===== Кадр 5: ступень 6 дома — score 9000 «Цитадель ИИ», высший ранг =====
+    // ===== Кадр 5: ступень 6 карьеры — score 9000, высшая должность =====
 
     @Test
     fun feat12_05_house_tier6() {
@@ -96,16 +100,19 @@ class Feat12ScreenSnapshotsTest {
             lives = 5,
             currentLevel = 7
         )
-        assertEquals(9000, state.houseScore)
-        assertEquals(6, state.houseTier, "9000 → Цитадель ИИ")
-        assertEquals(io.github.figrov.tictactoe.presentation.CampaignUiState.HIGHEST_TIER_HINT, state.nextTierHint)
+        assertEquals(9000, state.careerScore)
+        assertEquals(6, state.careerTier, "9000 → вершина карьеры НИИ")
+        assertEquals(
+            io.github.figrov.tictactoe.domain.engine.CareerLadder.TOP_TIER_HINT,
+            state.careerHintText
+        )
 
         paparazzi.snapshot("feat12_05_house_tier6") {
             CampaignContent(state = state, onIntent = {})
         }
     }
 
-    // ===== Кадр 6: модалка рейтинга — резиденция, подпись и хинт до следующей ступени =====
+    // ===== Кадр 6: модалка рейтинга — карьерная лестница НИИ и хинт до следующей ступени =====
 
     @Test
     fun feat12_06_rating_modal_house() {
@@ -117,9 +124,14 @@ class Feat12ScreenSnapshotsTest {
             ),
             lives = 4,
             currentLevel = 5
-        ).copy(showRatingScreen = true)
-        assertEquals(5, state.houseTier, "max(7300, 7300) → Королевский дворец")
-        assertEquals("до следующей ступени: 1200 очков", state.nextTierHint, "8500 − 7300 = 1200")
+        ).copy(
+            showRatingScreen = true,
+            // FEAT-13: в боевом потоке должность роллается VM при открытии рейтинга —
+            // сцена снимает согласованное состояние ступени 5 (careerTier — производная)
+            careerTitleText = io.github.figrov.tictactoe.domain.engine.CareerLadder.titleFor(5, 2)
+        )
+        assertEquals(5, state.careerTier, "max(7300, 7300) → ступень 5 карьеры НИИ")
+        assertEquals("До повышения: 1200 очков", state.careerHintText, "8500 − 7300 = 1200")
 
         paparazzi.snapshot("feat12_06_rating_modal_house") {
             CampaignContent(state = state, onIntent = {})
@@ -188,7 +200,7 @@ class Feat12LandscapeSnapshotsTest {
             ),
             soundEnabled = true
         )
-        assertEquals(3, state.houseTier, "3475 → Особняк стратега")
+        assertEquals(3, state.careerTier, "3475 → ступень 3 карьеры НИИ (FEAT-13: домик убран)")
 
         paparazzi.snapshot("feat12_02_map_landscape") {
             CampaignContent(state = state, onIntent = {})

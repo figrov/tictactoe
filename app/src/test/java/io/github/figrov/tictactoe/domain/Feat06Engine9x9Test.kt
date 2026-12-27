@@ -114,14 +114,14 @@ class Feat06Engine9x9Test {
         assertSame(second, first, "Второй вызов обязан вернуть кэш, а не пересчитывать линии")
     }
 
-    // ===== AC-02: FIFO-лимит 5 фигур на VANISHING_9X9 =====
+    // ===== AC-02: FIFO-лимит 6 фигур на VANISHING_9X9 (FEAT-13 §3: maxFigures = winCondition + 1) =====
 
     @Test
-    fun `AC-02 level 6 config is 9x9 win5 maxFigures5`() {
+    fun `AC-02 level 6 config is 9x9 win5 maxFigures6`() {
         assertEquals(LevelType.VANISHING_9X9, vanishing9x9.type)
         assertEquals(9, vanishing9x9.boardSize)
         assertEquals(5, vanishing9x9.winCondition)
-        assertEquals(5, vanishing9x9.maxFigures)
+        assertEquals(6, vanishing9x9.maxFigures, "FEAT-13: запасная фигура для удержания четвёрки")
         assertEquals(LevelType.LARGE_9X9, large9x9.type)
         assertEquals(9, large9x9.boardSize)
         assertEquals(5, large9x9.winCondition)
@@ -129,13 +129,14 @@ class Feat06Engine9x9Test {
     }
 
     @Test
-    fun `AC-02 sixth player move removes oldest figure via FIFO on 9x9`() {
-        // X: 5 фигур (лимит), O: 5 фигур
+    fun `AC-02 seventh player move removes oldest figure via FIFO on 9x9`() {
+        // X: 6 фигур (лимит), O: 5 фигур
         val board = board9(
             10 to CellState.X, 11 to CellState.X, 12 to CellState.X, 20 to CellState.X, 21 to CellState.X,
+            49 to CellState.X,
             30 to CellState.O, 31 to CellState.O, 32 to CellState.O, 40 to CellState.O, 41 to CellState.O
         )
-        val moveHistory = listOf(10, 11, 12, 20, 21)
+        val moveHistory = listOf(10, 11, 12, 20, 21, 49)
 
         val result = CampaignEngine.evaluateVanishingBoard(
             board = board,
@@ -145,38 +146,40 @@ class Feat06Engine9x9Test {
             moveHistory = moveHistory
         )
 
-        assertNotNull(result, "6-й ход на свободную клетку обязан приниматься")
+        assertNotNull(result, "7-й ход на свободную клетку обязан приниматься")
         assertEquals(10, result!!.removedFigureIndex, "FIFO: самая старая фигура X (10) исчезает ПЕРЕД новой")
         assertEquals(CellState.EMPTY, result.board[10], "Клетка 10 очищена FIFO")
         assertEquals(CellState.X, result.board[60], "Новая фигура стоит в 60")
-        assertEquals(5, result.board.count { it == CellState.X }, "У X не больше 5 фигур")
+        assertEquals(6, result.board.count { it == CellState.X }, "У X не больше 6 фигур (FEAT-13)")
         assertEquals(5, result.board.count { it == CellState.O }, "Фигуры O не тронуты")
         assertFalse(result.isGameOver, "Игра не завершена: у X остались фигуры")
     }
 
     @Test
-    fun `AC-02 fifth player move does not remove any figure`() {
+    fun `AC-02 sixth player move does not remove any figure`() {
+        // FEAT-13: 6-й ход — ровно лимит, удаление ещё не требуется (запасная фигура)
         val board = board9(
-            10 to CellState.X, 11 to CellState.X, 12 to CellState.X, 20 to CellState.X,
+            10 to CellState.X, 11 to CellState.X, 12 to CellState.X, 20 to CellState.X, 21 to CellState.X,
             30 to CellState.O, 31 to CellState.O
         )
 
         val result = CampaignEngine.evaluateVanishingBoard(
             board = board,
             player = Player.X,
-            index = 21,
+            index = 49,
             levelType = LevelType.VANISHING_9X9,
-            moveHistory = listOf(10, 11, 12, 20)
+            moveHistory = listOf(10, 11, 12, 20, 21)
         )
 
-        assertNull(result?.removedFigureIndex, "На 5-м ходе (ровно лимит) ничего не удаляется")
-        assertEquals(5, result?.board?.count { it == CellState.X })
+        assertNull(result?.removedFigureIndex, "На 6-м ходе (ровно лимит) ничего не удаляется")
+        assertEquals(6, result?.board?.count { it == CellState.X })
     }
 
     @Test
     fun `AC-02 FIFO with empty history falls back to smallest index figure`() {
         val board = board9(
             10 to CellState.X, 11 to CellState.X, 12 to CellState.X, 20 to CellState.X, 21 to CellState.X,
+            49 to CellState.X,
             30 to CellState.O, 31 to CellState.O
         )
 
@@ -190,7 +193,7 @@ class Feat06Engine9x9Test {
 
         assertNotNull(result)
         assertEquals(10, result!!.removedFigureIndex, "Fallback: удаляется фигура с наименьшим индексом (10)")
-        assertEquals(5, result.board.count { it == CellState.X }, "После fallback лимит 5 соблюдён")
+        assertEquals(6, result.board.count { it == CellState.X }, "После fallback лимит 6 соблюдён")
     }
 
     // ===== AC-04: скорость бота на 9×9 < 500 мс =====

@@ -101,7 +101,7 @@ class Feat06CampaignViewModelTest {
         assertEquals(6, after.selectedLevel?.number)
         assertEquals(9, after.selectedLevel?.boardSize)
         assertEquals(5, after.selectedLevel?.winCondition)
-        assertEquals(5, after.selectedLevel?.maxFigures)
+        assertEquals(6, after.selectedLevel?.maxFigures, "FEAT-13: L6 maxFigures = winCondition + 1")
         assertTrue(after.status is GameStatus.Playing, "Статус игры восстановлен: ${after.status}")
         assertEquals(Player.X, (after.status as GameStatus.Playing).currentPlayer, "Очередь хода сохранена")
         assertEquals("Ур. 6 • Исчезающие фигуры 9×9", after.levelInfoText)
@@ -149,40 +149,42 @@ class Feat06CampaignViewModelTest {
     }
 
     @Test
-    fun `AC-02 AC-03 level 6 pulses oldest at five figures and FIFO removes it on sixth move`() = runTest(dispatcher) {
-        // О бота: 36,45,54,40,42 — разбросано, без 5 в ряд
-        val model = vm(botEngine = mockBot(36, 45, 54, 40, 42))
+    fun `AC-02 AC-03 level 6 pulses oldest at six figures and FIFO removes it on seventh move`() = runTest(dispatcher) {
+        // FEAT-13 §3: лимит L6 теперь 6 (winCondition + 1). FIFO срабатывает на 7-м ходе.
+        // О бота: 36,45,54,40,42,61 — явная очередь (fallback-бот перехватил бы освобождённую 0)
+        val model = vm(botEngine = mockBot(36, 45, 54, 40, 42, 61))
         model.onIntent(UiIntent.CampaignLevelSelect(6))
         advanceUntilIdle()
 
-        // X: 0,1,2,10,11 — ровно лимит 5 фигур
+        // X: 0,1,2,10,11,20 — ровно лимит 6 фигур
         model.onIntent(UiIntent.CellClicked(0)); advanceUntilIdle()
         model.onIntent(UiIntent.CellClicked(1)); advanceUntilIdle()
         model.onIntent(UiIntent.CellClicked(2)); advanceUntilIdle()
         model.onIntent(UiIntent.CellClicked(10)); advanceUntilIdle()
         model.onIntent(UiIntent.CellClicked(11)); advanceUntilIdle()
+        model.onIntent(UiIntent.CellClicked(20)); advanceUntilIdle()
 
-        val beforeSixth = model.uiState.value
-        assertEquals(5, beforeSixth.board.count { it == CellState.X }, "У X ровно 5 фигур (лимит уровня 6)")
-        assertEquals(5, beforeSixth.board.count { it == CellState.O }, "У O ровно 5 фигур (лимит уровня 6)")
-        assertTrue(beforeSixth.status is GameStatus.Playing && (beforeSixth.status as GameStatus.Playing).currentPlayer == Player.X)
-        assertEquals(0, beforeSixth.vanishingOldestFigureIndex, "AC-03: старейшая фигура (0) пульсирует перед 6-м ходом")
+        val beforeSeventh = model.uiState.value
+        assertEquals(6, beforeSeventh.board.count { it == CellState.X }, "У X ровно 6 фигур (лимит FEAT-13)")
+        assertEquals(6, beforeSeventh.board.count { it == CellState.O }, "У O ровно 6 фигур (лимит FEAT-13)")
+        assertTrue(beforeSeventh.status is GameStatus.Playing && (beforeSeventh.status as GameStatus.Playing).currentPlayer == Player.X)
+        assertEquals(0, beforeSeventh.vanishingOldestFigureIndex, "AC-03: старейшая фигура (0) пульсирует перед 7-м ходом")
 
-        // 6-й ход X: новая фигура в 60, самая старая (0) исчезает ПЕРЕД ней
+        // 7-й ход X: новая фигура в 60, самая старая (0) исчезает ПЕРЕД ней
         model.onIntent(UiIntent.CellClicked(60)); advanceUntilIdle()
 
         val state = model.uiState.value
-        // FIFO доказан: клетка 0 больше не X, история без 0, у X ровно 5 фигур {1,2,10,11,60}
+        // FIFO доказан: клетка 0 больше не X, история без 0, у X ровно 6 фигур {1,2,10,11,20,60}
         assertEquals(CellState.X, state.board[60], "Новая фигура X стоит в 60")
         assertFalse(state.board[0] == CellState.X, "AC-02: старейшая фигура X стёрта FIFO — клетка 0 не X")
         assertEquals(CellState.O, state.board[0], "Освобождённую FIFO клетку 0 бот занял своим ходом")
-        assertEquals(5, state.board.count { it == CellState.X }, "Лимит X: не больше 5 фигур")
-        assertEquals(listOf(1, 2, 10, 11, 60), state.xMoves, "История X сдвинута по FIFO")
+        assertEquals(6, state.board.count { it == CellState.X }, "Лимит X: не больше 6 фигур")
+        assertEquals(listOf(1, 2, 10, 11, 20, 60), state.xMoves, "История X сдвинута по FIFO")
 
-        // Бот O тоже на лимите: его 6-й ход тоже обязан пройти через FIFO
-        assertEquals(5, state.board.count { it == CellState.O }, "Лимит O: не больше 5 фигур")
-        assertEquals(listOf(45, 54, 40, 42, 0), state.oMoves, "История O сдвинута по FIFO (36 стёрта, бот занял 0)")
+        // Бот O тоже на лимите: его 7-й ход (0) прошёл через свой FIFO — старейшая (36) стёрта
+        assertEquals(6, state.board.count { it == CellState.O }, "Лимит O: не больше 6 фигур")
+        assertEquals(listOf(45, 54, 40, 42, 61, 0), state.oMoves, "История O сдвинута по FIFO (36 стёрта, бот занял 0)")
         assertEquals(CellState.EMPTY, state.board[36], "Старейшая фигура O (36) стёрта FIFO")
-        assertTrue(state.status is GameStatus.Playing, "После 6-го хода партия продолжается: ${state.status}")
+        assertTrue(state.status is GameStatus.Playing, "После 7-го хода партия продолжается: ${state.status}")
     }
 }

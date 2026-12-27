@@ -14,8 +14,8 @@ import kotlin.random.Random
 
 /**
  * FEAT-05 — QA: победа «4 в ряд» на 5×5 (все направления),
- * VANISHING_5X5 (FIFO; FEAT-08 §5.1: лимит 3, победа 3 в ряд), BotEngine на 25-клеточном поле
- * и регрессия 3×3 (Уровни 1–2).
+ * VANISHING_5X5 (FIFO; FEAT-13 §3: winCondition = 4, maxFigures = 5 — «вилочный» баланс
+ * с запасной фигурой), BotEngine на 25-клеточном поле и регрессия 3×3 (Уровни 1–2).
  */
 class Feat05WinDetection5x5Test {
 
@@ -169,14 +169,15 @@ class Feat05WinDetection5x5Test {
         assertEquals(140, WinLines.generateWinLines(81, 5).size)
     }
 
-    // ===== AC-03: VANISHING_5X5 — FIFO и лимит 3 (FEAT-08 §5.1: баланс L4 ужесточён 4 → 3) =====
+    // ===== AC-03: VANISHING_5X5 — FIFO и лимит 5 (FEAT-13 §3: maxFigures = winCondition + 1) =====
 
     @Test
-    fun `vanishing 5x5 moves 1-3 no removal and fourth move triggers FIFO`() {
+    fun `vanishing 5x5 moves 1-5 no removal and sixth move triggers FIFO`() {
         var board = empty5x5()
         val history = mutableListOf<Int>()
-        // Ходы 1–3: удаление не требуется (лимит 3 не превышен)
-        listOf(0, 5, 10).forEach { index ->
+        // Ходы 1–5: удаление не требуется (лимит 5 не превышен — запасная фигура FEAT-13).
+        // Клетки разбросаны — партия не выигрывает случайно по пути
+        listOf(0, 2, 8, 14, 20).forEach { index ->
             val result = CampaignEngine.evaluateVanishingBoard(
                 board, Player.X, index, LevelType.VANISHING_5X5, history
             )
@@ -187,48 +188,50 @@ class Feat05WinDetection5x5Test {
             board = result.board
             history.add(index)
         }
-        assertEquals(3, board.count { it == CellState.X }, "После 3 ходов ровно 3 фигуры")
+        assertEquals(5, board.count { it == CellState.X }, "После 5 ходов ровно 5 фигур (лимит)")
 
-        // FEAT-08 AC-04: 4-й ход → старейшая фигура (0) исчезает ПЕРЕД установкой новой
-        val fourth = CampaignEngine.evaluateVanishingBoard(
-            board, Player.X, 15, LevelType.VANISHING_5X5, history
+        // FEAT-13 AC-B2: 6-й ход → старейшая фигура (0) исчезает ПЕРЕД установкой новой
+        val sixth = CampaignEngine.evaluateVanishingBoard(
+            board, Player.X, 24, LevelType.VANISHING_5X5, history
         )
-        assertNotNull(fourth)
-        assertEquals(0, fourth!!.removedFigureIndex, "FIFO: старейшая фигура (0) исчезает на 4-м ходу")
-        assertEquals(CellState.EMPTY, fourth.board[0])
-        assertEquals(CellState.X, fourth.board[15])
-        assertEquals(3, fourth.board.count { it == CellState.X }, "Лимит 3 фигур соблюдается (FEAT-08)")
+        assertNotNull(sixth)
+        assertEquals(0, sixth!!.removedFigureIndex, "FIFO: старейшая фигура (0) исчезает на 6-м ходу")
+        assertEquals(CellState.EMPTY, sixth.board[0])
+        assertEquals(CellState.X, sixth.board[24])
+        assertEquals(5, sixth.board.count { it == CellState.X }, "Лимит 5 фигур соблюдается (FEAT-13)")
     }
 
     @Test
-    fun `vanishing 5x5 fourth move removes oldest figure via FIFO`() {
-        val board = board5(0 to CellState.X, 5 to CellState.X, 10 to CellState.X)
-        val history = listOf(0, 5, 10)
+    fun `vanishing 5x5 sixth move removes oldest figure via FIFO`() {
+        val board = board5(0 to CellState.X, 2 to CellState.X, 8 to CellState.X,
+            14 to CellState.X, 20 to CellState.X)
+        val history = listOf(0, 2, 8, 14, 20)
         val result = CampaignEngine.evaluateVanishingBoard(
-            board, Player.X, 20, LevelType.VANISHING_5X5, history
+            board, Player.X, 24, LevelType.VANISHING_5X5, history
         )
         assertNotNull(result)
         assertEquals(0, result!!.removedFigureIndex, "FIFO: должна исчезнуть самая старая фигура (0)")
         assertEquals(CellState.EMPTY, result.board[0])
-        assertEquals(CellState.X, result.board[20])
-        assertEquals(3, result.board.count { it == CellState.X }, "Лимит 3 фигур (FEAT-08 §5.1) соблюдается")
+        assertEquals(CellState.X, result.board[24])
+        assertEquals(5, result.board.count { it == CellState.X }, "Лимит 5 фигур (FEAT-13 §3) соблюдается")
     }
 
     @Test
     fun `vanishing 5x5 O removal is independent from X figures`() {
         val board = board5(
-            2 to CellState.O, 7 to CellState.O, 12 to CellState.O,
-            20 to CellState.X, 21 to CellState.X
+            2 to CellState.O, 4 to CellState.O, 12 to CellState.O,
+            20 to CellState.O, 22 to CellState.O,
+            16 to CellState.X, 17 to CellState.X
         )
-        val history = listOf(2, 7, 12)
+        val history = listOf(2, 4, 12, 20, 22)
         val result = CampaignEngine.evaluateVanishingBoard(
-            board, Player.O, 22, LevelType.VANISHING_5X5, history
+            board, Player.O, 23, LevelType.VANISHING_5X5, history
         )
         assertNotNull(result)
         assertEquals(2, result!!.removedFigureIndex)
         assertEquals(CellState.EMPTY, result.board[2])
-        assertEquals(CellState.O, result.board[22])
-        assertEquals(3, result.board.count { it == CellState.O }, "Лимит 3 фигур для O (FEAT-08)")
+        assertEquals(CellState.O, result.board[23])
+        assertEquals(5, result.board.count { it == CellState.O }, "Лимит 5 фигур для O (FEAT-13)")
         assertEquals(2, result.board.count { it == CellState.X }, "Фигуры X не должны трогаться")
     }
 
@@ -331,34 +334,40 @@ class Feat05WinDetection5x5Test {
 
     @Test
     fun `bot medium on vanishing 5x5 takes win created after FIFO removal`() {
-        // FEAT-08 §5.1: лимит 3, победа 3 в ряд. У O 4 фигуры {0,1,2,10} (лимит превышен).
-        // Ход 3: FIFO стирает старейшую (0) → O = {1,2,3,10} — [1,2,3] честная тройка.
-        // Семантика «сначала удаление, потом проверка победы» делает этот ход РЕАЛЬНОЙ победой.
+        // FEAT-13 §3: лимит 5, победа 4 в ряд. У O 5 фигур {0,12,13,14,20} (лимит набран).
+        // Ход 15 (или 11): FIFO стирает старейшую (0) → новая фигура достраивает честную четвёрку
+        // [12,13,14,15] / [11,12,13,14]. Семантика «сначала установка, потом FIFO, потом проверка
+        // победы» делает эти ходы РЕАЛЬНОЙ победой (AC-B3: вилка с запасной фигурой выигрывает).
         val board = board5(
-            0 to CellState.O, 1 to CellState.O, 2 to CellState.O, 10 to CellState.O,
+            0 to CellState.O, 12 to CellState.O, 13 to CellState.O, 14 to CellState.O,
+            20 to CellState.O,
             17 to CellState.X, 21 to CellState.X, 24 to CellState.X
         )
         val move = BotEngine(Random(0))
-            .chooseMove(board, Difficulty.MEDIUM, Player.O, LevelType.VANISHING_5X5, listOf(0, 1, 2, 10))
-        assertEquals(3, move, "Победа [1,2,3] после FIFO-удаления — реальная, бот обязан её доиграть")
+            .chooseMove(board, Difficulty.MEDIUM, Player.O, LevelType.VANISHING_5X5,
+                listOf(0, 12, 13, 14, 20))
+        assertTrue(
+            move!! in setOf(11, 15),
+            "Победа [11..14]/[12..15] после FIFO-удаления — реальная, бот обязан её доиграть, получен $move"
+        )
     }
 
     @Test
     fun `bot medium on vanishing 5x5 takes real win when limit not exceeded`() {
-        // Контроль (FEAT-08, лимит 3): у O только 2 фигуры (0,1) — ход 2 даёт третью фигуру,
-        // лимит не превышен, FIFO не срабатывает и линия [0,1,2] завершается честно
+        // Контроль (FEAT-13, лимит 5): у O 3 фигуры (0,1,2) — ход 3 даёт четвёртую фигуру,
+        // лимит не превышен, FIFO не срабатывает и линия [0,1,2,3] завершается честно
         val board = board5(
-            0 to CellState.O, 1 to CellState.O,
+            0 to CellState.O, 1 to CellState.O, 2 to CellState.O,
             17 to CellState.X, 21 to CellState.X, 24 to CellState.X
         )
         val move = BotEngine(Random(0))
-            .chooseMove(board, Difficulty.MEDIUM, Player.O, LevelType.VANISHING_5X5, listOf(0, 1))
-        assertEquals(2, move, "Реальная победа (лимит 3 не превышен) должна быть найдена")
+            .chooseMove(board, Difficulty.MEDIUM, Player.O, LevelType.VANISHING_5X5, listOf(0, 1, 2))
+        assertEquals(3, move, "Реальная победа [0,1,2,3] (лимит 5 не превышен) должна быть найдена")
     }
 
     @Test
     fun `bot unbeatable on vanishing 5x5 with 4 opponent figures is legal and fast`() {
-        // X имеет 4 фигуры — ветка симуляции оппонента в minimax обязана применять FIFO
+        // X имеет 4 фигуры (лимит 5) — ветка симуляции оппонента в minimax обязана применять FIFO
         val board = board5(
             0 to CellState.X, 1 to CellState.X, 2 to CellState.X, 10 to CellState.X,
             17 to CellState.O, 21 to CellState.O
@@ -375,7 +384,7 @@ class Feat05WinDetection5x5Test {
 
     @Test
     fun `bot unbeatable on vanishing 5x5 with 4 own figures is legal and fast`() {
-        // У самого бота O 4 фигуры — его ветка sim в minimax должна применять FIFO
+        // У самого бота O 4 фигуры (лимит 5) — его ветка sim в minimax должна применять FIFO
         val board = board5(
             0 to CellState.O, 1 to CellState.O, 2 to CellState.O, 10 to CellState.O,
             17 to CellState.X, 21 to CellState.X

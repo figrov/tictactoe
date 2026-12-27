@@ -46,6 +46,12 @@
 - `btn_inspect_board` — кнопка «Посмотреть поле» в LossDialog (FEAT-12, AC-POLISH-02; тег ТОЛЬКО на этой кнопке — «✕» без тега, см. раздел 14)
 - `saga_house` — дом резиденции на карте-саге, клик → ShowRating (FEAT-12, AC-POLISH-04)
 - `rating_house` — иконка резиденции в RatingModalOverlay (FEAT-12, AC-POLISH-04)
+- `rating_career` — блок «Должность в НИИ» в RatingModalOverlay (FEAT-13, AC-CAR1)
+- `draw_neutral_plate` — плашка «Жизни сохранены» в DrawDialog (FEAT-13, AC-DLG2)
+- `gomoku_zoom_controls` — контейнер кнопок зума Гомоку (FEAT-13, AC-ZOOM2)
+- `btn_zoom_in` — кнопка увеличения масштаба Гомоку (FEAT-13, AC-ZOOM2)
+- `btn_zoom_out` — кнопка уменьшения масштаба Гомоку (FEAT-13, AC-ZOOM2)
+- `gomoku_center_btn` — кнопка «Центр» для зума Гомоку (FEAT-13, AC-ZOOM2)
 
 ## 5. S-образная кривая координат (FEAT-04)
 | Уровень | X    | Y    | Описание |

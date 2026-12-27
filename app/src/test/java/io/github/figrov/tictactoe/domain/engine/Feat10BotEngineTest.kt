@@ -31,12 +31,14 @@ class Feat10BotEngineTest {
 
     @Test
     fun `VANISHING_5X5 UNBEATABLE с полным лимитом фигур выбирает валидный ход в бюджете`() {
-        // L4: winCondition=3, maxFigures=3 — истории обеих сторон полны.
+        // L4 (FEAT-13): winCondition=4, maxFigures=5 — истории обеих сторон полны (по 5 фигур).
         // FEAT-10-FIX: FIFO учтён через simulateMove (исчезающая фигура уже снята с доски),
         // threatScore строит угрозы только на реальных постанетиях исчезновения
         val board = board5(
             0 to CellState.X, 1 to CellState.X, 7 to CellState.X,
-            5 to CellState.O, 6 to CellState.O, 13 to CellState.O
+            8 to CellState.X, 16 to CellState.X,
+            5 to CellState.O, 6 to CellState.O, 13 to CellState.O,
+            14 to CellState.O, 20 to CellState.O
         )
         val engine = BotEngine(Random(0))
         val start = System.nanoTime()
@@ -45,8 +47,8 @@ class Feat10BotEngineTest {
             difficulty = Difficulty.UNBEATABLE,
             botPlayer = Player.O,
             levelType = LevelType.VANISHING_5X5,
-            moveHistory = listOf(5, 6, 13),
-            opponentHistory = listOf(0, 1, 7)
+            moveHistory = listOf(5, 6, 13, 14, 20),
+            opponentHistory = listOf(0, 1, 7, 8, 16)
         )
         val elapsedMs = (System.nanoTime() - start) / 1_000_000
         assertNotNull(move, "Ход найден")
@@ -56,13 +58,13 @@ class Feat10BotEngineTest {
 
     @Test
     fun `VANISHING_9X9 UNBEATABLE с полным лимитом не строит угроз из исчезающих линий`() {
-        // L6: winCondition=5, maxFigures=5 — у X ровно 5 фигур (линия 0..4 + хвост),
+        // L6 (FEAT-13): winCondition=5, maxFigures=6 — у X ровно 6 фигур (линия столбца 0 + хвост),
         // старейшая фигура X (индекс 0 из истории) исчезнет следующим ходом X:
         // FEAT-10-FIX: simulateMove снимает её с доски ДО оценки угроз — бот работает
         // на реальных FIFO-позициях без отдельного excludeIndex
         val board = board9(
             0 to CellState.X, 9 to CellState.X, 18 to CellState.X,
-            27 to CellState.X, 36 to CellState.X,
+            27 to CellState.X, 36 to CellState.X, 44 to CellState.X,
             60 to CellState.O, 61 to CellState.O, 62 to CellState.O,
             70 to CellState.O, 71 to CellState.O
         )
@@ -74,7 +76,7 @@ class Feat10BotEngineTest {
             botPlayer = Player.O,
             levelType = LevelType.VANISHING_9X9,
             moveHistory = listOf(60, 61, 62, 70, 71),
-            opponentHistory = listOf(0, 9, 18, 27, 36)
+            opponentHistory = listOf(0, 9, 18, 27, 36, 44)
         )
         val elapsedMs = (System.nanoTime() - start) / 1_000_000
         assertNotNull(move, "Ход найден")
@@ -126,20 +128,22 @@ class Feat10BotEngineTest {
 
     @Test
     fun `FIFO-контракт — повторное занятие исчезнувшей клетки удаляет реально старейшую фигуру`() {
-        // Регресс S4.1: X фигурами 3, 6, 12 (история [6, 12, 3] — клетка 0 уже исчезнула ранее).
-        // X повторно занимает 0: фигур становится 4 > maxFigures(3) → FIFO обязан удалить
-        // старейшую из АКТУАЛЬНОЙ истории (6), а не индекс 0 из протухшей истории
-        // (старая ошибка: validHistory находил 0 — только что поставленную фигуру — и снимал её).
+        // Регресс S4.1 (FEAT-13: лимит 5): X фигурами 3, 6, 12, 20, 22 (история [6, 12, 3, 20, 22] —
+        // клетка 0 уже исчезнула ранее и удалена из истории). X повторно занимает 0:
+        // фигур становится 6 > maxFigures(5) → FIFO обязан удалить старейшую из АКТУАЛЬНОЙ
+        // истории (6), а не индекс 0 из протухшей истории (старая ошибка: validHistory находил 0 —
+        // только что поставленную фигуру — и снимал её).
         val board = MutableList(25) { CellState.EMPTY }
         board[3] = CellState.X; board[6] = CellState.X; board[12] = CellState.X
-        board[20] = CellState.O
+        board[20] = CellState.X; board[22] = CellState.X
+        board[16] = CellState.O; board[17] = CellState.O
 
         val result = CampaignEngine.evaluateVanishingBoard(
             board = board,
             player = Player.X,
             index = 0,
             levelType = LevelType.VANISHING_5X5,
-            moveHistory = listOf(6, 12, 3) // updatedHistory: индекс исчезнувшей 0 уже удалён
+            moveHistory = listOf(6, 12, 3, 20, 22) // индекс исчезнувшей 0 уже удалён из истории
         )
         assertNotNull(result, "Симуляция вернула результат")
         val after = result!!.board
@@ -147,15 +151,19 @@ class Feat10BotEngineTest {
         assertEquals(CellState.EMPTY, after[6], "FIFO удалил старейшую фигуру истории (6)")
         assertEquals(CellState.X, after[12], "Фигура 12 жива")
         assertEquals(CellState.X, after[3], "Фигура 3 жива")
+        assertEquals(CellState.X, after[20], "Фигура 20 жива")
+        assertEquals(CellState.X, after[22], "Фигура 22 жива")
     }
 
     @Test
     fun `VANISHING_5X5 с повторным занятием исчезнувшей клетки — валидный ход в бюджете`() {
-        // Скейл chooseMove: доска, где старейшая клетка X (0) уже исчезла и доступна повторно.
-        // Бот не паникует от «призраков» протухшей истории и укладывается в бюджет < 300 мс.
+        // Скейл chooseMove: доска, где старейшая клетка X (0) уже исчезла и доступна повторно,
+        // а история X полна (5 фигур == лимит FEAT-13). Бот не паникует от «призраков» протухшей
+        // истории и укладывается в бюджет < 300 мс.
         val board = MutableList(25) { CellState.EMPTY }
         board[3] = CellState.X; board[6] = CellState.X; board[12] = CellState.X
-        board[19] = CellState.O; board[21] = CellState.O
+        board[20] = CellState.X; board[22] = CellState.X
+        board[16] = CellState.O; board[17] = CellState.O
         val engine = BotEngine(Random(4))
         val start = System.nanoTime()
         val move = engine.chooseMove(
@@ -163,8 +171,8 @@ class Feat10BotEngineTest {
             difficulty = Difficulty.UNBEATABLE,
             botPlayer = Player.O,
             levelType = LevelType.VANISHING_5X5,
-            moveHistory = listOf(19, 21),
-            opponentHistory = listOf(6, 12, 3)
+            moveHistory = listOf(16, 17),
+            opponentHistory = listOf(6, 12, 3, 20, 22)
         )
         val elapsedMs = (System.nanoTime() - start) / 1_000_000
         assertNotNull(move, "Ход найден")

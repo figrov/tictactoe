@@ -96,7 +96,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -238,35 +237,12 @@ fun CampaignMapScreen(
             ) {
                 // FEAT-10-FIX: контейнер = тот же квадрат, что и фон карты, поэтому доли координат
                 // узлов L1–L7 ложатся на пиксели квадрата 1:1 — «куча» в колонку невозможна.
+                // FEAT-13 (SPEC §T3.1): домик резиденции УДАЛЁН с карты — тропица L1–L7 чистая.
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxHeight()
                         .aspectRatio(1f)
                 ) {
-                    // FEAT-12 (AC-POLISH-04): резиденция 64.dp в конце тропы — рисуется ДО узлов,
-                    // в зоне соприкосновения с L7 узел сверху (клики обеих зон не блокируются)
-                    val houseSize = 64.dp
-                    val density = LocalDensity.current
-                    val houseHalf = with(density) { (houseSize / 2).roundToPx() }
-                    val blockHalf = with(density) { ((houseSize + 24.dp) / 2).roundToPx() }
-                    val houseX = with(density) {
-                        sagaCropImageToScreen(
-                            SAGA_HOUSE_X, maxWidth.roundToPx(), maxHeight.roundToPx(), horizontal = true
-                        )
-                    }
-                    val houseY = with(density) {
-                        sagaCropImageToScreen(
-                            SAGA_HOUSE_Y, maxWidth.roundToPx(), maxHeight.roundToPx(), horizontal = false
-                        )
-                    }
-                    SagaHouseNode(
-                        state = state,
-                        onIntent = onIntent,
-                        houseSize = houseSize,
-                        modifier = Modifier.offset {
-                            IntOffset(houseX.toInt() - blockHalf, houseY.toInt() - houseHalf)
-                        }
-                    )
                     // FEAT-10-FIX (SPEC §2.2): узлы 40.dp в Landscape — не перекрывают друг друга
                     CampaignLevelNodes(state, onIntent, nodeSize = 40.dp)
                 }
@@ -280,13 +256,13 @@ fun CampaignMapScreen(
                     .navigationBarsPadding(),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                Column(
-                    modifier = Modifier
-                        .width(176.dp)
-                        .padding(horizontal = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
+Column(
+            modifier = Modifier
+                .padding(if (isLandscape) 16.dp else 24.dp)
+                .widthIn(min = if (isLandscape) 240.dp else 280.dp, max = if (isLandscape) 320.dp else 360.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
                     MapPlayContent(state = state, onIntent = onIntent)
                 }
             }
@@ -314,34 +290,12 @@ fun CampaignMapScreen(
             // FEAT-10-FIX: контейнер узлов = весь экран (Crop-фон заполняет его полностью),
             // screenX/Y считаются через Crop-арифметику (scale = max(W,H)/1024, центрированный
             // offset) — узлы стоят ровно на тропинке картинки.
+            // FEAT-13 (SPEC §T3.1): домик резиденции УДАЛЁН с карты — тропица L1–L7 чистая;
+            // путь открытия рейтинга сохранён: кнопка btn_rating в HUD карты.
             BoxWithConstraints(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                // FEAT-12 (AC-POLISH-04): резиденция 72.dp в конце тропы — ДО узлов (z-order:
-                // узел L7 поверх дома в зоне соприкосновения, клики не блокируются)
-                val houseSize = 72.dp
-                val density = LocalDensity.current
-                val houseHalf = with(density) { (houseSize / 2).roundToPx() }
-                val blockHalf = with(density) { ((houseSize + 24.dp) / 2).roundToPx() }
-                val houseX = with(density) {
-                    sagaCropImageToScreen(
-                        SAGA_HOUSE_X, maxWidth.roundToPx(), maxHeight.roundToPx(), horizontal = true
-                    )
-                }
-                val houseY = with(density) {
-                    sagaCropImageToScreen(
-                        SAGA_HOUSE_Y, maxWidth.roundToPx(), maxHeight.roundToPx(), horizontal = false
-                    )
-                }
-                SagaHouseNode(
-                    state = state,
-                    onIntent = onIntent,
-                    houseSize = houseSize,
-                    modifier = Modifier.offset {
-                        IntOffset(houseX.toInt() - blockHalf, houseY.toInt() - houseHalf)
-                    }
-                )
                 CampaignLevelNodes(state, onIntent)
             }
 
@@ -653,81 +607,9 @@ private fun RatingHudButton(
 // FEAT-10-FIX (SPEC §2.1): исходный размер bg_saga_map (квадрат 1024×1024)
 internal const val SAGA_MAP_IMAGE_SIZE = 1024
 
-// FEAT-12 (AC-POLISH-04): резиденция в конце тропы — центр иконки здания.
-// x=0.36, y=0.16 — позиция относительно карты (SAGA_HOUSE_X, SAGA_HOUSE_Y)
-internal const val SAGA_HOUSE_X = 0.36f
-internal const val SAGA_HOUSE_Y = 0.16f
-
-/** FEAT-12 (SPEC §C): ступень 1..6 → VectorDrawable-иконка резиденции (единый источник для карты и модалки). */
-private fun houseIconResFor(tier: Int): Int = when (tier.coerceIn(1, 6)) {
-    1 -> io.github.figrov.tictactoe.R.drawable.ic_house_1_hut
-    2 -> io.github.figrov.tictactoe.R.drawable.ic_house_2_cottage
-    3 -> io.github.figrov.tictactoe.R.drawable.ic_house_3_mansion
-    4 -> io.github.figrov.tictactoe.R.drawable.ic_house_4_university
-    5 -> io.github.figrov.tictactoe.R.drawable.ic_house_5_palace
-    else -> io.github.figrov.tictactoe.R.drawable.ic_house_6_skyscraper
-}
-
-/**
- * FEAT-12 (AC-POLISH-04): резиденция на карте-саге — иконка текущей ступени
- * (Portrait 72.dp / Landscape 64.dp) + тёмная плашка ранга под зданием
- * (стиль бейджа версии FEAT-11: 0x66101820, радиус 8.dp, 11.sp белый).
- * Клик → [UiIntent.ShowRating] (стандартный путь, включая диалог имени),
- * VIRTUAL_KEY-хаптик, hit-area ≥ 48.dp, тег [UiTags.SAGA_HOUSE].
- * Декоративных оверлеев нет — клики по узлам L1–L7 не блокирует.
- */
-@Composable
-private fun SagaHouseNode(
-    state: CampaignUiState,
-    onIntent: (UiIntent) -> Unit,
-    houseSize: Dp,
-    modifier: Modifier = Modifier
-) {
-    val view = LocalView.current
-    Column(
-        modifier = modifier
-            .width(houseSize + 24.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() }
-            ) {
-                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                onIntent(UiIntent.ShowRating)
-            }
-            .semantics {
-                contentDescription = "Резиденция: ${state.houseNameText}. Открыть рейтинг"
-            }
-            .testTag(UiTags.SAGA_HOUSE),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier.size(houseSize),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(id = houseIconResFor(state.houseTier)),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-        Spacer(modifier = Modifier.height(2.dp))
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0x66101820))
-                .padding(horizontal = 8.dp, vertical = 3.dp)
-        ) {
-            Text(
-                text = state.houseNameText,
-                color = Color.White,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
+// FEAT-13 (SPEC §T3.1): SAGA_HOUSE_X/SAGA_HOUSE_Y, houseIconResFor и SagaHouseNode УДАЛЕНЫ —
+// домик резиденции больше не рисуется на карте-саге (иконки ic_house_1..6 остаются в
+// res/drawable/ — анти-слом resource-ссылок, SPEC §9 «Ассеты»).
 
 /**
  * FEAT-10-FIX: чистая арифметика ContentScale.Crop без Android-зависимостей.
@@ -1441,7 +1323,7 @@ private fun GomokuZoomControls(
             fontSize = 24.sp
         )
         Spacer(modifier = Modifier.width(4.dp))
-        PressableOutlinedButton(
+        PressableButton(
             text = "Центр",
             onClick = {
                 val lastMove = state.lastMoveIndex
@@ -1463,9 +1345,21 @@ private fun GomokuZoomControls(
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .testTag(UiTags.GOMOKU_CENTER_BTN),
-            color = AccentBlue
+            containerColor = CardDark,
+            contentColor = Color.White
         )
     }
+}
+
+/**
+ * FEAT-13 (SPEC §T5.1, AC-ZOOM1): чистая арифметика клампа панорамы под ТЕКУЩИЙ contentSize.
+ * При уменьшении зума старые boardPanX/Y, ставшие невалидными для нового contentSize,
+ * принудительно клампятся в [minPan, 0] — поле не «уезжает» за вьюпорт и не блокируется.
+ * Экспонируется internal для юнит-тестов (детерминизм без Compose, как sagaCropOffset).
+ */
+internal fun clampBoardPanDp(panDp: Int, contentSizeDp: Float, boardSquareDp: Float): Int {
+    val minPan = (boardSquareDp - contentSizeDp).coerceAtMost(0f)
+    return panDp.toFloat().coerceIn(minPan, 0f).toInt()
 }
 
 @Composable
@@ -1494,11 +1388,28 @@ private fun GameBoardArea(
     // AC-G3 (FEAT-07) + FEAT-08 (AC-05): панорамирование и зум для 11×11/15×15 —
     // фиксированные ячейки ≥44.dp при 100%, масштаб 75..150%, вид сдвигается 2D-drag-жестом.
     // Тап и drag не конфликтуют: detectDragGestures стартует только после touch-slop (~8dp),
-    // а clickable ячеек отменяется, когда жест стал перетаскиванием
+    // а clickable ячеек отменяется, когда жест стал перетаскиванием.
+    // FEAT-13 (SPEC §T5.1/§T5.2): при 75% ячейки 11×11/15×15 (33.dp) остаются кликабельными —
+    // тап < touch-slop ставит фигуру; панорама активна только при contentSize > boardSquare.
     val zoomFactor = state.boardZoomPercent / 100f
     val contentSize = PAN_CELL_SIZE * side * zoomFactor
+    // FEAT-13: кламп панорамы считаем В DP (BoardPan хранит dp) — без density-конверсий
+    val contentSizeDp = contentSize.value
+    val boardSquareDp = boardSquare.value
     val latestState = rememberUpdatedState(state)
     val density = LocalDensity.current
+
+    // FEAT-13 (SPEC §T5.1): принудительный РЕ-КЛАМП панорамы при смене зума — старые pan-значения,
+    // ставшие невалидными под новый contentSize, синхронизируются в состояние (иначе после
+    // «−» контент рисовался бы за границами вьюпорта до первого drag-жеста)
+    LaunchedEffect(contentSizeDp, boardSquareDp) {
+        val clampedX = clampBoardPanDp(state.boardPanX, contentSizeDp, boardSquareDp)
+        val clampedY = clampBoardPanDp(state.boardPanY, contentSizeDp, boardSquareDp)
+        if (clampedX != state.boardPanX || clampedY != state.boardPanY) {
+            onIntent(UiIntent.BoardPan(clampedX, clampedY))
+        }
+    }
+
     Box(
         modifier = Modifier
             .size(boardSquare)
@@ -1517,10 +1428,14 @@ private fun GameBoardArea(
                 }
             }
     ) {
-        // При зуме < 100% контент меньше вьюпорта — центрируем, иначе якорим в левый верхний угол
+        // При зуме < 100% контент меньше вьюпорта — центрируем; иначе якорим в левый верхний угол
+        // с принудительным клампом под текущий contentSize (FEAT-13 T5.1 — рендер-страховка,
+        // дублирующая LaunchedEffect-синхронизацию, если recomposition опередил интент)
         val contentFitsViewport = contentSize <= boardSquare
-        val offsetX = if (contentFitsViewport) (boardSquare - contentSize) / 2 else state.boardPanX.dp
-        val offsetY = if (contentFitsViewport) (boardSquare - contentSize) / 2 else state.boardPanY.dp
+        val panX = state.boardPanX.dp.coerceIn((boardSquare - contentSize).coerceAtMost(0.dp), 0.dp)
+        val panY = state.boardPanY.dp.coerceIn((boardSquare - contentSize).coerceAtMost(0.dp), 0.dp)
+        val offsetX = if (contentFitsViewport) (boardSquare - contentSize) / 2 else panX
+        val offsetY = if (contentFitsViewport) (boardSquare - contentSize) / 2 else panY
         Box(
             modifier = Modifier.offset(
                 x = offsetX,
@@ -1948,10 +1863,11 @@ fun LossDialog(
                 }
             }
             if (campaignOver) {
-                // FEAT-09 (SPEC §4.2): жизней нет — сломанный деревянный кубок + «Кампания провалена»
+                // FEAT-09 (SPEC §4.2): жизней нет — сломанный деревянный кубок.
+                // FEAT-13 (SPEC §T6.1): заголовок «Кампания провалена» → «Игра провалена»
                 Image(
                     painter = painterResource(id = io.github.figrov.tictactoe.R.drawable.ic_trophy_broken_wood),
-                    contentDescription = "Сломанный деревянный кубок — кампания провалена",
+                    contentDescription = "Сломанный деревянный кубок — игра провалена",
                     modifier = Modifier
                         .size(iconSize)
                         .testTag(UiTags.TROPHY_BROKEN_WOOD)
@@ -1966,10 +1882,11 @@ fun LossDialog(
                         .testTag(UiTags.IC_BROKEN_HEART)
                 )
             }
-            Spacer(modifier = Modifier.height(spacerBase))
+            Spacer(modifier = Modifier.height(if (campaignOver) spacerBase * 2 else spacerBase))
             Text(
+                // FEAT-13 (SPEC §T6.1): при lives == 0 — «Игра провалена» (было «Кампания провалена»)
                 text = if (campaignOver) {
-                    "Кампания провалена"
+                    "Игра провалена"
                 } else {
                     "Поражение! Потеряна 1 жизнь (-1 ❤️)\nОсталось жизней: $livesRemaining"
                 },
@@ -2346,43 +2263,48 @@ fun RatingModalOverlay(
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
-                // FEAT-12 (AC-POLISH-04): резиденция — иконка текущей ступени 60.dp +
-                // подпись + хинт до следующей ступени. Единый источник ступени —
-                // CampaignUiState.houseTier (houseScore = max(totalScore, bestCampaignScore)):
-                // карта и модалка не могут рассинхронизиться (тест RatingEngineHouseTierTest).
+                // FEAT-13 (SPEC §T4.1/§T4.2, §9): блок «Должность в НИИ» — 6 ступеней карьерной
+                // лестницы вместо прежней резиденции (домик мёртв, иконку НЕ вводим — anti-ui-slop
+                // против декоративного мусора). Тёмная плашка 0x66101820, радиус 12.dp, padding 12.dp,
+                // fillMaxWidth; TalkBack: «Должность: …». Источник ступени — CareerLadder по
+                // careerScore = max(totalScore, bestCampaignScore); должность роллается careerRandom
+                // в CampaignViewModel при открытии рейтинга или смене ступени (SavedStateHandle).
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x66101820))
+                        .padding(12.dp)
+                        .semantics { contentDescription = "Должность: ${state.careerTitleText}" }
+                        .testTag(UiTags.RATING_CAREER)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Резиденция: ${state.houseNameText}",
-                            color = TrophyGold,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = state.nextTierHint.orEmpty(),
-                            color = SecondaryText,
-                            fontSize = 12.sp
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(60.dp)
-                            .testTag(UiTags.RATING_HOUSE),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = houseIconResFor(state.houseTier)),
-                            contentDescription = "Резиденция: ${state.houseNameText}"
-                        )
-                    }
+                    Text(
+                        text = "Должность в НИИ",
+                        color = SecondaryText,
+                        fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = state.careerTitleText,
+                        color = TrophyGold,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        // Ступени 1–5: «До повышения: N очков»; ступень 6: «Высшая должность достигнута»
+                        text = state.careerHintText,
+                        color = SecondaryText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
-                // FEAT-10 (SPEC §3.3): текущая серия vs лучший рекорд + история завершённых серий
+                // FEAT-10 (SPEC §3.3): текущая серия vs лучший рекорд.
+                // FEAT-13 (SPEC §T4.1): блок «История серий» (RATING_HISTORY) УДАЛЁН —
+                // карьерную лестницу НИИ он в модалке рейтинга больше не заменял: её место занял блок карьеры выше.
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "Лучший рекорд: ${state.bestCampaignScoreText}",
@@ -2391,18 +2313,6 @@ fun RatingModalOverlay(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag(UiTags.RATING_BEST_RECORD)
                 )
-                val historyText = state.campaignHistoryText
-                if (historyText.isNotBlank()) {
-                    Text(
-                        text = "История серий: $historyText",
-                        color = SecondaryText,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .testTag(UiTags.RATING_HISTORY)
-                    )
-                }
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Список уровней 1–7: время прохождения + статус
@@ -2512,16 +2422,32 @@ private fun RatingLevelRow(
     }
 }
 
+/**
+ * FEAT-13 (SPEC §T6.2, AC-DLG2/AC-DLG3): диалог ничьей в едином стиле с WinDialog —
+ * тёмная карточка того же цвета, что и у победы (сверено по коду: 0xCC1E88E5), радиус 20.dp,
+ * padding 24.dp, widthIn(280..360). Заголовок «Ничья!» 32.sp ExtraBold + подзаголовок
+ * «Силы оказались равны» 16.sp SecondaryText + нейтральная плашка [UiTags.DRAW_NEUTRAL_PLATE]
+ * (сердце #FF5252 + «Жизни сохранены», ≥ 48.dp, padding 12×16.dp, радиус 12.dp —
+ * концентрические радиусы: плашка уже карточки, не выдумываем второй радиус).
+ * Текст «(+0 ❤️)» и «не получилось заработать жизнь» УДАЛЁН полностью; оранжевая
+ * карточка 0xFFFFA726 больше не используется (SPEC §9: #FFA726 — только индикаторы).
+ * Кнопки «Заново»/«На карту» ≥ 48.dp, spacedBy(12.dp). Scrim оверлея центрирует диалог
+ * (AC-DLG3, регресс FEAT-06 AC-B1 цел).
+ */
 @Composable
 fun DrawDialog(
     onIntent: (UiIntent) -> Unit
 ) {
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+    
     Card(
         modifier = Modifier
             .wrapContentSize()
-            .padding(24.dp)
+            .padding(if (isLandscape) 16.dp else 24.dp)
             .testTag(UiTags.DIALOG_DRAW),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFA726)),
+        // Тот же цвет карточки, что у WinDialog (единый стиль диалогов результата)
+        colors = CardDefaults.cardColors(containerColor = Color(0xCC1E88E5)),
         shape = RoundedCornerShape(20.dp)
     ) {
         Column(
@@ -2532,13 +2458,51 @@ fun DrawDialog(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = "Ничья! Не получилось заработать жизнь (+0 ❤️)",
+                text = "Ничья!",
                 color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 32.sp,
+                fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(bottom = 24.dp)
+                maxLines = 1
             )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Силы оказались равны",
+                color = SecondaryText,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            // Аналог WIN_BONUS_PLATE: тёмная контрастная плашка, сердце #FF5252 + «Жизни сохранены»
+            Surface(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag(UiTags.DRAW_NEUTRAL_PLATE),
+                color = CardDark,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, Color(0x59FFFFFF))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = io.github.figrov.tictactoe.R.drawable.heart),
+                        contentDescription = "Жизни сохранены",
+                        colorFilter = ColorFilter.tint(WinRed),
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Text(
+                        text = "Жизни сохранены",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(24.dp))
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

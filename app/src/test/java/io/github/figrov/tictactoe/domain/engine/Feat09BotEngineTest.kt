@@ -151,33 +151,35 @@ class Feat09BotEngineTest {
 
     @Test
     fun `VANISHING 5x5 — бот блокирует победу и корректно симулирует FIFO`() {
-        // O на лимите (3 фигуры, история [0,1,5]); X угрожает победой [15,16] → ходы 14/17.
+        // FEAT-13 §3: winCondition = 4, maxFigures = 5. O на лимите (5 фигур, история [0,2,7,9,11],
+        // без своих тридцаток — приоритет немедленной победы не смущает блокер);
+        // X угрожает победой [15,16,17] → победные клетки 14 и 18.
         val board = board5(
-            0 to CellState.O, 1 to CellState.O, 5 to CellState.O,
-            15 to CellState.X, 16 to CellState.X
+            0 to CellState.O, 2 to CellState.O, 7 to CellState.O, 9 to CellState.O, 11 to CellState.O,
+            15 to CellState.X, 16 to CellState.X, 17 to CellState.X
         )
         val move = engine.chooseMove(
             board,
             Difficulty.UNBEATABLE,
             Player.O,
             LevelType.VANISHING_5X5,
-            moveHistory = listOf(0, 1, 5),
-            opponentHistory = listOf(15, 16)
+            moveHistory = listOf(0, 2, 7, 9, 11),
+            opponentHistory = listOf(15, 16, 17)
         )
         assertNotNull(move)
         val mv = requireNotNull(move)
-        assertTrue(mv in setOf(14, 17), "FIFO-блокировка победы X, получен $mv")
+        assertTrue(mv in setOf(14, 18), "FIFO-блокировка победы X [15,16,17], получен $mv")
         // Клетка «вот-вот исчезнет» (старейшая фигура 0) занята — placing на неё невозможен
         assertTrue(board[mv] == CellState.EMPTY, "Ход только на пустую клетку")
 
-        // FIFO-симуляция: ход бота снимает старейшую фигуру (индекс 0), счётчик O остаётся 3
+        // FIFO-симуляция: ход бота снимает старейшую фигуру (индекс 0), счётчик O остаётся 5
         val result = CampaignEngine.evaluateVanishingBoard(
-            board, Player.O, mv, LevelType.VANISHING_5X5, listOf(0, 1, 5)
+            board, Player.O, mv, LevelType.VANISHING_5X5, listOf(0, 2, 7, 9, 11)
         )
         assertNotNull(result, "FIFO-ход валиден")
         val res = requireNotNull(result)
         assertEquals(0, res.removedFigureIndex, "Старейшая фигура (клетка 0) исчезла")
-        assertEquals(3, res.board.count { it == CellState.O }, "Лимит 3 фигуры соблюдён")
+        assertEquals(5, res.board.count { it == CellState.O }, "Лимит 5 фигур соблюдён (FEAT-13)")
         assertTrue(res.board[0] == CellState.EMPTY || mv == 0, "Клетка 0 освобождена")
     }
 

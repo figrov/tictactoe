@@ -11,6 +11,7 @@ import io.github.figrov.tictactoe.domain.model.GameStatus
 import io.github.figrov.tictactoe.domain.model.LevelType
 import io.github.figrov.tictactoe.domain.model.RatingStats
 import io.github.figrov.tictactoe.domain.engine.CampaignEngine
+import io.github.figrov.tictactoe.domain.engine.CareerLadder
 import io.github.figrov.tictactoe.domain.engine.RatingEngine
 
 sealed class UiIntent {
@@ -123,7 +124,11 @@ data class CampaignUiState(
     // FEAT-12 (AC-POLISH-02): диалог поражения закрыт («✕» / «Посмотреть поле») — игрок
     // остаётся на доске с линией бота. Сбрасывается при запуске уровня, рематче и выходе
     // на карту; переживает поворот экрана через SavedStateHandle.
-    val isLossDialogDismissed: Boolean = false
+    val isLossDialogDismissed: Boolean = false,
+    // FEAT-13 (SPEC §T4.4): должность в НИИ — рандомизируется careerRandom при открытии
+    // рейтинга или СМЕНЕ карьерной ступени; при повороте экрана текст НЕ прыгает
+    // (SavedStateHandle["career.title"]). Дефолт — ступень 1, вариант 0 (детерминированный).
+    val careerTitleText: String = CareerLadder.CAREER_TITLES.first().first()
 ) {
     val isGameActive: Boolean get() = status is GameStatus.Playing
     val isGameOver: Boolean get() = status is GameStatus.Win || status is GameStatus.Draw
@@ -256,8 +261,27 @@ data class CampaignUiState(
     /** FEAT-10 (SPEC §3.3): итог текущей серии vs лучший рекорд за всю историю. */
     val bestCampaignScoreText: String get() = rating.bestCampaignScore.toString()
 
-    /** FEAT-10 (SPEC §3.3): история завершённых серий в одну строку («8200 · 9100 · …»). */
-    val campaignHistoryText: String get() = rating.campaignHistory.joinToString(" · ")
+    // ===== FEAT-13 производные состояния (карьерная лестница НИИ) =====
+
+    /**
+     * FEAT-13 (SPEC §T4.2): источник очков карьеры — тот же инвариант, что у houseScore (FEAT-12):
+     * max(текущий сквозной рейтинг, лучший рекорд за всю историю). Карьера не «демонтируется»
+     * после NewCampaign/ResetCampaign (bestCampaignScore вечен, SPEC §10.4).
+     */
+    val careerScore: Int get() = maxOf(rating.totalScore, rating.bestCampaignScore)
+
+    /**
+     * FEAT-13 (SPEC §T4.2): ступень карьеры 1..6 — ПРОИЗВОДНАЯ от текущего [careerScore]
+     * (чистый [CareerLadder.careerTierFor]): карта и модалка читают один источник,
+     * рассинхрон структурно невозможен (тот же инвариант, что у houseTier в FEAT-12).
+     */
+    val careerTier: Int get() = CareerLadder.careerTierFor(careerScore)
+
+    /**
+     * FEAT-13 (SPEC §T4.5): подсказка под должностью в модалке рейтинга.
+     * Ступени 1–5: «До повышения: N очков»; ступень 6 (вершина): «Высшая должность достигнута».
+     */
+    val careerHintText: String get() = CareerLadder.nextTierHint(careerScore)
 
     // ===== FEAT-12 производные состояния =====
 
@@ -268,34 +292,8 @@ data class CampaignUiState(
     val isLossScreen: Boolean get() =
         isGameOver && status is GameStatus.Win && (status as GameStatus.Win).winner != playerSide
 
-    /**
-     * FEAT-12 (AC-POLISH-04, SPEC §6.2): источник очков резиденции —
-     * max(текущий сквозной рейтинг, лучший рекорд за всю историю). Резиденция
-     * не «демоунтируется» после NewCampaign/ResetCampaign (bestCampaignScore вечен).
-     */
-    val houseScore: Int get() = maxOf(rating.totalScore, rating.bestCampaignScore)
-
-    /** FEAT-12 (SPEC §6.2): ступень резиденции 1..6 по [houseScore] (чистая [RatingEngine.houseTierFor]). */
-    val houseTier: Int get() = RatingEngine.houseTierFor(houseScore)
-
-    /** FEAT-12 (SPEC §6.2): подпись резиденции — «Шалаш новичка» … «Цитадель ИИ». */
-    val houseNameText: String get() = RatingEngine.houseNameFor(houseTier)
-
-    /**
-     * FEAT-12 (SPEC §6.2): подсказка до следующей ступени для модалки рейтинга.
-     * Ступени 1–5: «до следующей ступени: N очков»; ступень 6 (вершина):
-     * «Высший ранг достигнут».
-     */
-    val nextTierHint: String? get() {
-        val toNext = RatingEngine.pointsToNextTier(houseScore)
-        return if (toNext != null) "до следующей ступени: $toNext очков" else HIGHEST_TIER_HINT
-    }
-
     companion object {
         const val FINAL_LEVEL_NUMBER = 7
-
-        /** FEAT-12 (SPEC §6.2): подсказка модалки рейтинга для высшей ступени резиденции. */
-        const val HIGHEST_TIER_HINT = "Высший ранг достигнут"
 
         /** FEAT-10 (SPEC §3.1): дефолтное имя игрока при пропуске/пустом вводе. */
         const val DEFAULT_PLAYER_NAME = "Игрок"

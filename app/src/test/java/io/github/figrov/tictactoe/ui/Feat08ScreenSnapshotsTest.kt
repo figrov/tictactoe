@@ -136,14 +136,15 @@ class Feat08ScreenSnapshotsTest {
 
     @Test
     fun feat08_lossDialogBrokenTrophy() {
+        // FEAT-13 §3: L4 — лимит 5, победа 4 в ряд. O: {5,6,7,8} — четвёрка (победа бота)
         val board = board5(
-            5 to CellState.O, 6 to CellState.O, 7 to CellState.O,
+            5 to CellState.O, 6 to CellState.O, 7 to CellState.O, 8 to CellState.O,
             0 to CellState.X, 12 to CellState.X, 14 to CellState.X
         )
         val state = CampaignUiState(
             currentScreen = GameScreen.GameBoard,
             board = board,
-            status = GameStatus.Win(Player.O, listOf(5, 6, 7)),
+            status = GameStatus.Win(Player.O, listOf(5, 6, 7, 8)),
             playerSide = Player.X,
             selectedLevel = CampaignEngine.getLevelInfo(4),
             campaignState = CampaignState(lives = 2, currentLevel = 4, completedLevels = setOf(1, 2, 3)),
@@ -160,12 +161,15 @@ class Feat08ScreenSnapshotsTest {
         }
     }
 
-    // ===== Кадр 5: L4 — «Фигур на поле: 3 / 3» + предупреждение об исчезновении (FEAT-08 §5.1: feat08_05) =====
+    // ===== Кадр 5: L4 — «Фигур на поле: 5 / 5» + предупреждение об исчезновении (FEAT-13 §3: feat08_05) =====
 
     @Test
     fun feat08_vanishingL4Counter() {
+        // FEAT-13: L4 VANISHING_5X5 — winCondition = 4, maxFigures = 5 (winCondition + 1).
+        // X: {0,1,10,15,20} — ровно 5 фигур (лимит), O: {5,13,14}
         val board = board5(
             0 to CellState.X, 1 to CellState.X, 10 to CellState.X,
+            15 to CellState.X, 20 to CellState.X,
             5 to CellState.O, 13 to CellState.O, 14 to CellState.O
         )
         val state = CampaignUiState(
@@ -177,12 +181,12 @@ class Feat08ScreenSnapshotsTest {
             campaignState = CampaignState(lives = 3, currentLevel = 4, completedLevels = setOf(1, 2, 3)),
             gameMode = GameMode.PVE,
             difficulty = Difficulty.MEDIUM,
-            xMoves = listOf(0, 1, 10),
+            xMoves = listOf(0, 1, 10, 15, 20),
             oMoves = listOf(5, 13, 14),
             levelElapsedSec = 75
         )
-        assertEquals(3, state.figuresLimit, "FEAT-08 §5.1: лимит L4 = 3")
-        assertEquals(3, state.playerFiguresOnBoard)
+        assertEquals(5, state.figuresLimit, "FEAT-13 §3: лимит L4 = 5 (winCondition + 1)")
+        assertEquals(5, state.playerFiguresOnBoard)
         assertTrue(state.showFiguresCounter, "HUD-индикатор фигур на VANISHING-уровнях")
         assertTrue(state.showVanishingWarning, "Лимит достигнут — предупреждение об исчезновении")
         assertEquals(0, state.vanishingOldestFigureIndex)

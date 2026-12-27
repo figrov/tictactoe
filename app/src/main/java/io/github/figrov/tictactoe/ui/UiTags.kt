@@ -87,6 +87,9 @@ object UiTags {
     const val BTN_SAVE_NAME = "btn_save_name"
     const val BTN_SKIP_NAME = "btn_skip_name"
     const val RATING_BEST_RECORD = "rating_best_record"
+
+    /** FEAT-13 (SPEC §T3.3): блок «История серий» удалён из модалки рейтинга — тег оставлен в справочнике. */
+    @Deprecated("FEAT-13: домик убран")
     const val RATING_HISTORY = "rating_history"
 
     // FEAT-11 (SPEC §4.4): версия приложения — строка «Версия …» в модалке рейтинга
@@ -97,6 +100,18 @@ object UiTags {
     // и в модалке рейтинга. Только дополнение справочника — существующие константы
     // и значения переименовывать запрещено (анти-слом контракт Кузьмича/CI).
     const val BTN_INSPECT_BOARD = "btn_inspect_board"
+
+    /** FEAT-13 (SPEC §T3.3): домик с карты-саги удалён — тег оставлен в справочнике (анти-слом CI). */
+    @Deprecated("FEAT-13: домик убран")
     const val SAGA_HOUSE = "saga_house"
+
+    /** FEAT-13 (SPEC §T3.3): блок резиденции в модалке рейтинга удалён — тег оставлен в справочнике. */
+    @Deprecated("FEAT-13: домик убран")
     const val RATING_HOUSE = "rating_house"
+
+    // FEAT-13 (SPEC §T4.2/§T6.2): карьерная лестница НИИ в модалке рейтинга и нейтральная
+    // плашка DrawDialog «Жизни сохранены». Только дополнение справочника — существующие
+    // константы и значения переименовывать запрещено (анти-слом контракт Кузьмича/CI).
+    const val RATING_CAREER = "rating_career"
+    const val DRAW_NEUTRAL_PLATE = "draw_neutral_plate"
 }
