@@ -9,6 +9,7 @@ import io.github.figrov.tictactoe.domain.audio.SoundPlayer
 import io.github.figrov.tictactoe.domain.engine.BotEngine
 import io.github.figrov.tictactoe.domain.engine.CampaignEngine
 import io.github.figrov.tictactoe.domain.engine.CampaignEngineResult
+import io.github.figrov.tictactoe.domain.engine.CareerLadder
 import io.github.figrov.tictactoe.domain.engine.GameRules
 import io.github.figrov.tictactoe.domain.engine.LevelOutcome
 import io.github.figrov.tictactoe.domain.engine.LevelTimer
@@ -49,7 +50,10 @@ class CampaignViewModel(
     private val quoteRandom: Random = Random.Default,
     private val levelClock: () -> Long = { System.currentTimeMillis() },
     // FEAT-09 (SPEC §7.3): тумблер звука — SharedPreferences-провайдер + плеер (в тестах null → no-op)
-    private val soundPreferences: SoundPreferences = soundPreferencesProvider?.invoke() ?: InMemorySoundPreferences()
+    private val soundPreferences: SoundPreferences = soundPreferencesProvider?.invoke() ?: InMemorySoundPreferences(),
+    // FEAT-13 (SPEC §T4.3): Random выбора должности НИИ — инжектируется через конструктор
+    // (в тестах seeded Random / фейковый Random; в проде — Random.Default), ради детерминизма Кузьмича
+    private val careerRandom: Random = Random.Default
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(restoreState())
@@ -696,10 +700,26 @@ class CampaignViewModel(
         val selection = phraseSelector.select(tier, current.rating.lastShownIndices)
         val stats = current.rating.copy(lastShownIndices = selection.lastShownIndices)
         ratingStorage.save(stats)
+        // FEAT-13 (SPEC §T4.3): карьерная должность НИИ — переброс ТОЛЬКО при смене ступени
+        // (score пересёк порог CareerLadder). rolledTier живёт в SavedStateHandle (ключ
+        // "career.tier") и ОТЛИЧАЕТСЯ от производного state.careerTier: если бы saveState
+        // писал производную ступень, ролл никогда бы не сработал после роста счёта.
+        // При том же рейтинге и той же ступени повторный показ НЕ перебрасывает название
+        // — текст не «прыгает» между открытиями (AC-CAR2/AC-CAR4).
+        val careerScore = maxOf(stats.totalScore, stats.bestCampaignScore)
+        val careerTier = CareerLadder.careerTierFor(careerScore)
+        val rolledTier = savedStateHandle.get<Int>(KEY_CAREER_TIER) ?: 1
+        val careerTitle = if (careerTier == rolledTier && current.careerTitleText.isNotBlank()) {
+            current.careerTitleText
+        } else {
+            CareerLadder.titleFor(careerTier, careerRandom.nextInt(CareerLadder.TITLES_PER_TIER))
+        }
+        savedStateHandle[KEY_CAREER_TIER] = careerTier
         _uiState.value = current.copy(
             showRatingScreen = true,
             ratingQuote = selection.text,
-            rating = stats
+            rating = stats,
+            careerTitleText = careerTitle
         )
     }
 
@@ -918,6 +938,10 @@ class CampaignViewModel(
         savedStateHandle[KEY_ALL_LEVELS_UNLOCKED] = state.allLevelsUnlocked
         // FEAT-12 (AC-POLISH-02): «посмотреть поле» после поражения переживает поворот экрана
         savedStateHandle[KEY_LOSS_DIALOG_DISMISSED] = state.isLossDialogDismissed
+        // FEAT-13 (SPEC §T4.4): должность НИИ переживает поворот; ступень ролла ("career.tier")
+        // принадлежит openRatingScreen — здесь её НЕ пишем (иначе производная ступень затрёт
+        // rolledTier и переброс при росте счёта никогда не сработает)
+        savedStateHandle[KEY_CAREER_TITLE] = state.careerTitleText
     }
 
     private fun restoreState(): CampaignUiState {
@@ -978,7 +1002,11 @@ class CampaignViewModel(
                 draws = rating.draws,
                 soundEnabled = runCatching { soundPreferences.isEnabled() }.getOrDefault(true),
                 showNameDialog = savedStateHandle.get<Boolean>(KEY_SHOW_NAME_DIALOG) ?: false,
-                allLevelsUnlocked = savedStateHandle.get<Boolean>(KEY_ALL_LEVELS_UNLOCKED) ?: false
+                allLevelsUnlocked = savedStateHandle.get<Boolean>(KEY_ALL_LEVELS_UNLOCKED) ?: false,
+                // FEAT-13 (SPEC §T4.4): карьера переживает поворот и на пустом handle
+                // (ступень карьеры — производная от restored rating, не требует ключа)
+                careerTitleText = savedStateHandle.get<String>(KEY_CAREER_TITLE)
+                    ?: CampaignUiState().careerTitleText
             )
         // AC-B3 (FEAT-06): восстанавливаем selectedLevel ДО расчёта размера доски —
         // иначе после поворота экрана 9×9 схлопывалась в 3×3 (рассинхрон restored board size).
@@ -1048,8 +1076,12 @@ class CampaignViewModel(
             // FEAT-11 S5 (SPEC §3.2): флаг пасхалки переживает поворот
             allLevelsUnlocked = savedStateHandle.get<Boolean>(KEY_ALL_LEVELS_UNLOCKED) ?: false,
             // FEAT-12 (AC-POLISH-02): закрытый LossDialog («посмотреть поле») переживает поворот —
-            // доска с линией бота и кнопками «Заново»/«На карту» восстанавливается как есть
-            isLossDialogDismissed = savedStateHandle.get<Boolean>(KEY_LOSS_DIALOG_DISMISSED) ?: false
+            // доска с линией бота и кнопками «Заново»/«На карту» восстанавливаются как есть
+            isLossDialogDismissed = savedStateHandle.get<Boolean>(KEY_LOSS_DIALOG_DISMISSED) ?: false,
+            // FEAT-13 (SPEC §T4.4): должность НИИ переживает поворот (дефолт — ступень 1, вариант 0;
+            // ступень карьеры — производная от rating, ключ "career.tier" принадлежит openRatingScreen)
+            careerTitleText = savedStateHandle.get<String>(KEY_CAREER_TITLE)
+                ?: CampaignUiState().careerTitleText
         )
     }
 
@@ -1209,6 +1241,10 @@ class CampaignViewModel(
 
         // FEAT-12 (AC-POLISH-02): диалог поражения закрыт — «посмотреть поле» переживает поворот
         private const val KEY_LOSS_DIALOG_DISMISSED = "game.isLossDialogDismissed"
+
+        // FEAT-13 (SPEC §T4.4): должность НИИ и ступень карьеры — переживают поворот экрана
+        private const val KEY_CAREER_TITLE = "career.title"
+        private const val KEY_CAREER_TIER = "career.tier"
 
         private const val STATUS_IDLE = "idle"
         private const val STATUS_PLAYING = "playing"

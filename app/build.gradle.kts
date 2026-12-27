@@ -156,12 +156,11 @@ abstract class UpdateDocsScreensTask : DefaultTask() {
         }
         val inDir = snapshotsDir.orNull?.asFile
         if (inDir != null && inDir.exists()) {
-            // FEAT-12 (AC-POLISH-05): фильтр сужен строго до feat12_ — накопление старых
-            // feat06_…feat11_ кадров в docs/screens/ прекращён, остаются только свежие
-            // кадры активной фичи (Release Polish v2).
+            // FEAT-12 (AC-POLISH-05): фильтр feat12_; FEAT-13 (SPEC §11.9) дополнён feat13_ —
+            // в docs/screens/ попадают кадры активной фичи и FEAT-12 (карта, модалки, диалоги).
             inDir.listFiles()
                 ?.filter {
-                    it.extension == "png" && it.name.contains("feat12_")
+                    it.extension == "png" && (it.name.contains("feat12_") || it.name.contains("feat13_"))
                 }
                 ?.forEach { png ->
                     val src = ImageIO.read(png)

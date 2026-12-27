@@ -180,16 +180,18 @@ class Feat07CampaignViewModelTest {
     @Test
     fun `AC-F5 вспышка исчезновения ставится при FIFO и автосбрасывается через 300 мс`() = runTest(dispatcher) {
         val model = vm(botEngine = mockBot(1, 3, 5, 7))
-        model.onIntent(UiIntent.CampaignLevelSelect(4)) // VANISHING_5X5, лимит 3 и победа 3 в ряд (FEAT-08)
+        model.onIntent(UiIntent.CampaignLevelSelect(4)) // VANISHING_5X5, лимит 5 и победа 4 в ряд (FEAT-13)
         advanceUntilIdle()
 
-        // X: 0, 2, 4 — три фигуры (== лимит), по диагонали через клетку победы не собирают
+        // X: 0, 2, 4, 8, 10 — пять фигур (== лимит FEAT-13), по диагонали через клетку победы не собирают
         model.onIntent(UiIntent.CellClicked(0)); advanceUntilIdle()
         model.onIntent(UiIntent.CellClicked(2)); advanceUntilIdle()
         model.onIntent(UiIntent.CellClicked(4)); advanceUntilIdle()
+        model.onIntent(UiIntent.CellClicked(8)); advanceUntilIdle()
+        model.onIntent(UiIntent.CellClicked(10)); advanceUntilIdle()
 
-        // 4-й ход X в клетку 6 → FIFO стирает старейшую (0) → вспышка на клетке 0
-        model.onIntent(UiIntent.CellClicked(6))
+        // 6-й ход X в клетку 12 → FIFO стирает старейшую (0) → вспышка на клетке 0
+        model.onIntent(UiIntent.CellClicked(12))
         assertEquals(0, model.uiState.value.vanishFlashCellIndex, "AC-F5: вспышка на исчезнувшей клетке")
 
         advanceUntilIdle() // проигрываем корутину 300 мс
@@ -198,24 +200,24 @@ class Feat07CampaignViewModelTest {
 
     @Test
     fun `AC-F4 индекс старейшей фигуры стабилен и устойчив к рассинхрону истории`() {
-        // 9×9 VANISHING (уровень 6): у X 5 фигур (=лимит), ход X — пульсация ВСЕГДА
+        // 9×9 VANISHING (уровень 6): у X 6 фигур (=лимит FEAT-13: winCondition + 1), ход X — пульсация ВСЕГДА
         val board = MutableList(81) { CellState.EMPTY }.also {
             it[40] = CellState.X; it[41] = CellState.X; it[42] = CellState.X
-            it[45] = CellState.X; it[46] = CellState.X
+            it[45] = CellState.X; it[46] = CellState.X; it[49] = CellState.X
         }
         val level6 = LevelInfo.all().first { it.number == 6 }
         val state = CampaignUiState(
             board = board,
             status = GameStatus.Playing(Player.X),
             selectedLevel = level6,
-            xMoves = listOf(40, 41, 42, 45, 46),
+            xMoves = listOf(40, 41, 42, 45, 46, 49),
             oMoves = listOf(30, 31, 43, 55, 56)
         )
         assertEquals(40, state.vanishingOldestFigureIndex)
 
         // Рассинхрон истории: старейший индекс уже не на доске —
         // возвращаем первую фигуру, реально стоящую на доске
-        val stale = state.copy(xMoves = listOf(99, 41, 42, 45, 46))
+        val stale = state.copy(xMoves = listOf(99, 41, 42, 45, 46, 49))
         assertEquals(41, stale.vanishingOldestFigureIndex)
 
         // Фигур меньше лимита — подсвечивать нечего

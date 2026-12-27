@@ -83,12 +83,13 @@ class Feat07ScreenSnapshotsTest {
         }
     }
 
-    // ===== Кадр 3: 9×9, лимит 5 набран — старейшая пульсирует пунктиром (SPEC: feat07_04_vanishing_pulse) =====
+    // ===== Кадр 3: 9×9, лимит 6 набран (FEAT-13) — старейшая пульсирует пунктиром (feat07_04) =====
 
     @Test
     fun feat07_vanishingPulseDashedBorder() {
         val board = board9(
             40 to CellState.X, 41 to CellState.X, 42 to CellState.X, 45 to CellState.X, 46 to CellState.X,
+            49 to CellState.X,
             30 to CellState.O, 31 to CellState.O, 43 to CellState.O, 55 to CellState.O, 56 to CellState.O
         )
         val state = CampaignUiState(
@@ -100,10 +101,10 @@ class Feat07ScreenSnapshotsTest {
             campaignState = CampaignState(lives = 5, currentLevel = 6, completedLevels = setOf(1, 2, 3, 4, 5)),
             gameMode = GameMode.PVE,
             difficulty = Difficulty.UNBEATABLE,
-            xMoves = listOf(40, 41, 42, 45, 46),
+            xMoves = listOf(40, 41, 42, 45, 46, 49),
             oMoves = listOf(30, 31, 43, 55, 56)
         )
-        // AC-F4: пульсация ВСЕГДА — у X 5 фигур (=лимит) и его ход
+        // AC-F4 (FEAT-13): пульсация ВСЕГДА — у X 6 фигур (=лимит winCondition + 1) и его ход
         assertEquals(40, state.vanishingOldestFigureIndex)
         assertEquals(9, state.boardSide)
 
@@ -116,9 +117,11 @@ class Feat07ScreenSnapshotsTest {
 
     @Test
     fun feat07_vanishingFlashCell() {
-        // После 6-го хода X: старейшая (40) стёрта FIFO, новая стоит в 60. Вспышка — клетка 40
+        // После 7-го хода X (FEAT-13: FIFO на 7-м, лимит 6): старейшая (40) стёрта, новая в 60.
+        // Вспышка — клетка 40
         val board = board9(
-            41 to CellState.X, 42 to CellState.X, 45 to CellState.X, 46 to CellState.X, 60 to CellState.X,
+            41 to CellState.X, 42 to CellState.X, 45 to CellState.X, 46 to CellState.X,
+            49 to CellState.X, 60 to CellState.X,
             30 to CellState.O, 31 to CellState.O, 43 to CellState.O, 55 to CellState.O, 56 to CellState.O
         )
         val state = CampaignUiState(
@@ -130,7 +133,7 @@ class Feat07ScreenSnapshotsTest {
             campaignState = CampaignState(lives = 5, currentLevel = 6, completedLevels = setOf(1, 2, 3, 4, 5)),
             gameMode = GameMode.PVE,
             difficulty = Difficulty.UNBEATABLE,
-            xMoves = listOf(41, 42, 45, 46, 60),
+            xMoves = listOf(41, 42, 45, 46, 49, 60),
             oMoves = listOf(30, 31, 43, 55, 56),
             vanishFlashCellIndex = 40
         )

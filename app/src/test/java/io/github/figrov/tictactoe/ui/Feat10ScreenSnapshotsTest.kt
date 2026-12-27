@@ -84,13 +84,14 @@ class Feat10ScreenSnapshotsTest {
 
     @Test
     fun feat10_lossZeroLivesSingleButton() {
+        // FEAT-13 §3: L4 — победа 4 в ряд. O: {5,6,7,8}
         val board = MutableList(25) { CellState.EMPTY }
-        board[5] = CellState.O; board[6] = CellState.O; board[7] = CellState.O
+        board[5] = CellState.O; board[6] = CellState.O; board[7] = CellState.O; board[8] = CellState.O
         board[0] = CellState.X; board[12] = CellState.X; board[14] = CellState.X
         val state = CampaignUiState(
             currentScreen = GameScreen.GameBoard,
             board = board,
-            status = GameStatus.Win(Player.O, listOf(5, 6, 7)),
+            status = GameStatus.Win(Player.O, listOf(5, 6, 7, 8)),
             playerSide = Player.X,
             selectedLevel = CampaignEngine.getLevelInfo(4),
             campaignState = CampaignState(lives = 0, currentLevel = 4, completedLevels = setOf(1, 2, 3)),
@@ -238,13 +239,14 @@ class Feat10LandscapeSnapshotsTest {
 
     @Test
     fun feat10_lossZeroLivesLandscape() {
+        // FEAT-13 §3: L4 — победа 4 в ряд. O: {5,6,7,8}
         val board = MutableList(25) { CellState.EMPTY }
-        board[5] = CellState.O; board[6] = CellState.O; board[7] = CellState.O
+        board[5] = CellState.O; board[6] = CellState.O; board[7] = CellState.O; board[8] = CellState.O
         board[0] = CellState.X; board[12] = CellState.X; board[14] = CellState.X
         val state = CampaignUiState(
             currentScreen = GameScreen.GameBoard,
             board = board,
-            status = GameStatus.Win(Player.O, listOf(5, 6, 7)),
+            status = GameStatus.Win(Player.O, listOf(5, 6, 7, 8)),
             playerSide = Player.X,
             selectedLevel = CampaignEngine.getLevelInfo(4),
             campaignState = CampaignState(lives = 0, currentLevel = 4, completedLevels = setOf(1, 2, 3)),
@@ -317,7 +319,9 @@ class Feat10LandscapeSnapshotsTest {
             soundEnabled = true
         )
         assertEquals(4650, state.rating.totalScore)
-        assertTrue(state.campaignHistoryText.isNotBlank(), "История серий отображается")
+        // FEAT-13 (SPEC §T4.1): блок «История серий» удалён из модалки — данные серии живут
+        // в RatingStats.campaignHistory (персистентность FEAT-10 не тронута)
+        assertEquals(listOf(9050, 4200, 3100), state.rating.campaignHistory, "История серий в модели рейтинга")
 
         paparazzi.snapshot("feat10_11_rating_landscape") {
             CampaignContent(state = state, onIntent = {})

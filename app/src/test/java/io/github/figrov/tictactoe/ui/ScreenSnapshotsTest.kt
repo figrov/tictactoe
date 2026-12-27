@@ -101,10 +101,11 @@ class ScreenSnapshotsTest {
 
     @Test
     fun feat05_level4VanishingOldestFigurePulse() {
-        // FEAT-08 (SPEC §5.1): L4 VANISHING_5X5 теперь с лимитом maxFigures = 3.
-        // X: {0,1,10}, O: {5,13,14} — у каждого ровно 3 фигуры (лимит), ход X
+        // FEAT-13 (SPEC §3): L4 VANISHING_5X5 — «вилочный» баланс: winCondition = 4, maxFigures = 5.
+        // X: {0,1,10,15,20} — ровно 5 фигур (лимит), O: {5,13,14} — ход X
         val board = board5(
             0 to CellState.X, 1 to CellState.X, 10 to CellState.X,
+            15 to CellState.X, 20 to CellState.X,
             5 to CellState.O, 13 to CellState.O, 14 to CellState.O
         )
         val state = CampaignUiState(
@@ -116,14 +117,15 @@ class ScreenSnapshotsTest {
             campaignState = campaignBeforeLevel4(),
             gameMode = GameMode.PVE,
             difficulty = Difficulty.MEDIUM,
-            xMoves = listOf(0, 1, 10),
+            xMoves = listOf(0, 1, 10, 15, 20),
             oMoves = listOf(5, 13, 14)
         )
 
-        // AC-04 (FEAT-08): 3 фигуры на поле + ход игрока -> пульсирует старейшая (индекс 0)
+        // AC-04: 5 фигур на поле + ход игрока -> пульсирует старейшая (индекс 0)
         val level = state.selectedLevel!!
-        assertEquals("FEAT-08 §5.1: баланс L4 — maxFigures = 3", 3, level.maxFigures)
-        assertEquals(3, state.board.count { it == CellState.X })
+        assertEquals("FEAT-13 §3: баланс L4 — maxFigures = 5 (winCondition + 1)", 5, level.maxFigures)
+        assertEquals("FEAT-13: победа L4 — 4 в ряд", 4, level.winCondition)
+        assertEquals(5, state.board.count { it == CellState.X })
         assertEquals("Старейшая фигура X — индекс 0", 0, state.vanishingOldestFigureIndex)
         // Самопроверка: движок согласен, что партия ещё идёт (нет случайной победы)
         val engineStatus = GameRules.evaluate(board, level.winCondition)
@@ -174,12 +176,13 @@ class ScreenSnapshotsTest {
 
     @Test
     fun feat05_level4LossDialog() {
-        // FEAT-08 §5.1: L4 — лимит 3, победа 3 в ряд. O: {5,6,7} — тройка ряда 1 (победа бота); X: {0,12,14}
+        // FEAT-13 §3: L4 — лимит 5, победа 4 в ряд. O: {5,6,7,8} — четвёрка ряда 1 (победа бота);
+        // X: {0,12,14}
         val board = board5(
-            5 to CellState.O, 6 to CellState.O, 7 to CellState.O,
+            5 to CellState.O, 6 to CellState.O, 7 to CellState.O, 8 to CellState.O,
             0 to CellState.X, 12 to CellState.X, 14 to CellState.X
         )
-        val winLine = listOf(5, 6, 7)
+        val winLine = listOf(5, 6, 7, 8)
         val state = CampaignUiState(
             currentScreen = GameScreen.GameBoard,
             board = board,
@@ -191,7 +194,7 @@ class ScreenSnapshotsTest {
             difficulty = Difficulty.MEDIUM
         )
 
-        // Самопроверка: движок подтверждает победу O именно этой линией (winCondition уровня = 3)
+        // Самопроверка: движок подтверждает победу O именно этой линией (winCondition уровня = 4)
         val engineStatus = GameRules.evaluate(board, state.selectedLevel!!.winCondition)
         assertTrue("Движок обязан увидеть победу: $engineStatus", engineStatus is GameStatus.Win)
         assertEquals(Player.O, (engineStatus as GameStatus.Win).winner)

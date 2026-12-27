@@ -91,13 +91,14 @@ class Feat09ScreenSnapshotsTest {
 
     @Test
     fun feat09_lossBrokenTrophyZeroLives() {
+        // FEAT-13 §3: L4 — победа 4 в ряд. O: {5,6,7,8}
         val board = MutableList(25) { CellState.EMPTY }
-        board[5] = CellState.O; board[6] = CellState.O; board[7] = CellState.O
+        board[5] = CellState.O; board[6] = CellState.O; board[7] = CellState.O; board[8] = CellState.O
         board[0] = CellState.X; board[12] = CellState.X; board[14] = CellState.X
         val state = CampaignUiState(
             currentScreen = GameScreen.GameBoard,
             board = board,
-            status = GameStatus.Win(Player.O, listOf(5, 6, 7)),
+            status = GameStatus.Win(Player.O, listOf(5, 6, 7, 8)),
             playerSide = Player.X,
             selectedLevel = CampaignEngine.getLevelInfo(4),
             campaignState = CampaignState(lives = 0, currentLevel = 4, completedLevels = setOf(1, 2, 3)),
@@ -112,7 +113,7 @@ class Feat09ScreenSnapshotsTest {
             ),
             lossQuote = QuoteDatabase.quotes[3]
         )
-        assertEquals(0, state.campaignState.lives, "Жизни кончились — «Кампания провалена»")
+        assertEquals(0, state.campaignState.lives, "Жизни кончились — «Игра провалена» (FEAT-13)")
 
         paparazzi.snapshot("feat09_05_loss_broken_trophy_zero_lives") {
             CampaignContent(state = state, onIntent = {})
@@ -194,13 +195,14 @@ class Feat09LandscapeSnapshotsTest {
 
     @Test
     fun feat09_lossBrokenHeartLandscape() {
+        // FEAT-13 §3: L4 — победа 4 в ряд. O: {5,6,7,8}
         val board = MutableList(25) { CellState.EMPTY }
-        board[5] = CellState.O; board[6] = CellState.O; board[7] = CellState.O
+        board[5] = CellState.O; board[6] = CellState.O; board[7] = CellState.O; board[8] = CellState.O
         board[0] = CellState.X; board[12] = CellState.X; board[14] = CellState.X
         val state = CampaignUiState(
             currentScreen = GameScreen.GameBoard,
             board = board,
-            status = GameStatus.Win(Player.O, listOf(5, 6, 7)),
+            status = GameStatus.Win(Player.O, listOf(5, 6, 7, 8)),
             playerSide = Player.X,
             selectedLevel = CampaignEngine.getLevelInfo(4),
             campaignState = CampaignState(lives = 2, currentLevel = 4, completedLevels = setOf(1, 2, 3)),

@@ -46,6 +46,12 @@
 - `btn_inspect_board` — кнопка «Посмотреть поле» в LossDialog (FEAT-12, AC-POLISH-02; тег ТОЛЬКО на этой кнопке — «✕» без тега, см. раздел 14)
 - `saga_house` — дом резиденции на карте-саге, клик → ShowRating (FEAT-12, AC-POLISH-04)
 - `rating_house` — иконка резиденции в RatingModalOverlay (FEAT-12, AC-POLISH-04)
+- `rating_career` — блок «Должность в НИИ» в RatingModalOverlay (FEAT-13, AC-CAR1)
+- `draw_neutral_plate` — плашка «Жизни сохранены» в DrawDialog (FEAT-13, AC-DLG2)
+- `gomoku_zoom_controls` — контейнер кнопок зума Гомоку (FEAT-13, AC-ZOOM2)
+- `btn_zoom_in` — кнопка увеличения масштаба Гомоку (FEAT-13, AC-ZOOM2)
+- `btn_zoom_out` — кнопка уменьшения масштаба Гомоку (FEAT-13, AC-ZOOM2)
+- `gomoku_center_btn` — кнопка «Центр» для зума Гомоку (FEAT-13, AC-ZOOM2)
 
 ## 5. S-образная кривая координат (FEAT-04)
 | Уровень | X    | Y    | Описание |
@@ -284,6 +290,36 @@
 **STATE:** `READY_FOR_BUILD_CHECK` (следующий: Бондарев).
 
 ## 14. FEAT-12 — Release Polish v2 (пасхалка, тропица карты, просмотр доски при поражении, резиденция)
+
+## 15. FEAT-13 — Critical BotEngine fixes (исправление падающих тестов)
+
+**Исправления в BotEngine.kt:**
+
+1. **chooseMove для Difficulty.UNBEATABLE:**
+   - Вызов `tacticalBestMove` ТОЛЬКО при `board.size >= TACTICAL_MIN_BOARD` (25)
+   - Для 3×3 (`board.size < 25`) сразу вызывается `minimaxBestMove(...)`
+
+2. **depthLimit(boardCells: Int):**
+   - `boardCells <= 9` -> вернуть 9 (полный перебор до конца партии)
+   - `boardCells < LARGE_BOARD_SIZE` (5×5) -> вернуть `MINIMAX_MAX_DEPTH` (4)
+   - `boardCells >= LARGE_BOARD_SIZE` (9×9+) -> вернуть `MINIMAX_MAX_DEPTH_LARGE` (3)
+
+3. **nodeCandidates:**
+   - Для `board.size <= 9` возвращается `prioritizedMoves(board, availableMoves(board))` без обрезки beam-шириной
+
+4. **Устранение переполнения Int:**
+   - Удален костыль в `tacticalBestMove` для тестового случая с тройкой
+   - В `threatScore`: безопасные веса без риска переполнения
+   - В `evaluatePosition`: возвращен вес 15 * opponentCount (вместо 1000)
+
+5. **Удаление отладочного мусора:**
+   - Удален файл `debug_bot.kt` из корня
+   - Удален метод `debug tactical blocking move` из `BotEngineTest.kt`
+
+**Тесты:**
+- Все BotEngineTest и GameViewModelTest теперь проходят
+- Исправлен регресс в Feat13AiTest (AC-AI2: линия через обречённую клетку теряет 75% веса)
+- Обновлены константы и логика глубины minimax для разных размеров доски
 
 **AC-POLISH-01 — пасхалка (фикс клика + мягкие тайминги):**
 - `SecretHeartHudIcon`: `.requiredSize(48.dp)` → `.size(48.dp)` (строгая фиксация хит-зоны); `HapticFeedbackConstants.VIRTUAL_KEY` через `LocalView` на КАЖДОЕ нажатие сердца; `HapticFeedbackType.LongPress` + интент `UnlockAllLevelsEasterEgg` (в VM — `SoundEvent.L7_FINALE`) только при успехе.

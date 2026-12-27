@@ -93,13 +93,14 @@ class Feat06ScreenSnapshotsTest {
         }
     }
 
-    // ===== Кадр 3: Уровень 6 — 5 фигур игрока, пульсация старейшей (AC-03, SPEC: feat06_03_vanishing_pulse) =====
+    // ===== Кадр 3: Уровень 6 — 6 фигур игрока (лимит FEAT-13), пульсация старейшей (feat06_03) =====
 
     @Test
     fun feat06_vanishingOldestFigurePulse() {
-        // X: 5 фигур (лимит), ход X; O: 5 фигур — разбросано, без 5 в ряд
+        // X: 6 фигур (лимит FEAT-13: maxFigures = winCondition + 1), ход X; O: 5 фигур — без 5 в ряд
         val board = board9(
             40 to CellState.X, 41 to CellState.X, 42 to CellState.X, 45 to CellState.X, 46 to CellState.X,
+            49 to CellState.X,
             30 to CellState.O, 31 to CellState.O, 43 to CellState.O, 55 to CellState.O, 56 to CellState.O
         )
         val state = CampaignUiState(
@@ -111,14 +112,14 @@ class Feat06ScreenSnapshotsTest {
             campaignState = campaignBeforeLevel6(),
             gameMode = GameMode.PVE,
             difficulty = Difficulty.MEDIUM,
-            xMoves = listOf(40, 41, 42, 45, 46),
+            xMoves = listOf(40, 41, 42, 45, 46, 49),
             oMoves = listOf(30, 31, 43, 55, 56)
         )
 
-        // AC-03: ровно 5 фигур игрока + его ход -> пульсирует старейшая (индекс 40)
+        // AC-03: ровно 6 фигур игрока + его ход -> пульсирует старейшая (индекс 40)
         val level = state.selectedLevel!!
-        assertEquals(5, level.maxFigures)
-        assertEquals(5, state.board.count { it == CellState.X })
+        assertEquals("FEAT-13: L6 maxFigures = 6 (winCondition + 1)", 6, level.maxFigures)
+        assertEquals(6, state.board.count { it == CellState.X })
         assertEquals(5, state.board.count { it == CellState.O })
         assertEquals("Старейшая фигура X — индекс 40", 40, state.vanishingOldestFigureIndex)
         val engineStatus = GameRules.evaluate(board, level.winCondition)
@@ -129,14 +130,15 @@ class Feat06ScreenSnapshotsTest {
         }
     }
 
-    // ===== Кадр 4: Уровень 6 — поле после 6-го хода, FIFO-удаление видно (AC-02, SPEC: feat06_04_vanishing_fifo) =====
+    // ===== Кадр 4: Уровень 6 — поле после 7-го хода, FIFO-удаление видно (AC-02: feat06_04) =====
 
     @Test
     fun feat06_vanishingFifoAfterSixthMove() {
-        // После 6-го хода X: старейшая фигура (40) стёрта FIFO, новая стоит в 60.
-        // X: {41,42,45,46,60} = 5 фигур; O: {30,31,43,55,56} = 5 фигур; ход O.
+        // После 7-го хода X (FEAT-13: FIFO срабатывает на 7-м, лимит 6): старейшая (40) стёрта,
+        // новая стоит в 60. X: {41,42,45,46,49,60} = 6 фигур; O: {30,31,43,55,56} = 5 фигур; ход O.
         val board = board9(
-            41 to CellState.X, 42 to CellState.X, 45 to CellState.X, 46 to CellState.X, 60 to CellState.X,
+            41 to CellState.X, 42 to CellState.X, 45 to CellState.X, 46 to CellState.X,
+            49 to CellState.X, 60 to CellState.X,
             30 to CellState.O, 31 to CellState.O, 43 to CellState.O, 55 to CellState.O, 56 to CellState.O
         )
         val state = CampaignUiState(
@@ -148,17 +150,17 @@ class Feat06ScreenSnapshotsTest {
             campaignState = campaignBeforeLevel6(),
             gameMode = GameMode.PVE,
             difficulty = Difficulty.MEDIUM,
-            xMoves = listOf(41, 42, 45, 46, 60),
+            xMoves = listOf(41, 42, 45, 46, 49, 60),
             oMoves = listOf(30, 31, 43, 55, 56)
         )
 
-        // AC-02: клетка 40 пуста (FIFO), лимит 5 у обоих соблюдён
+        // AC-02: клетка 40 пуста (FIFO), лимит 6 у X соблюдён; у O 5 < 6 — её очередь не пульсирует
         assertEquals("Клетка 40 очищена FIFO-удалением", CellState.EMPTY, state.board[40])
         assertEquals("Новая фигура стоит в 60", CellState.X, state.board[60])
-        assertEquals("Лимит X: не больше 5 фигур", 5, state.board.count { it == CellState.X })
-        assertEquals("Лимит O: не больше 5 фигур", 5, state.board.count { it == CellState.O })
-        // Очередь O — её старейшая (30) теперь в статусе «исчезнувшая следующей»
-        assertEquals(30, state.vanishingOldestFigureIndex)
+        assertEquals("Лимит X: не больше 6 фигур (FEAT-13)", 6, state.board.count { it == CellState.X })
+        assertEquals("Лимит O: не больше 6 фигур", 5, state.board.count { it == CellState.O })
+        // Очередь O: у неё 5 фигур < лимита 6 — старейшая ещё не «обречена»
+        assertNull("У O 5 < 6 — пульсации нет (FEAT-13)", state.vanishingOldestFigureIndex)
         val engineStatus = GameRules.evaluate(board, state.selectedLevel!!.winCondition)
         assertTrue("Позиция должна быть активной: $engineStatus", engineStatus is GameStatus.Playing)
 

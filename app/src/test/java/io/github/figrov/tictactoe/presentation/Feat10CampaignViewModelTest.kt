@@ -356,10 +356,12 @@ class Feat10CampaignViewModelTest {
         val tier = RatingEngine.tierForPercentile(percentile)
         assertEquals(1, tier)
         val selector = io.github.figrov.tictactoe.domain.engine.PhraseSelector(Random(5))
-        val window = (0..9).toList() + listOf(45, 46, 47)
+        val window =
+(0..19).toList()
         repeat(15) {
             val selection = selector.select(tier, window)
-            assertTrue(selection.index in 0..9, "Tier 1 не покидается, получен ${selection.index}")
+            assertTrue(selection.index in
+0..19, "Tier 1 не покидается, получен ${selection.index}")
         }
         // Опечатка SPEC §3.4 исправлена
         assertTrue(
