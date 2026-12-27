@@ -4,7 +4,7 @@
 - **Текущая фича:** `FEAT-13`
 - **Спецификация:** `docs/SPEC_feat13_career_and_ai.md`
 - **Текущий статус:** BUILD_FAILED
-- **Следующий агент:** `android-dev` (Петрович — исправление падающих тестов BotEngineTest, Feat13AiTest, GameViewModelTest)
+- **Следующий агент:** `android-dev` (Петрович — исправление падающих тестов BotEngineTest, GameViewModelTest)
 - **QA_ATTEMPT:** `0 / 3`
 
 ## История:
