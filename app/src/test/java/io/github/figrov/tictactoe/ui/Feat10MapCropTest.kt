@@ -66,11 +66,11 @@ class Feat10MapCropTest {
         val positions = listOf(
             0.50f to 0.82f, // L1
             0.35f to 0.72f, // L2
-            0.45f to 0.60f, // L3 (уточнение SPEC: тропинка левее)
-            0.57f to 0.52f, // L4 (уточнение SPEC: тропинка левее)
-            0.49f to 0.44f, // L5
-            0.40f to 0.36f, // L6 (уточнение SPEC: SPEC-точка на траве)
-            0.58f to 0.24f  // L7 (уточнение SPEC: площадка перед крыльцом)
+            0.39f to 0.60f, // L3
+            0.49f to 0.53f, // L4
+            0.40f to 0.45f, // L5
+            0.40f to 0.36f, // L6
+            0.64f to 0.26f  // L7
         )
         val marginPx = 24f // 8.dp при плотности 3
         val halfNodePx = 84f // 56.dp при плотности 3 — полуразмер узла Portrait

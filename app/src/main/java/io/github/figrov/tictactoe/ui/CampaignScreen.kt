@@ -688,11 +688,11 @@ fun CampaignLevelNodes(
         val positions = listOf(
             Triple(1, 0.50f, 0.82f),
             Triple(2, 0.35f, 0.72f),
-            Triple(3, 0.45f, 0.60f),
-            Triple(4, 0.57f, 0.52f),
-            Triple(5, 0.49f, 0.44f),
+            Triple(3, 0.39f, 0.60f),
+            Triple(4, 0.49f, 0.53f),
+            Triple(5, 0.40f, 0.45f),
             Triple(6, 0.40f, 0.36f),
-            Triple(7, 0.58f, 0.24f)
+            Triple(7, 0.64f, 0.26f)
         )
         val tags = listOf(
             UiTags.LEVEL_NODE_1, UiTags.LEVEL_NODE_2, UiTags.LEVEL_NODE_3,
