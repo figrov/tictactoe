@@ -3,8 +3,8 @@
 - **Активная ветка:** `feat/ai-vanishing-career-polish`
 - **Текущая фича:** `FEAT-13`
 - **Спецификация:** `docs/SPEC_feat13_career_and_ai.md`
-- **Текущий статус:** READY_FOR_BUILD_CHECK
-- **Следующий агент:** `build-controller` (Бондарев — проверка сборки после исправления BotEngine)
+- **Текущий статус:** BUILD_FAILED
+- **Следующий агент:** `android-dev` (Петрович — исправление падающих тестов BotEngineTest, Feat13AiTest, GameViewModelTest)
 - **QA_ATTEMPT:** `0 / 3`
 
 ## История:
