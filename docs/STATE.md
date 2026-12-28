@@ -1,15 +1,12 @@
 # Текущее состояние разработки (Handoff State)
 
-- **Активная ветка:** `feat/ai-vanishing-career-polish`
-- **Текущая фича:** `FEAT-13`
-- **Спецификация:** `docs/SPEC_feat13_career_and_ai.md`
-- **Текущий статус:** APPROVED
-- **Следующий агент:** `android-dev` (Петрович — финальная сборка и релиз)
+- **Активная ветка:** `feat/rewarded-gift-box`
+- **Текущая фича:** `FEAT-14`
+- **Спецификация:** `docs/SPEC_feat14_rewarded_gift_box.md`
+- **Текущий статус:** ANALYSIS
+- **Следующий агент:** `game-analyst` (Семёныч — SPEC и арт-дирекция)
 - **QA_ATTEMPT:** `0 / 3`
 
 ## История:
-- (FEAT-13: Деливери — старт фичи «Баланс Vanishing 5×5/9×9, Гроссмейстерский ИИ (L4/L6/L7), Карьерная лестница НИИ и Полировка UI». Ветка `feat/ai-vanishing-career-polish` создаётся от `main`. Следующий: Бондарев → Семёныч)
-- (FEAT-13: Семёныч — SPEC `docs/SPEC_feat13_career_and_ai.md` готов (AC-B1..B6, AC-AI1..AI4, AC-MAP1, AC-CAR1..CAR6, AC-ZOOM1..ZOOM2, AC-DLG1..DLG3), GDD обновлён (FEAT-13 In Progress), отчёт `docs/reports/semyonich.md` перезаписан. Статус READY_FOR_DEV. Следующий: Петрович (android-dev))
-- (FEAT-13: Кузьмич — полное тестирование пройдено (335 тестов, 7 скриншотов), все AC-* выполнены, отчёт kuzmich.md перезаписан. Статус READY_FOR_VISUAL_REVIEW. Следующий: Семёныч (game-analyst))
-- (FEAT-13: Семёныч — визуальный UX-аудит пройден, скриншотов одобрены, статус READY_FOR_RELEASE. Следующий: Петрович (android-dev — финальная сборка))
-- (FEAT-13: Петрович — финальная сборка и релиз выполнен, все тесты зелёные, скриншоты готовы, статус APPROVED. Готово к выпуску в production)
+- (FEAT-13: APPROVED — финальная сборка и релиз выполнены)
+- (FEAT-14: Деливери — старт фичи «Случайный подарок за рекламу (Rewarded Gift Box) на карте-саге». Ветка `feat/rewarded-gift-box` создаётся от `main`. Старый отчёт в `docs/reports/timlead.md` перезаписан, старые скриншоты `docs/screens/*.png` удаляются Бондаревым. Следующий: Бондарев (ветка+пуш) → Семёныч)
