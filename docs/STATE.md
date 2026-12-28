@@ -3,10 +3,13 @@
 - **Активная ветка:** `feat/rewarded-gift-box`
 - **Текущая фича:** `FEAT-14`
 - **Спецификация:** `docs/SPEC_feat14_rewarded_gift_box.md`
-- **Текущий статус:** ANALYSIS
-- **Следующий агент:** `game-analyst` (Семёныч — SPEC и арт-дирекция)
+- **Текущий статус:** READY_FOR_QA
+- **Следующий агент:** `qa-engineer` (Кузьмич — тестирование и скриншоты FEAT-14)
 - **QA_ATTEMPT:** `0 / 3`
 
 ## История:
 - (FEAT-13: APPROVED — финальная сборка и релиз выполнены)
 - (FEAT-14: Деливери — старт фичи «Случайный подарок за рекламу (Rewarded Gift Box) на карте-саге». Ветка `feat/rewarded-gift-box` создаётся от `main`. Старый отчёт в `docs/reports/timlead.md` перезаписан, старые скриншоты `docs/screens/*.png` удаляются Бондаревым. Следующий: Бондарев (ветка+пуш) → Семёныч)
+- (FEAT-14: Семёныч — Этап 1 завершён: создан `docs/SPEC_feat14_rewarded_gift_box.md` (веса 10 призов до 1000, таймеры 300 000–900 000 / 120 000–180 000 мс, координаты кнопки Portrait/Landscape, палитра, ic_gift_box.xml, 7 тегов, AC-GIFT-01..18), GDD обновлён: FEAT-14 In Progress, FEAT-13 закрыт как Done. Статус `READY_FOR_DEV`, следующий: Петрович. Пуш `docs/reports/semyonich.md` — через Бондарева по запросу Деливери.)
+- (FEAT-14: Петрович — реализация завершена: домен `domain/gift/` (GiftModels/GiftEngine/GiftRules) + `domain/ads/RewardedAdPlayer` + `domain/storage/GiftPrefs` + `data/SharedPreferencesGiftPrefs` (campaign_gift_prefs, кулдаун не сбрасывается рестартом); интеграция в CampaignViewModel/CampaignUiState (7 интентов, персистентность SavedStateHandle+GiftPrefs, баффы на старте партии, щит/сонный бот/фора/+1 фигура/Undo-replay/подсказка, рейтинг НЕ тронут — AC-GIFT-06/07); UI (кнопка-подарок на карте Portrait/Landscape, GiftOfferDialog OFFER/LOADING/SUCCESS, чипы баффов ACTIVE_BUFF_BADGE, кнопка тактического инструмента, кольцо-подсказка, плашка щита в LossDialog); векторы ic_gift_box.xml/ic_ad_play.xml; 7 новых тегов UiTags; тесты GiftEngineTest (10) + Feat14CampaignViewModelTest (22) + Feat14ScreenSnapshotsTest (5) + Feat14LandscapeSnapshotsTest (2); прогон 374/374 зелёных, Exit code 0; скриншоты feat14_01..07 в docs/screens/; фильтр updateDocsScreens дополнён feat14_; legacy-goldens feat05..feat13 восстановлены из HEAD; раздел FEAT-14 в ARCHITECTURE.md. Статус `READY_FOR_BUILD_CHECK`, следующий: Бондарев.)
+- (FEAT-14: Бондарев — техконтроль завершён: `git diff --stat` — 7 изменённых файлов; dead code аудит пройден (domain/gift/, domain/ads/ реально вызываются из CampaignViewModel/CampaignScreen); CI-команда `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain` реально выполнена в терминале, `BUILD SUCCESSFUL in 6m 7s`, 90 actionable tasks: 44 executed / 1 from cache / 45 up-to-date; юнит-тесты 374/374 зелёных (0 failed, 0 errors, 52 тест-класса), release APK tictactoe-1.0.362-release.apk (2.35 MB) собран; домен без Random.Default/System.currentTimeMillis(), RatingStats не тронут (AC-GIFT-06/07). Статус `READY_FOR_QA`, следующий: Кузьмич.)

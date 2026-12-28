@@ -1,29 +1,21 @@
-# Контроль сборки FEAT-13 — Бондарев
+# Отчёт Бондарева — FEAT-14 «Rewarded Gift Box»
 
-## Статус сборки: [OK]
+Я контролёр сборки Бондарев. Ревью git diff и реальная CI-проверка FEAT-14 выполнены.
 
-Я контролёр сборки Бондарев. Провёл финальную CI-проверку FEAT-13 после исправлений Петровича.
-
-### Технический аудит
-- **Git diff**: 64 файла изменено, 818 вставок, 690 удалений
-- **Ключевые изменения**: BotEngine.kt (369 строк), CampaignScreen.kt (323 строки), RatingEngine.kt (44 строки)
-- **UI-аудит**: Контрастные элементы, русская локализация, системные отступы, UiTags внедрены
-
-### Фактический лог CI (Exit code: 0)
+**Фактический лог CI (Exit code: 0)**
+Команда: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain` (без -q, полный вывод):
 ```
-BUILD SUCCESSFUL in 1m 1s
-90 actionable tasks: 1 executed, 89 up-to-date
-
-> Task :app:testDebugUnitTest
-335 tests completed, 0 failed
-> Task :app:assembleRelease
-tictactoe-1.0.348-release.apk (2,332,469 bytes)
+BUILD SUCCESSFUL in 6m 7s
+90 actionable tasks: 44 executed, 1 from cache, 45 up-to-date
+Exit code: 0
 ```
+Юнит-тесты: 374/374 зелёных, 0 failed, 0 errors (52 тест-класса, включая GiftEngineTest, Feat14CampaignViewModelTest, Feat14ScreenSnapshotsTest 5 + Feat14LandscapeSnapshotsTest 2 и регрессию feat05–feat13). Release APK собран: `app/build/outputs/apk/release/tictactoe-1.0.362-release.apk` (2.35 MB). Повторный прогон подтвердил `Exit code: 0`.
 
-### Решение
-✅ **Сборка успешна**: Все 335 тестов пройдены, APK собран, Exit code: 0  
-✅ **Архитектура**: Сохранены паттерны MVI, корутины, ViewModel, SavedStateHandle  
-✅ **Качество кода**: Нет утечек контекста, безопасные вызовы, бизнес-логика отделена от UI  
+**Ревью diff (7 файлов):**
+- Домен чист: в `GiftEngine`/`GiftRules` нет `Random.Default`/`System.currentTimeMillis()` — random и clock только через конструктор (AC-GIFT-01).
+- Dead code аудит: `domain/gift/`, `domain/ads/`, `GiftPrefs` реально вызываются из CampaignViewModel/CampaignScreen — мёртвого груза нет.
+- `RatingStats.totalScore` в потоке подарков не изменяется (AC-GIFT-06/07).
+- UI: scrim `0xB8000000` с `clickable` блокирует клики; пульсация кнопки и кольцо-подсказка — `Canvas`/`graphicsLayer` без pointerInput; тапы ≥48.dp (кнопка 56.dp, «✕» 48×48, CTA 56.dp); весь текст на русском; 7 новых UiTags — только дополнение; системные отступы на карточке диалога.
+- Корутины: `adJob` в `viewModelScope`, дабл-тап закрыт guard'ом LOADING; тикер подарков в `LaunchedEffect`.
 
-### Статус проекта
-Устанавливаю статус **READY_FOR_QA** (следующий: Кузьмич)
+**Статус сборки: [OK]** — переход `READY_FOR_QA`, следующий: Кузьмич.
