@@ -1,21 +1,13 @@
-# Отчёт Бондарева — FEAT-14 «Rewarded Gift Box»
+# Отчёт Бондарева — FEAT-14, повторный технадзор (раунд 2)
 
-Я контролёр сборки Бондарев. Ревью git diff и реальная CI-проверка FEAT-14 выполнены.
+Я контролёр сборки Бондарев. Проверил фикс Петровича по блокеру QA-14-01 в `CampaignViewModel.commitMove`: теперь запись истории удаляется (`removeAt(0)`) ТОЛЬКО при условии `removed != null && history.isNotEmpty() && history.first() == removed` — т.е. только если исчезнувшая фигура ровно старейшая запись истории. При FIFO-поглощении пресета форы (`presetFigures`, вне истории ходов) история не трогается, только `add(move)`. Инвариант «запись истории ↔ фигура на доске» восстановлен: Undo-replay (`GiftRules.undoLastRound`, AC-GIFT-11), «doomed»-логика BotEngine и `vanishingOldestFigureIndex` не сломаны — `CampaignEngine` отдаёт `removedFigureIndex = presetOnBoard` для пресета, ViewModel его корректно игнорирует для истории. Dead code аудит: все новые параметры (`maxFiguresOverride`, `presetFigures`) реально вызываются из ViewModel (ходы игрока и бота) и Undo.
 
-**Фактический лог CI (Exit code: 0)**
-Команда: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain` (без -q, полный вывод):
-```
-BUILD SUCCESSFUL in 6m 7s
-90 actionable tasks: 44 executed, 1 from cache, 45 up-to-date
-Exit code: 0
-```
-Юнит-тесты: 374/374 зелёных, 0 failed, 0 errors (52 тест-класса, включая GiftEngineTest, Feat14CampaignViewModelTest, Feat14ScreenSnapshotsTest 5 + Feat14LandscapeSnapshotsTest 2 и регрессию feat05–feat13). Release APK собран: `app/build/outputs/apk/release/tictactoe-1.0.362-release.apk` (2.35 MB). Повторный прогон подтвердил `Exit code: 0`.
+Фактический лог CI (Exit code: 0):
+Команда: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain` (без -q, полный вывод).
+- `BUILD SUCCESSFUL in 2m 56s`
+- `90 actionable tasks: 38 executed, 52 up-to-date`
+- Юнит-тесты (XML-отчёты, 53 класса): `tests=379 failures=0 errors=0 skipped=0` — 0 failed.
+- `compileDebugAndroidTestKotlin` — успешно; release APK: `tictactoe-1.0.366-release.apk` (2,24 MB).
+- Замечания не блокирующие: предупреждения AGP 8.5.2 про compileSdk=35 и opt-in `ExperimentalCoroutinesApi` в `Feat14AdPlayerTest` (только warning-и, на зелёный прогон не влияют).
 
-**Ревью diff (7 файлов):**
-- Домен чист: в `GiftEngine`/`GiftRules` нет `Random.Default`/`System.currentTimeMillis()` — random и clock только через конструктор (AC-GIFT-01).
-- Dead code аудит: `domain/gift/`, `domain/ads/`, `GiftPrefs` реально вызываются из CampaignViewModel/CampaignScreen — мёртвого груза нет.
-- `RatingStats.totalScore` в потоке подарков не изменяется (AC-GIFT-06/07).
-- UI: scrim `0xB8000000` с `clickable` блокирует клики; пульсация кнопки и кольцо-подсказка — `Canvas`/`graphicsLayer` без pointerInput; тапы ≥48.dp (кнопка 56.dp, «✕» 48×48, CTA 56.dp); весь текст на русском; 7 новых UiTags — только дополнение; системные отступы на карточке диалога.
-- Корутины: `adJob` в `viewModelScope`, дабл-тап закрыт guard'ом LOADING; тикер подарков в `LaunchedEffect`.
-
-**Статус сборки: [OK]** — переход `READY_FOR_QA`, следующий: Кузьмич.
+Статус сборки: [OK]. Статус `READY_FOR_QA`, следующий: Кузьмич (qa-engineer).
