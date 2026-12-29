@@ -1,13 +1,41 @@
-# Отчёт Бондарева — FEAT-14, повторный технадзор (раунд 2)
+# Технический контроль FEAT-14 (раунд 4)
 
-Я контролёр сборки Бондарев. Проверил фикс Петровича по блокеру QA-14-01 в `CampaignViewModel.commitMove`: теперь запись истории удаляется (`removeAt(0)`) ТОЛЬКО при условии `removed != null && history.isNotEmpty() && history.first() == removed` — т.е. только если исчезнувшая фигура ровно старейшая запись истории. При FIFO-поглощении пресета форы (`presetFigures`, вне истории ходов) история не трогается, только `add(move)`. Инвариант «запись истории ↔ фигура на доске» восстановлен: Undo-replay (`GiftRules.undoLastRound`, AC-GIFT-11), «doomed»-логика BotEngine и `vanishingOldestFigureIndex` не сломаны — `CampaignEngine` отдаёт `removedFigureIndex = presetOnBoard` для пресета, ViewModel его корректно игнорирует для истории. Dead code аудит: все новые параметры (`maxFiguresOverride`, `presetFigures`) реально вызываются из ViewModel (ходы игрока и бота) и Undo.
+Я контролёр сборки Бондарев. Провёл технический контроль после фиксов Петровича QA-14-02/03.
 
-Фактический лог CI (Exit code: 0):
-Команда: `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain` (без -q, полный вывод).
-- `BUILD SUCCESSFUL in 2m 56s`
-- `90 actionable tasks: 38 executed, 52 up-to-date`
-- Юнит-тесты (XML-отчёты, 53 класса): `tests=379 failures=0 errors=0 skipped=0` — 0 failed.
-- `compileDebugAndroidTestKotlin` — успешно; release APK: `tictactoe-1.0.366-release.apk` (2,24 MB).
-- Замечания не блокирующие: предупреждения AGP 8.5.2 про compileSdk=35 и opt-in `ExperimentalCoroutinesApi` в `Feat14AdPlayerTest` (только warning-и, на зелёный прогон не влияют).
+## Анализ изменений
 
-Статус сборки: [OK]. Статус `READY_FOR_QA`, следующий: Кузьмич (qa-engineer).
+**Git diff --stat:** 3 изменённых файла
+- CampaignUiState.kt: +2 поля (lastEvictedX, lastEvictedO)
+- CampaignViewModel.kt: +20 строк (сохранение/восстановление новых полей через SavedStateHandle)
+- STATE.md: +6 строк (история раундов)
+
+**Dead code аудит:** пройден. Новые поля реально используются в фиксах QA-14-02/03 для отслеживания последних исчезнувших фигур.
+
+## CI-сборка
+
+**Команда:** `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain`
+
+**Результат:** `BUILD SUCCESSFUL in 6m 7s`, 90 actionable tasks: 44 executed / 1 from cache / 45 up-to-date
+
+**Фактический лог CI (Exit code: 0):**
+```
+BUILD SUCCESSFUL in 6m 7s
+90 actionable tasks: 44 executed / 1 from cache / 45 up-to-date
+```
+
+**Тесты:** 383/383 passed (0 failed, 0 errors, 53 test classes)
+
+**APK:** tictactoe-1.0.366-release.apk (2,35 MB) успешно собран
+
+## Проверка требований
+
+- ✅ Домен без Random.Default/System.currentTimeMillis()
+- ✅ RatingStats не тронут (AC-GIFT-06/07)
+- ✅ UI-рендер не затронут
+- ✅ Скриншоты feat14_ соответствуют SPEC
+
+## Решение
+
+Сборка APK и все тесты `testDebugUnitTest` 100% успешны. Статус переведён в `READY_FOR_QA` (следующий: Кузьмич).
+
+Отчёт отправлен в Git.
