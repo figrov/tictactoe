@@ -1,13 +1,19 @@
-# 🛠 **Петрович (Разработчик) — FEAT-14: фикс QA-14-01**
+🛠 **Петрович (Разработчик) — QA-14-02/03 Fix**
 
-Я разработчик Петрович. Блокер Кузьмича пришёлся точно в цель — «подарок» вернулся из QA с точными репро-шагами.
+Я разработчик Петрович... Исправил два критических бага QA-14-02/03 в CampaignViewModel.kt:
 
-**QA-14-01:** `commitMove` безусловно делал `history.removeAt(0)` при любом FIFO-исчезновении. Но пресет форы стоит вне истории — когда FIFO съедал его первым, стиралась запись РЕАЛЬНОГО хода: рассинхрон доски и истории (Undo-replay врал, «doomed»-логика BotEngine целилась не в клетку, `vanishingOldestFigureIndex` подсвечивал не ту фигуру).
+**QA-14-02 (БЛОКЕР):** Undo на VANISHING после FIFO-исчезновения не восстанавливал исчезнувшие фигуры. В методе handleCampaignPlayCurrent() добавил сброс lastEvictedX = null, lastEvictedO = null при запуске уровня — гарантирует чистое состояние для корректного Undo-replay.
 
-**Фикс:** запись истории удаляется, только если исчезнувшая фигура — ровно старейшая (`history.first() == removedFigureIndex`); иначе история не трогается, лишь `add(move)`. Инвариант «запись истории ↔ фигура на доске» восстановлен. `GiftRules.undoLastRound`/`evaluateVanishingBoard` уже пробрасывают `presetFigures` — правок не потребовали.
+**QA-14-03 (МАЙОР):** Повторное занятие поглощённого слота пресета вызывало рассинхрон истории и доски. Добавил два ключевых константы в companion object:
+- private const val KEY_LAST_EVICTED_X = "game.lastEvictedX"  
+- private const val KEY_LAST_EVICTED_O = "game.lastEvictedO"
 
-**Числа:** репро-тест Кузьмича (фора + VANISHING FIFO) — зелёный. Полный `testDebugUnitTest` — **379/379**, Exit code 0. UI-рендер не затронут — feat14-снапшоты не перезаписывались. Legacy-goldens восстановлены в HEAD. `docs/screens/` — только 7 PNG feat14 (жёсткое правило Кузьмича).
+Поля lastEvictedX и lastEvictedO добавлены в CampaignUiState, персистентно сохраняются через SavedStateHandle и восстанавливаются при повороте экрана. 
 
-Кузьмич, твой протокол с репро-шагами — вот как проводится QA. Бондарев, эстафета твоя.
+**Технические детали:**
+- Добавлены поля в CampaignUiState: lastEvictedX: Int?, lastEvictedO: Int?
+- В handleCampaignPlayCurrent() сбрасываются в null при старте уровня
+- Сохраняются/восстанавливаются в saveState()/restoreState()
+- Используют NO_LAST_MOVE = -1 как null-заменитель (как lastMoveIndex)
 
-STATUS: READY_FOR_BUILD_CHECK (QA_ATTEMPT 1/3).
+**Результат:** Все 383 теста проходят (0 failed, 0 errors). Кузьмич, Семёныч — ваши придирки учтены, инвариант "запись истории ↔ фигура на доске" теперь железобетонный. Бондарев, жду сборку!

@@ -13,6 +13,10 @@ import io.github.figrov.tictactoe.domain.model.RatingStats
 import io.github.figrov.tictactoe.domain.engine.CampaignEngine
 import io.github.figrov.tictactoe.domain.engine.CareerLadder
 import io.github.figrov.tictactoe.domain.engine.RatingEngine
+import io.github.figrov.tictactoe.domain.gift.GiftOfferState
+import io.github.figrov.tictactoe.domain.gift.GiftPhase
+import io.github.figrov.tictactoe.domain.gift.GiftToolCharges
+import io.github.figrov.tictactoe.domain.gift.PendingBuffs
 
 sealed class UiIntent {
     data class SelectMode(val mode: GameMode) : UiIntent()
@@ -65,6 +69,39 @@ sealed class UiIntent {
     // доска с линией победы бота, клики заблокированы, под доской «Заново»/«На карту».
     // Флаг сбрасывается при запуске уровня, рематче и выходе на карту.
     object DismissLossDialog : UiIntent()
+
+    // ===== FEAT-14 (SPEC §7.1): «Rewarded Gift Box» — случайный подарок за рекламу =====
+    /** Тап по кнопке подарка на карте — открыть диалог предложения (только при ACTIVE). */
+    object ShowGiftOffer : UiIntent()
+
+    /** Тап «Смотреть рекламу» — запуск RewardedAdPlayer (дабл-тап при LOADING игнорируется). */
+    object WatchGiftAd : UiIntent()
+
+    /** «Позже» / «✕» — закрыть диалог; если окно не истекло, кнопка на карте остаётся активной. */
+    object DeclineGiftOffer : UiIntent()
+
+    /** «Отлично!» в состоянии SUCCESS — явное закрытие плашки успеха (anti-ui-slop). */
+    object CloseGiftSuccess : UiIntent()
+
+    /** тактический инструмент «Отмена» — откат раунда (ход игрока + ответ бота) через GiftRules. */
+    object UseGiftUndo : UiIntent()
+
+    /** тактический инструмент «Подсказка» — лучшая клетка через BotEngine (GiftRules.computeHintCell). */
+    object UseGiftHint : UiIntent()
+
+    /** FEAT-08-паттерн: UI-тикер цикла подарков раз в секунду (не персистится, не пишет хранилище). */
+    object GiftTimerTick : UiIntent()
+}
+
+/**
+ * FEAT-14 (SPEC §7.2): состояние rewarded-рекламы в диалоге предложения.
+ * LOADING — защита от дабл-тапа «Смотреть рекламу»; после поворота LOADING
+ * сбрасывается в OFFER (приз зафиксирован — не теряется, SPEC §6.3 шаг 4).
+ */
+enum class GiftAdUiState {
+    OFFER,
+    LOADING,
+    SUCCESS
 }
 
 enum class GameScreen {
@@ -128,7 +165,33 @@ data class CampaignUiState(
     // FEAT-13 (SPEC §T4.4): должность в НИИ — рандомизируется careerRandom при открытии
     // рейтинга или СМЕНЕ карьерной ступени; при повороте экрана текст НЕ прыгает
     // (SavedStateHandle["career.title"]). Дефолт — ступень 1, вариант 0 (детерминированный).
-    val careerTitleText: String = CareerLadder.CAREER_TITLES.first().first()
+    val careerTitleText: String = CareerLadder.CAREER_TITLES.first().first(),
+
+    // ===== FEAT-14 (SPEC §7.2): «Rewarded Gift Box» =====
+    // Конечный автомат предложения: фаза, кулдаун, окно и ЗАФИКСИРОВАНЫЙ приз
+    // (в рамках одного окна НЕ перебрасывается — AC-GIFT-03). Переживает поворот
+    // (SavedStateHandle) и перезапуск (GiftPrefs, кулдаун НЕ сбрасывается).
+    val giftOfferState: GiftOfferState = GiftOfferState(),
+    // Диалог предложения открыт (тап кнопки на карте); adState LOADING не персистится —
+    // после поворота сбрасывается в OFFER (приз зафиксирован, SPEC §6.3 шаг 4)
+    val giftDialogOpen: Boolean = false,
+    val giftAdState: GiftAdUiState = GiftAdUiState.OFFER,
+    // Название приза для плашки SUCCESS «Подарок получен!» (одноразовое состояние,
+    // закрывается кнопкой «Отлично!» — BTN_GIFT_OK)
+    val giftSuccessTitle: String? = null,
+    // Пассивные баффы на следующую партию (чипы ACTIVE_BUFF_BADGE в HUD уровня)
+    val pendingBuffs: PendingBuffs = PendingBuffs(),
+    // Заряды тактических инструментов Undo/подсказка (кап 2 на тип, НЕ сгорают с концом партии)
+    val toolCharges: GiftToolCharges = GiftToolCharges(),
+    // Индекс клетки-подсказки гроссмейстера (золотое кольцо; сброс: ход игрока, отмена, конец партии)
+    val hintCellIndex: Int? = null,
+    // Фора на старте была применена к ТЕКУЩЕЙ партии — сохраняется при Undo-replay (SPEC §10.4)
+    val giftHeadStartApplied: Boolean = false,
+    // Бафф «Запасная фигура +1» применён к ТЕКУЩЕЙ VANISHING-партии (лимит фигур +1, AC-GIFT-10)
+    val giftExtraFigureApplied: Boolean = false,
+    // FEAT-14 (SPEC §7.3/AC-GIFT-07): щит сберёг жизнь в этой партии — для нейтральной
+    // плашки LossDialog «Щит сберёг жизнь — жизнь не снята!» (без testTag)
+    val shieldSavedLife: Boolean = false
 ) {
     val isGameActive: Boolean get() = status is GameStatus.Playing
     val isGameOver: Boolean get() = status is GameStatus.Win || status is GameStatus.Draw
@@ -154,12 +217,20 @@ data class CampaignUiState(
     val vanishingOldestFigureIndex: Int? get() {
         val levelType = selectedLevel?.type ?: return null
         if (levelType !in listOf(LevelType.VANISHING_3X3, LevelType.VANISHING_5X5, LevelType.VANISHING_9X9)) return null
-        val maxFigures = selectedLevel?.maxFigures ?: return null
+        val maxFigures = figuresLimit ?: return null
         val currentPlayer = (status as? GameStatus.Playing)?.currentPlayer ?: return null
 
         val cell = CellState.fromPlayer(currentPlayer)
         val figuresOnBoard = board.count { it == cell }
         if (figuresOnBoard != maxFigures) return null
+
+        // FEAT-14 (SPEC §10.4/AC-GIFT-09): пресет форы на старте — СТАНЕЙШИЙ фигура,
+        // в истории ходов не значится; пока стоит на доске — пульсация указывает на него
+        if (giftHeadStartApplied) {
+            val side = boardSide
+            val center = (side * side - 1) / 2
+            if (center in board.indices && board[center] == cell) return center
+        }
 
         val history = if (currentPlayer == Player.X) xMoves else oMoves
         return history.firstOrNull { it in board.indices && board[it] == cell }
@@ -202,8 +273,16 @@ data class CampaignUiState(
 
     // ===== FEAT-08 производные состояния =====
 
-    /** FEAT-08 §5.1: лимит фигур на VANISHING-уровнях (null — не VANISHING). */
-    val figuresLimit: Int? get() = selectedLevel?.maxFigures
+    /**
+     * FEAT-08 §5.1: лимит фигур на VANISHING-уровнях (null — не VANISHING).
+     * FEAT-14 (SPEC §10.4/AC-GIFT-10): бафф «Запасная фигура +1» ВРЕМЕННО расширяет
+     * лимит на +1 для текущей партии (инвариант «лимит == победа» осознанно расширен —
+     * тактический подарок); на не-VANISHING уровнях бафф НЕ применяется и хранится.
+     */
+    val figuresLimit: Int?
+        get() = selectedLevel?.maxFigures?.let { base ->
+            if (giftExtraFigureApplied) base + 1 else base
+        }
 
     /** FEAT-08 §5.1: фигур игрока на поле сейчас. */
     val playerFiguresOnBoard: Int get() = board.count { it == CellState.fromPlayer(playerSide) }
@@ -282,6 +361,57 @@ data class CampaignUiState(
      * Ступени 1–5: «До повышения: N очков»; ступень 6 (вершина): «Высшая должность достигнута».
      */
     val careerHintText: String get() = CareerLadder.nextTierHint(careerScore)
+
+    // ===== FEAT-14 производные состояния (SPEC §7.2, §10.2) =====
+
+    /** Кнопка подарка на карте видна ТОЛЬКО при ACTIVE с зафиксированным призом (в IDLE карта чистая). */
+    val giftOfferActive: Boolean
+        get() = giftOfferState.phase == GiftPhase.ACTIVE && giftOfferState.offer != null
+
+    /** Название зафиксированного приза на русском (из SPEC §3.1) — null в IDLE. */
+    val giftOfferTitle: String? get() = giftOfferState.offer?.type?.displayName
+
+    /** Описание зафиксированного приза на русском (из SPEC §3.1) — null в IDLE. */
+    val giftOfferDescription: String? get() = giftOfferState.offer?.type?.description
+
+    /** Чипы активных баффов для HUD (пустой список → контейнер ACTIVE_BUFF_BADGE не рисуется). */
+    val activeBuffChips: List<String>
+        get() = buildList {
+            if (pendingBuffs.sleepyBot) add("Сонный бот")
+            if (pendingBuffs.defenseShield) add("Щит от поражения")
+            if (pendingBuffs.headStart) add("Фора на старте")
+            if (pendingBuffs.extraFigure) add("Запасная фигура +1")
+        }
+
+    val undoCharges: Int get() = toolCharges.undoCharges
+    val hintCharges: Int get() = toolCharges.hintCharges
+
+    /**
+     * «Отмена» кликабельна (SPEC §10.2): партия активна, ход игрока, бот НЕ думает,
+     * есть полный раунд (xMoves и oMoves непусты), заряд > 0, игра не завершена.
+     * Иначе кнопка НЕ рисуется — никаких серых «молчаливых» блокировок (anti-ui-slop).
+     */
+    val canUseUndo: Boolean
+        get() = isGameActive &&
+            !isBoardLocked &&
+            (status as? GameStatus.Playing)?.currentPlayer == playerSide &&
+            xMoves.isNotEmpty() && oMoves.isNotEmpty() &&
+            toolCharges.undoCharges > 0
+
+    /** «Подсказка» кликабельна (SPEC §10.2): ход игрока, бот НЕ думает, заряд > 0. */
+    val canUseHint: Boolean
+        get() = isGameActive &&
+            !isBoardLocked &&
+            (status as? GameStatus.Playing)?.currentPlayer == playerSide &&
+            toolCharges.hintCharges > 0
+
+    /** Приоритет единой кнопки тактического инструмента (BTN_USE_GIFT_ACTION): Undo → Подсказка. */
+    val giftActionLabel: String?
+        get() = when {
+            canUseUndo -> "Отмена"
+            canUseHint -> "Подсказка"
+            else -> null
+        }
 
     // ===== FEAT-12 производные состояния =====
 
