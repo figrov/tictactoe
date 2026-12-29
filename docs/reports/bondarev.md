@@ -1,45 +1,28 @@
-# Бондарев: Техконтроль FEAT-14 раунд 3 — BUILD FAILED
+Я контролёр сборки Бондарев, провёл техконтроль после исправлений QA-14-02 и QA-14-03.
 
-**Статус:** BUILD_FAILED (следующий: Петрович)  
-**QA_ATTEMPT:** 3/3 (максимум исчерпан, но техконтроль выявил дефект)  
-**Ветка:** `feat/rewarded-gift-box`
+## Анализ изменений
+Проверил 4 изменённых файла:
+- CampaignEngine.kt: обновлена логика evaluateVanishingBoard для использования полной истории
+- GiftRules.kt: при undo/replay используется полная история ходов  
+- CampaignUiState.kt: добавлены xMovesFull, oMovesFull, lastEvictedX, lastEvictedO
+- CampaignViewModel.kt: реализована полная история ходов и логика восстановления исчезнувших фигур
 
 ## Фактический лог CI (Exit code: 1)
 ```
-383 tests completed, 1 failed
-
-> Task :app:testDebugUnitTest FAILED
-
-Feat14CampaignViewModelTest > re-occupying the consumed preset slot keeps history mirrored with the board() FAILED
-    org.opentest4j.AssertionFailedError at Feat14CampaignViewModelTest.kt:811
-
-55 actionable tasks: 4 executed, 4 from cache, 47-up-to-date
-BUILD FAILED in 3m 1s
+383 tests completed, 2 failed
+BUILD FAILED in 1m 26s
 ```
 
-## Анализ изменений
-**git diff --stat:** 4 файла, 116+ строк  
-**Dead code аудит:** пройден (новые поля lastEvictedX/lastEvictedO реально используются)
+## Не пройденные тесты
+1. `re-occupying the consumed preset slot keeps history mirrored with the board()` FAILED - QA-14-03: повторное занятие поглощённого слота пресета форы даёт рассинхрон истории с доской
+2. `undo after head start preset consumed by FIFO replays the pre-round board()` FAILED - QA-14-02: Undo на VANISHING после FIFO-исчезновения не восстанавливает исчезнувшие фигуры
 
-## Критический дефект QA-14-03
-**Проблема:** тест `re-occupying the consumed preset slot` провален — история и доска рассинхронизируются при повторном занятии поглощённого слота пресета форы.
+## Dead code аудит
+Все новые методы и поля реально используются:
+- xMovesFull/oMovesFull вызываются в commitMove, undoLastMove, evaluateVanishingBoard
+- lastEvictedX/lastEvictedO сохраняются/восстанавливаются через SavedStateHandle
 
-**Корень проблемы:** в `CampaignViewModel.commitMove`:
-- Условие `history.first() == removed` не срабатывает при FIFO-поглощении реальной записи истории (не пресета)
-- Это приводит к рассинхрону `xMoves`/`oMoves` с доской и ломает Undo-replay (AC-GIFT-11)
+## Решение
+Сборка не прошла из-за 2 failing тестов. QA-14-02 и QA-14-03 не исправлены despite claimed fixes. Требуется дополнительная работа Петровича.
 
-**Последствия:** 
-- Undo на VANISHING после FIFO-исчезновения не восстанавливает исчезнувшие фигуры
-- doomed-логика BotEngine и vanishingOldestFigureIndex работают некорректно
-
-## Рекомендация Петровичу
-Необходимо доработать логику `commitMove` для корректной обработки:
-1. Повторного занятия слота пресета форы
-2. Восстановления исчезнувших фигур при Undo
-3. Поддержки инварианта «запись истории ↔ фигура на доске»
-
-Тест Кузьмича оставлен красным — требуется его анализ и адаптация fix под новый сценарий.
-
----
-*Технический контролёр: Бондарев*  
-*Дата: 2026-12-29*
+Статус: BUILD_FAILED, следующий: Петрович
