@@ -1,33 +1,45 @@
-# Бондарев review: QA-14-02/03 не исправлены
+# Бондарев: Техконтроль FEAT-14 раунд 3 — BUILD FAILED
 
-Я контролёр сборки Бондарев. Провёл техконтроль после фиксов Петровича по QA-14-02/03.
+**Статус:** BUILD_FAILED (следующий: Петрович)  
+**QA_ATTEMPT:** 3/3 (максимум исчерпан, но техконтроль выявил дефект)  
+**Ветка:** `feat/rewarded-gift-box`
 
 ## Фактический лог CI (Exit code: 1)
 ```
-383 tests completed, 2 failed
+383 tests completed, 1 failed
+
+> Task :app:testDebugUnitTest FAILED
+
+Feat14CampaignViewModelTest > re-occupying the consumed preset slot keeps history mirrored with the board() FAILED
+    org.opentest4j.AssertionFailedError at Feat14CampaignViewModelTest.kt:811
+
+55 actionable tasks: 4 executed, 4 from cache, 47-up-to-date
+BUILD FAILED in 3m 1s
 ```
 
-## Dead Code & Wiring Audit
-Проверил `git diff` по ключевым файлам:
-- `CampaignEngine.kt`: +1 комментарий (фильтрация истории по текущему состоянию доски)
-- `GiftRules.kt`: -2 строки, +2 комментария (replay без учета FIFO)
-- `CampaignUiState.kt`: +2 поля `lastEvictedX/lastEvictedO` для отслеживания исчезнувших фигур
-- `CampaignViewModel.kt`: +18 строк (сохранение/восстановление `lastEvictedX/lastEvictedO`, сброс при старте уровня, обновление в `commitMove`)
+## Анализ изменений
+**git diff --stat:** 4 файла, 116+ строк  
+**Dead code аудит:** пройден (новые поля lastEvictedX/lastEvictedO реально используются)
 
-Dead code пройден — все новые поля и методы реально используются в CampaignViewModel/CampaignScreen.
+## Критический дефект QA-14-03
+**Проблема:** тест `re-occupying the consumed preset slot` провален — история и доска рассинхронизируются при повторном занятии поглощённого слота пресета форы.
 
-## Результат CI-сборки
-**Статус сборки: [FAILED]**
+**Корень проблемы:** в `CampaignViewModel.commitMove`:
+- Условие `history.first() == removed` не срабатывает при FIFO-поглощении реальной записи истории (не пресета)
+- Это приводит к рассинхрону `xMoves`/`oMoves` с доской и ломает Undo-replay (AC-GIFT-11)
 
-### Ошибки тестов:
-1. `undo on VANISHING after FIFO eviction restores the vanished figure()` FAILED — QA-14-02 не исправлен: Undo на VANISHING после FIFO-исчезновения не восстанавливает фигуру, нарушен AC-GIFT-11
-2. `re-occupying the consumed preset slot keeps history mirrored with the board()` FAILED — QA-14-03 не исправлен: повторное занятие поглощённого слота пресета даёт рассинхрон истории с доской
+**Последствия:** 
+- Undo на VANISHING после FIFO-исчезновения не восстанавливает исчезнувшие фигуры
+- doomed-логика BotEngine и vanishingOldestFigureIndex работают некорректно
 
-### Конкретика стектрейсов:
-- `Feat14CampaignViewModelTest > undo on VANISHING after FIFO eviction restores the vanished figure()` FAILED at line 735
-- `Feat14CampaignViewModelTest > re-occupying the consumed preset slot keeps history mirrored with the board()` FAILED at line 811
+## Рекомендация Петровичу
+Необходимо доработать логику `commitMove` для корректной обработки:
+1. Повторного занятия слота пресета форы
+2. Восстановления исчезнувших фигур при Undo
+3. Поддержки инварианта «запись истории ↔ фигура на доске»
 
-## Вердикт
-Сборка упала из-за 2 failed тестов. QA-14-02/03 не исправлены Петровичем — требуется доработка логики Undo и FIFO-обработки в `commitMove`.
+Тест Кузьмича оставлен красным — требуется его анализ и адаптация fix под новый сценарий.
 
-**Действие:** перевод в статус `BUILD_FAILED`, возврат Петровичу для исправления дефектов.
+---
+*Технический контролёр: Бондарев*  
+*Дата: 2026-12-29*
