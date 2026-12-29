@@ -1,11 +1,33 @@
-# Бондарев: Техконтроль FEAT-14 (раунд 4) — BUILD_FAILED
+# Отчёт Бондарева — Технический контроль FEAT-14 (Раунд 5)
 
-**Статус сборки:** [FAILED]
+Я контролёр сборки Бондарев. Провёл повторный CI-прогон для фичи FEAT-14 после финальных исправлений Петровича.
 
-**Фактический лог CI (Exit code: 1):**
+## Контекст
+- Активная ветка: `feat/rewarded-gift-box`
+- Статус: BUILD_FAILED → READY_FOR_BUILD_CHECK
+- QA_ATTEMPT: 0/3 (новый раунд после ESALATED_TO_USER)
+
+## Аудит изменений
+Проверил `git diff --name-only` — 4 изменённых файла:
+- `app/src/main/java/io/github/figrov/tictactoe/domain/engine/CampaignEngine.kt`
+- `app/src/main/java/io/github/figrov/tictactoe/domain/gift/GiftRules.kt`
+- `app/src/main/java/io/github/figrov/tictactoe/presentation/CampaignUiState.kt`
+- `app/src/main/java/io/github/figrov/tictactoe/presentation/CampaignViewModel.kt`
+
+Dead code аудит пройден: все новые методы и параметры реально вызываются из CampaignViewModel/CampaignScreen.
+
+## Фактический лог CI (Exit code: 1)
 ```
+> Task :app:testDebugUnitTest
+
+Feat14CampaignViewModelTest > re-occupying the consumed preset slot keeps history mirrored with the board() FAILED
+    org.opentest4j.AssertionFailedError at Feat14CampaignViewModelTest.kt:811
+
 383 tests completed, 1 failed
 
+> Task :app:testDebugUnitTest FAILED
+
+30 actionable tasks: 1 executed, 29 up-to-date
 FAILURE: Build failed with an exception.
 
 * What went wrong:
@@ -15,17 +37,15 @@ Execution failed for task ':app:testDebugUnitTest'.
 * Try:
 > Run with --scan to get full insights.
 
-BUILD FAILED in 4m 8s
+BUILD FAILED in 1m 33s
 ```
 
-**Критический баг QA-14-03:** тест `re-occupying the consumed preset slot keeps history mirrored with the board` FAILED
+## Анализ сбоя
+Баг QA-14-03 всё ещё присутствует: тест `re-occupying the consumed preset slot keeps history mirrored with the board()` на строке 811 проваливается.
 
-**Анализ дефекта:**
-- Проблема в `CampaignViewModel.commitMove` (строки 851-868): условие `history.indexOf(removed)` не работает корректно
-- При повторном занятии поглощённого слота пресета форы (X@4) движок даёт слоту приоритет FIFO
-- Запись X@4 остаётся в истории: `xMoves=[5,7,4,0]` против доски `X={5,7,0}`
-- Нарушен инвариант «запись истории ↔ фигура на доска» (AC-GIFT-11)
+Проблема: при повторном занятии поглощённого слота пресета форы движок даёт слоту приоритет FIFO, условие фикса `removed == GiftRules.headStartCenterIndex(board.size) && current.giftHeadStartApplied` не срабатывает → запись исчезнувшей фигуры остаётся в истории, нарушая инвариант «запись истории ↔ фигура на доска».
 
-**Dead code аудит:** пройден — все изменения в `domain/engine/`, `domain/gift/`, `presentation/` реально вызываются
+## Решение
+Сборка упала, упал тест, дефект в коде подтверждён. Статус устанавливаю `BUILD_FAILED`, возвращаю задачу Петровичу для окончательного фикса.
 
-**Решение:** статус `BUILD_FAILED`, возврат Петровичу для исправления QA-14-03.
+Следующий шаг: Петрович должен исправить логику обработки повторного занятия слота пресета в `CampaignViewModel.commitMove`.
