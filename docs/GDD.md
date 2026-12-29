@@ -25,7 +25,8 @@
 | `FEAT-10-FIX` | Финальные правки перед релизом: скриншоты, регресс FEAT-10, UI/UX-аудит, релиз-гигиена | `docs/SPEC_feat10_hotfix_polish.md` §8 | `[Done]` |
 | `FEAT-11` | Store Release Prep & AI Hardening (пакет `io.github.figrov.tictactoe`, версия в UI, подпись/R8/AAB, BotEngine L3–L7, пасхалка «1—пауза—5—пауза—7») | `docs/SPEC_feat11_store_release.md` | `[Done]` |
 | `FEAT-12` | Release Polish v2 (Пасхалка, Выравнивание тропы, Просмотр доски при поражении, Эволюция домика) | `docs/SPEC_feat12_polish_v2.md` | `[Done]` |
-| `FEAT-13` | Баланс Vanishing 5×5/9×9 (L4: 4/5, L6: 5/6), Гроссмейстерский ИИ L4/L6/L7 (<300 мс), Карьерная лестница НИИ (вместо домика), Зум Гомоку, Полировка Loss/Draw-диалогов | `docs/SPEC_feat13_career_and_ai.md` | `[In Progress]` |
+| `FEAT-13` | Баланс Vanishing 5×5/9×9 (L4: 4/5, L6: 5/6), Гроссмейстерский ИИ L4/L6/L7 (<300 мс), Карьерная лестница НИИ (вместо домика), Зум Гомоку, Полировка Loss/Draw-диалогов | `docs/SPEC_feat13_career_and_ai.md` | `[Done]` |
+| `FEAT-14` | Случайный подарок за рекламу (Rewarded Gift Box): кнопка-подарок на карте-саге, GiftOfferDialog, пул из 10 призов с весами, пассивные баффы, Undo/Подсказка, RewardedAdPlayer; честный рейтинг не затрагивается | `docs/SPEC_feat14_rewarded_gift_box.md` | `[In Progress]` |
 
 
 ## 3. UX-аудит

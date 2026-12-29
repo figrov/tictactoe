@@ -12,20 +12,20 @@
   },
   "agent": {
     "delivarable-man": {
-      "steps": 60
+      "steps": 30
     },
     "game-analyst": {
       "model": "cloudflare-workers-ai/@cf/google/gemma-4-26b-a4b-it",
-      "steps": 30
+      "steps": 15
     },
     "android-dev": {
       "steps": 60
     },
     "build-controller": {
-      "steps": 35
+      "steps": 30
     },
     "qa-engineer": {
-      "steps": 45
+      "steps": 40
     }
   }
 }

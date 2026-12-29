@@ -48,6 +48,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -111,6 +112,7 @@ import io.github.figrov.tictactoe.domain.model.LevelType
 import io.github.figrov.tictactoe.domain.model.Player
 import io.github.figrov.tictactoe.presentation.CampaignUiState
 import io.github.figrov.tictactoe.presentation.CampaignViewModel
+import io.github.figrov.tictactoe.presentation.GiftAdUiState
 import io.github.figrov.tictactoe.presentation.UiIntent
 import io.github.figrov.tictactoe.presentation.GameScreen
 import kotlinx.coroutines.delay
@@ -179,6 +181,12 @@ fun CampaignContent(
             if (state.showNameDialog) {
                 PlayerNameDialog(onIntent = onIntent)
             }
+            // FEAT-14 (SPEC §9): диалог предложения подарка — поверх ЛЮБОГО экрана
+            // (кнопка живёт на карте; диалог переживает поворот/restart, приз зафиксирован).
+            // Скрим 0xB8000000 реально блокирует клики (паттерн FEAT-06 AC-B1)
+            if (state.giftDialogOpen) {
+                GiftOfferDialog(state = state, onIntent = onIntent)
+            }
         }
     }
 }
@@ -190,6 +198,16 @@ fun CampaignMapScreen(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+
+    // FEAT-14 (SPEC §4.3): тик цикла подарков раз в секунду, пока карта в композиции
+    // (паттерн TimerTick FEAT-08). Не персистится; при уходе с карты корутина отменяется.
+    // Переходы фаз (IDLE→ACTIVE→IDLE) обрабатывает GiftEngine.tick в ViewModel.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000L)
+            onIntent(UiIntent.GiftTimerTick)
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (isLandscape) {
@@ -376,7 +394,308 @@ Column(
                 }
             }
         }
+
+        // FEAT-14 (SPEC §8.1/§8.2): кнопка-подарок в безопасной боковой зоне.
+        // Portrait — правый край (CenterEnd, end = 12.dp): узлы тропицы S-образной цепочки
+        // занимают x ≈ [0.17..0.68]·W, кнопка x ∈ [0.835·W, W−12dp] — зазор ≥ 40.dp;
+        // верхний HUD (< 0.10·H) и зона «Играть»+бейдж версии (> 0.85·H) не перекрываются.
+        // Landscape — левый край (CenterStart, start = 12.dp): узлы x ≥ 0.35·W,
+        // правая колонка 176.dp («Играть»/game-over) НЕ тронута.
+        // ОТРИСОВЫВАЕТСЯ только при giftOfferActive (в IDLE карта чистая — без серых
+        // заглушек и «молчаливых» таймеров, anti-ui-slop). Декоративных оверлеев поверх
+        // кнопки нет — клики не блокируются.
+        if (state.giftOfferActive) {
+            GiftBoxButton(
+                onClick = { onIntent(UiIntent.ShowGiftOffer) },
+                modifier = Modifier
+                    .align(if (isLandscape) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(
+                        if (isLandscape) PaddingValues(start = 12.dp)
+                        else PaddingValues(end = 12.dp)
+                    )
+            )
+        }
     }
+}
+
+/**
+ * FEAT-14 (SPEC §8.2): кнопка-подарок 56×56.dp — радиус 16.dp, подложка 0xCC101820
+ * (тон HUD-карты), рамка #FFD700 2.dp, иконка [ic_gift_box] 32.dp по центру.
+ * Лёгкая пульсация: alpha 0.65..1.0 + scale 1.00..1.06 (tween 900, Reverse, InfiniteRepeatable).
+ * Paparazzi-friendly: initialValue = ЦЕЛЕВАЯ видимость (alpha 1.0, scale 1.0) — первый кадр
+ * уже полностью видим, анимация НЕ стартует с 0 (compose-game-feel §3 / SPEC §15.2).
+ * Scale-on-press 0.96 + VIRTUAL_KEY-хаптик (паттерн проекта). Хит-зона 56.dp ≥ 48.dp.
+ */
+@Composable
+private fun GiftBoxButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        label = "gift_btn_press_scale"
+    )
+    val infiniteTransition = rememberInfiniteTransition(label = "gift_btn_pulse")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 0.65f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "gift_btn_pulse_alpha"
+    )
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "gift_btn_pulse_scale"
+    )
+    Box(
+        modifier = modifier
+            .size(56.dp)
+            .graphicsLayer {
+                scaleX = pressScale * pulseScale
+                scaleY = pressScale * pulseScale
+                alpha = pulseAlpha
+            }
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xCC101820))
+            .border(2.dp, TrophyGold, RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    onClick()
+                }
+            )
+            .semantics { contentDescription = "Подарок за рекламу — доступен" }
+            .testTag(UiTags.BTN_GIFT_BOX),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(id = io.github.figrov.tictactoe.R.drawable.ic_gift_box),
+            contentDescription = null,
+            modifier = Modifier.size(32.dp)
+        )
+    }
+}
+
+/**
+ * FEAT-14 (SPEC §9): диалог предложения подарка — три состояния (OFFER/LOADING/SUCCESS),
+ * без «молчаливых» (anti-ui-slop). Оверлей по паттерну FEAT-06 (AC-B1): скрим 0xB8000000
+ * с clickable(indication = null) РЕАЛЬНО блокирует клики под модалкой; карточка строго
+ * по центру (contentAlignment = Center, Portrait и Landscape). Карточка: widthIn(max = 360.dp),
+ * fillMaxWidth(0.88f), радиус 20.dp, фон 0xF2101820, рамка #FFD700 (alpha 0.8) 1.5.dp,
+ * padding 20.dp + системные отступы в расчёте доступной высоты.
+ * «✕» 48×48 БЕЗ testTag (урок FEAT-12: два узла с одним тегом = AmbiguousModifierException).
+ */
+@Composable
+fun GiftOfferDialog(
+    state: CampaignUiState,
+    onIntent: (UiIntent) -> Unit
+) {
+    val view = LocalView.current
+    val scrimInteraction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xB8000000))
+            .clickable(
+                interactionSource = scrimInteraction,
+                indication = null,
+                enabled = true
+            ) {},
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth(0.88f)
+                .widthIn(max = 360.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .testTag(UiTags.DIALOG_GIFT_OFFER),
+            colors = CardDefaults.cardColors(containerColor = Color(0xF2101820)),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.5.dp, TrophyGold.copy(alpha = 0.8f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                when (state.giftAdState) {
+                    GiftAdUiState.OFFER -> GiftOfferDialogContent(state, onIntent, view)
+                    GiftAdUiState.LOADING -> {
+                        // SPEC §9.2.2: явное состояние загрузки — кнопки скрыты,
+                        // повторный тап игнорируется на стороне ViewModel (adState guard)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(40.dp),
+                            color = AccentYellow,
+                            trackColor = Color(0xFF2C3E50),
+                            strokeWidth = 4.dp
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Загрузка рекламы…",
+                            color = SecondaryText,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    GiftAdUiState.SUCCESS -> {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Image(
+                            painter = painterResource(id = io.github.figrov.tictactoe.R.drawable.ic_gift_box),
+                            contentDescription = "Подарок получен",
+                            modifier = Modifier.size(72.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Подарок получен!",
+                            color = Color.White,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = state.giftSuccessTitle.orEmpty(),
+                            color = TrophyGold,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(20.dp))
+                        // SPEC §9.2.3 / anti-ui-slop: единственный ЯВНЫЙ способ закрытия
+                        // плашки успеха — «Отлично!» (BTN_GIFT_OK), без скрытых жестов
+                        PressableButton(
+                            text = "Отлично!",
+                            onClick = { onIntent(UiIntent.CloseGiftSuccess) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag(UiTags.BTN_GIFT_OK),
+                            containerColor = AccentYellow,
+                            contentColor = BgDark
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * FEAT-14 (SPEC §9.2.1): содержимое диалога в состоянии OFFER — иконка 72.dp на тёмной
+ * подложке, заголовок, название приза (#FFD700) и описание (#CFD8DC) ЗАФИКСИРОВАНного
+ * приза (русский текст из SPEC §3.1), Primary CTA «Смотреть рекламу» (#FEE715/#101820,
+ * ≥ 56.dp, иконка видео ic_ad_play 24.dp слева от текста) и Secondary «Позже»
+ * (outlined, рамка #CFD8DC, ≥ 48.dp) + «✕» 48×48 без тега.
+ */
+@Composable
+private fun GiftOfferDialogContent(
+    state: CampaignUiState,
+    onIntent: (UiIntent) -> Unit,
+    view: android.view.View
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0x33FFFFFF))
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() }
+                ) {
+                    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    onIntent(UiIntent.DeclineGiftOffer)
+                }
+                .semantics { contentDescription = "Закрыть" },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "✕",
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+    Spacer(modifier = Modifier.height(4.dp))
+    // Иконка приза на тёмной подложке (контраст к фону карточки 0xF2101820)
+    Box(
+        modifier = Modifier
+            .size(96.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xCC101820))
+            .border(1.dp, TrophyGold.copy(alpha = 0.4f), RoundedCornerShape(20.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(id = io.github.figrov.tictactoe.R.drawable.ic_gift_box),
+            contentDescription = null,
+            modifier = Modifier.size(72.dp)
+        )
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+    Text(
+        text = "Подарок от Института",
+        color = Color.White,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.ExtraBold,
+        textAlign = TextAlign.Center
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    Text(
+        text = state.giftOfferTitle.orEmpty(),
+        color = TrophyGold,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.ExtraBold,
+        textAlign = TextAlign.Center
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = state.giftOfferDescription.orEmpty(),
+        color = SecondaryText,
+        fontSize = 14.sp,
+        textAlign = TextAlign.Center
+    )
+    Spacer(modifier = Modifier.height(16.dp))
+    // Primary CTA — «Смотреть рекламу»: fillMaxWidth, ≥ 56.dp, #FEE715/#101820,
+    // иконка видео ic_ad_play 24.dp слева от текста, радиус 14.dp, scale-on-press 0.96
+    PressableButton(
+        text = "Смотреть рекламу",
+        onClick = { onIntent(UiIntent.WatchGiftAd) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .testTag(UiTags.BTN_WATCH_AD),
+        containerColor = AccentYellow,
+        contentColor = BgDark,
+        fontSize = 16.sp,
+        leadingIconRes = io.github.figrov.tictactoe.R.drawable.ic_ad_play
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    PressableOutlinedButton(
+        text = "Позже",
+        onClick = { onIntent(UiIntent.DeclineGiftOffer) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag(UiTags.BTN_DECLINE_GIFT),
+        color = SecondaryText
+    )
 }
 
 /**
@@ -918,7 +1237,10 @@ fun GameBoardSection(
             val hudHeight = 76.dp
             val statusHeight = 44.dp
             val controlsHeight = 76.dp
-            val reservedVertical = hudHeight + statusHeight + controlsHeight
+            // FEAT-14 (SPEC §10.2): резерв под кнопку тактического инструмента,
+            // когда она применима (иначе доска не «съезжает» при появлении кнопки)
+            val giftToolReserved = if (state.giftActionLabel != null) 56.dp else 0.dp
+            val reservedVertical = hudHeight + statusHeight + controlsHeight + giftToolReserved
 
             if (isLandscape) {
                 // AC-F2 (FEAT-06-FIX): двухколоночный макет — слева квадратное поле на всю доступную
@@ -954,6 +1276,12 @@ fun GameBoardSection(
                         GameHudCard(state, onIntent, compact = true)
                         Spacer(modifier = Modifier.height(12.dp))
                         GameStatusBlock(state)
+                        // FEAT-14 (SPEC §10.2): тактический инструмент — в правой колонке,
+                        // рисуется только когда применим (giftActionLabel != null)
+                        if (state.giftActionLabel != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            GiftToolActionButton(state = state, onIntent = onIntent)
+                        }
                         if (state.boardSide >= PAN_MIN_SIDE) {
                             Spacer(modifier = Modifier.height(8.dp))
                             GomokuZoomControls(state = state, boardSquare = boardSquare, onIntent = onIntent)
@@ -1029,6 +1357,12 @@ fun GameBoardSection(
                         GomokuZoomControls(state = state, boardSquare = boardSquare, onIntent = onIntent)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
+                    // FEAT-14 (SPEC §10.2): тактический инструмент — под доской рядом
+                    // с «К карте»; рисуется только когда применим (anti-ui-slop)
+                    if (state.giftActionLabel != null) {
+                        GiftToolActionButton(state = state, onIntent = onIntent)
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                     if (!state.isGameOver) {
                         ToMapButton(onIntent)
                     } else if (state.isLossDialogDismissed) {
@@ -1100,7 +1434,9 @@ fun GameBoardSection(
                                 livesRemaining = state.campaignState.lives,
                                 // FEAT-08: сломанный деревянный кубок + текущий рейтинг + фраза Tier 1–2
                                 totalScore = state.rating.totalScore,
-                                quote = state.lossQuote
+                                quote = state.lossQuote,
+                                // FEAT-14 (SPEC §7.3): щит сберёг жизнь — нейтральная плашка
+                                shieldSavedLife = state.shieldSavedLife
                             )
                         }
                     }
@@ -1131,58 +1467,100 @@ private fun GameHudCard(
         colors = CardDefaults.cardColors(containerColor = Color(0xCC101820)),
         shape = RoundedCornerShape(16.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
-                    painter = painterResource(id = io.github.figrov.tictactoe.R.drawable.heart),
-                    contentDescription = "Жизни",
-                    modifier = Modifier.size(24.dp)
-                )
-                Text(
-                    text = state.heartsCount,
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.testTag(UiTags.HEARTS_COUNT)
-                )
-                val livesBadge = state.livesLostBadge
-                if (livesBadge != null) {
-                    Text(
-                        text = livesBadge,
-                        color = WinRed,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.testTag(UiTags.LIVES_LOST_BADGE)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = io.github.figrov.tictactoe.R.drawable.heart),
+                        contentDescription = "Жизни",
+                        modifier = Modifier.size(24.dp)
                     )
+                    Text(
+                        text = state.heartsCount,
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag(UiTags.HEARTS_COUNT)
+                    )
+                    val livesBadge = state.livesLostBadge
+                    if (livesBadge != null) {
+                        Text(
+                            text = livesBadge,
+                            color = WinRed,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag(UiTags.LIVES_LOST_BADGE)
+                        )
+                    }
+                }
+                // FEAT-10 (SPEC §5.1): levelInfoText — weight(1f): забирает остаток ширины,
+                // maxLines=1 + Ellipsis; правые элементы (звук) никогда не выталкиваются
+                Text(
+                    text = if (compact) state.levelInfoShortText else state.levelInfoText,
+                    color = SecondaryText,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(UiTags.HUD_LEVEL_INFO)
+                )
+                // FEAT-09 (SPEC §7.3) + FEAT-10 (SPEC §5.1): тумблер звука в игровом HUD — requiredSize 48.dp
+                SoundToggleHudButton(
+                    soundEnabled = state.soundEnabled,
+                    onClick = { onIntent(UiIntent.ToggleSound) }
+                )
+            }
+            // FEAT-14 (SPEC §10.1): чипы активных баффов под информацией об уровне.
+            // Пустой список → контейнер НЕ рисуется вовсе (анти-«молчаливых» заглушек).
+            // Тег ACTIVE_BUFF_BADGE — на контейнере Row (ЕДИНСТВЕННЫЙ узел; чипы без тегов —
+            // урок FEAT-12 про AmbiguousModifierException). contentDescription перечисляет
+            // баффы для TalkBack (ui-ux-pro-max §3).
+            val buffChips = state.activeBuffChips
+            if (buffChips.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                        .semantics {
+                            contentDescription = "Активные баффы: " + buffChips.joinToString(", ")
+                        }
+                        .testTag(UiTags.ACTIVE_BUFF_BADGE),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    buffChips.forEach { chip ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xCC101820))
+                                .border(
+                                    1.dp,
+                                    TrophyGold.copy(alpha = 0.6f),
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = chip,
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
-            // FEAT-10 (SPEC §5.1): levelInfoText — weight(1f): забирает остаток ширины,
-            // maxLines=1 + Ellipsis; правые элементы (звук) никогда не выталкиваются
-            Text(
-                text = if (compact) state.levelInfoShortText else state.levelInfoText,
-                color = SecondaryText,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag(UiTags.HUD_LEVEL_INFO)
-            )
-            // FEAT-09 (SPEC §7.3) + FEAT-10 (SPEC §5.1): тумблер звука в игровом HUD — requiredSize 48.dp
-            SoundToggleHudButton(
-                soundEnabled = state.soundEnabled,
-                onClick = { onIntent(UiIntent.ToggleSound) }
-            )
         }
     }
 }
@@ -1266,6 +1644,95 @@ private fun ToMapButton(onIntent: (UiIntent) -> Unit) {
             .testTag(UiTags.BTN_TO_MAP), // AC-G6 (FEAT-06-FIX): тег только через параметр, единая точка — UiTags.BTN_TO_MAP
         color = AccentYellow
     )
+}
+
+/**
+ * FEAT-14 (SPEC §10.2): ЕДИНСТВЕННАЯ кнопка тактического инструмента (BTN_USE_GIFT_ACTION) —
+ * приоритет «Отмена хода» → «Подсказка». Рисуется ТОЛЬКО когда кнопка применима
+ * ([CampaignUiState.giftActionLabel] != null): никаких серых «молчаливых» блокировок
+ * (anti-ui-slop); заряд виден в счётчике «×N». Стиль: высота ≥ 48.dp, фон 0xCC101820,
+ * рамка 1.5.dp #4FC3F7, текст белый 13.sp Bold + счётчик 11.sp #CFD8DC. При обоих зарядах
+ * рядом — инфор-чип «Подсказка ×N» (БЕЗ тега, только информация).
+ */
+@Composable
+private fun GiftToolActionButton(
+    state: CampaignUiState,
+    onIntent: (UiIntent) -> Unit
+) {
+    val label = state.giftActionLabel ?: return
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(targetValue = if (pressed) 0.96f else 1f, label = "gift_tool_scale")
+    // Счётчик зарядов ПРИОРИТЕТНОГО действия: «Отмена» → undoCharges, «Подсказка» → hintCharges
+    val charges = if (state.canUseUndo) state.undoCharges else state.hintCharges
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xCC101820))
+                .border(1.5.dp, AccentBlue, RoundedCornerShape(14.dp))
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        if (state.canUseUndo) {
+                            onIntent(UiIntent.UseGiftUndo)
+                        } else {
+                            onIntent(UiIntent.UseGiftHint)
+                        }
+                    }
+                )
+                .semantics {
+                    contentDescription = "$label — зарядов: $charges"
+                }
+                .testTag(UiTags.BTN_USE_GIFT_ACTION),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = label,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "×$charges",
+                    color = SecondaryText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        // Инфор-чип при ОБОИХ зарядах — «Подсказка ×N», БЕЗ testTag (только информация)
+        if (state.canUseUndo && state.hintCharges > 0) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xCC101820))
+                    .border(1.dp, AccentBlue.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "Подсказка ×${state.hintCharges}",
+                    color = SecondaryText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -1378,6 +1845,8 @@ private fun GameBoardArea(
             onCellClick = { onIntent(UiIntent.CellClicked(it)) },
             vanishingOldestFigureIndex = state.vanishingOldestFigureIndex,
             vanishFlashCellIndex = state.vanishFlashCellIndex,
+            // FEAT-14 (SPEC §10.3): подсветка клетки-подсказки гроссмейстера
+            hintCellIndex = state.hintCellIndex,
             modifier = Modifier.size(boardSquare)
         )
         return
@@ -1448,6 +1917,8 @@ private fun GameBoardArea(
                 onCellClick = { onIntent(UiIntent.CellClicked(it)) },
                 vanishingOldestFigureIndex = state.vanishingOldestFigureIndex,
                 vanishFlashCellIndex = state.vanishFlashCellIndex,
+                // FEAT-14 (SPEC §10.3): подсветка клетки-подсказки гроссмейстера
+                hintCellIndex = state.hintCellIndex,
                 modifier = Modifier.size(contentSize)
             )
         }
@@ -1464,6 +1935,8 @@ fun BoardGrid(
     vanishingOldestFigureIndex: Int? = null,
     // AC-F5 (FEAT-06-FIX): клетка-вспышка, с которой только что исчезла фигура
     vanishFlashCellIndex: Int? = null,
+    // FEAT-14 (SPEC §10.3): клетка-подсказка гроссмейстера (золотое кольцо поверх ПУСТОЙ клетки)
+    hintCellIndex: Int? = null,
     // AC-F1 (FEAT-06-FIX): явный размер от вызывающей стороны (BoxWithConstraints),
     // вместо привязки доски только к fillMaxWidth()
     modifier: Modifier = Modifier
@@ -1502,7 +1975,11 @@ fun BoardGrid(
                             padding = cellPadding,
                             radius = cellRadius,
                             isVanishingCandidate = (index == vanishingOldestFigureIndex),
-                            isVanishFlash = (index == vanishFlashCellIndex)
+                            isVanishFlash = (index == vanishFlashCellIndex),
+                            // FEAT-14 (SPEC §10.3): подсказка рисуется ТОЛЬКО на пустой клетке —
+                            // золотое кольцо не спорит с фигурами X/O
+                            isHintCell = (index == hintCellIndex &&
+                                board.getOrElse(index) { CellState.EMPTY } == CellState.EMPTY)
                         )
                     }
                 }
@@ -1529,7 +2006,9 @@ fun BoardCell(
     radius: Dp = 12.dp,
     isVanishingCandidate: Boolean = false,
     // AC-F5 (FEAT-06-FIX): клетка, с которой только что исчезла фигура (fade-out 300 мс)
-    isVanishFlash: Boolean = false
+    isVanishFlash: Boolean = false,
+    // FEAT-14 (SPEC §10.3): клетка-подсказка гроссмейстера (пустая клетка с золотым кольцом)
+    isHintCell: Boolean = false
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
@@ -1650,6 +2129,29 @@ fun BoardCell(
                     )
             )
         }
+        // FEAT-14 (SPEC §10.3): подсказка гроссмейстера — декоративное пульсирующее
+        // золотое кольцо #FEE715 3.dp (alpha 1.0..0.5, tween 500, Reverse). Первый кадр —
+        // полная видимость (Paparazzi-friendly, анимация НЕ стартует с 0). Canvas БЕЗ
+        // pointerInput — клики по клетке НЕ блокируются (паттерн vanishingOldestFigureIndex)
+        if (isHintCell && cellState == CellState.EMPTY) {
+            val hintPulse = rememberInfiniteTransition(label = "hint_pulse")
+            val hintAlpha by hintPulse.animateFloat(
+                initialValue = 1.0f,
+                targetValue = 0.5f,
+                animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
+                label = "hint_pulse_alpha"
+            )
+            val hintStrokePx = with(density) { 3.dp.toPx() }
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawRoundRect(
+                    color = AccentYellow.copy(alpha = hintAlpha),
+                    topLeft = Offset(hintStrokePx / 2f, hintStrokePx / 2f),
+                    size = Size(size.width - hintStrokePx, size.height - hintStrokePx),
+                    cornerRadius = CornerRadius(radiusPx),
+                    style = Stroke(width = hintStrokePx)
+                )
+            }
+        }
     }
 }
 
@@ -1687,7 +2189,10 @@ fun PressableButton(
     // FEAT-09 (SPEC §5): нулевой внутренний паддинг и крупный шрифт — символы «−»/«+»
     // зума Гомоку не обрезаются. Дефолт Unspecified сохраняет прежнее поведение всех кнопок.
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
-    fontSize: TextUnit = TextUnit.Unspecified
+    fontSize: TextUnit = TextUnit.Unspecified,
+    // FEAT-14 (SPEC §9.2.1): опциональная иконка слева от текста (Primary CTA «Смотреть
+    // рекламу» + ic_ad_play 24.dp). Дефолт null — поведение всех существующих кнопок НЕ меняется.
+    leadingIconRes: Int? = null
 ) {
     val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -1706,7 +2211,21 @@ fun PressableButton(
         contentPadding = contentPadding,
         colors = ButtonDefaults.buttonColors(containerColor = containerColor, contentColor = contentColor)
     ) {
-        Text(text, fontWeight = FontWeight.Bold, fontSize = fontSize)
+        if (leadingIconRes != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = leadingIconRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp)
+                )
+                Text(text, fontWeight = FontWeight.Bold, fontSize = fontSize)
+            }
+        } else {
+            Text(text, fontWeight = FontWeight.Bold, fontSize = fontSize)
+        }
     }
 }
 
@@ -1798,7 +2317,11 @@ fun LossDialog(
     livesRemaining: Int = 0,
     // FEAT-08 (SPEC §4.2): текущий рейтинг + едкая фраза Tier 1–2 под иконкой поражения
     totalScore: Int = 0,
-    quote: String? = null
+    quote: String? = null,
+    // FEAT-14 (SPEC §7.3/AC-GIFT-07): щит сберёг жизнь в этой партии —
+    // нейтральная плашка «Щит сберёг жизнь — жизнь не снята!» (БЕЗ testTag,
+    // по образцу draw_neutral_plate); текст поражения не обещает «−1 жизнь»
+    shieldSavedLife: Boolean = false
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
@@ -1883,8 +2406,11 @@ fun LossDialog(
             Spacer(modifier = Modifier.height(if (campaignOver) spacerBase * 2 else spacerBase))
             Text(
                 // FEAT-13 (SPEC §T6.1): при lives == 0 — «Игра провалена» (было «Кампания провалена»)
+                // FEAT-14 (SPEC §7.3): при сгоревшем щите жизнь НЕ снята — текст не обещает «−1 жизнь»
                 text = if (campaignOver) {
                     "Игра провалена"
+                } else if (shieldSavedLife) {
+                    "Поражение!\nОсталось жизней: $livesRemaining"
                 } else {
                     "Поражение! Потеряна 1 жизнь (-1 ❤️)\nОсталось жизней: $livesRemaining"
                 },
@@ -1909,6 +2435,33 @@ fun LossDialog(
                     fontStyle = FontStyle.Italic,
                     textAlign = TextAlign.Center
                 )
+            }
+            // FEAT-14 (SPEC §7.3/AC-GIFT-07): нейтральная плашка «щит сберёг жизнь» —
+            // по образцу draw_neutral_plate (Surface + CardDark + радиус 12.dp, БЕЗ testTag).
+            // Золотая рамка #FFD700 alpha 0.6 — визуальная связь с палитрой FEAT-14
+            if (shieldSavedLife && !campaignOver) {
+                Spacer(modifier = Modifier.height(if (isLandscape) 4.dp else 8.dp))
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    color = CardDark,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, TrophyGold.copy(alpha = 0.6f))
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Щит сберёг жизнь — жизнь не снята!",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
             // FEAT-12 (AC-POLISH-02): «Посмотреть поле» под цитатой — при lives > 0;
             // при lives == 0 не показывается (AC-POLISH-02c: только «На карту» и «✕»)

@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import io.github.figrov.tictactoe.data.AndroidSoundPlayer
+import io.github.figrov.tictactoe.data.SharedPreferencesGiftPrefs
 import io.github.figrov.tictactoe.data.SharedPreferencesRatingStorage
 import io.github.figrov.tictactoe.data.SharedPreferencesSoundPreferences
 import io.github.figrov.tictactoe.presentation.CampaignViewModel
@@ -30,6 +31,14 @@ class MainActivity : ComponentActivity() {
         CampaignViewModel.soundPlayerProvider = { AndroidSoundPlayer() }
         CampaignViewModel.soundPreferencesProvider = {
             SharedPreferencesSoundPreferences(applicationContext)
+        }
+        // FEAT-14 (SPEC §6.2): персистентность подарков через SharedPreferences (campaign_gift_prefs) —
+        // кулдаун/окно/баффы/заряды переживают полный перезапуск; кулдаун НЕ сбрасывается
+        // (timestamps абсолютные). adPlayerProvider НЕ прописываем — дефолт VM
+        // (SimulatedRewardedAdPlayer с гарантированным REWARD_EARNED) достаточен до
+        // появления реального SDK в data/ads/.
+        CampaignViewModel.giftPrefsProvider = {
+            SharedPreferencesGiftPrefs(applicationContext)
         }
         setContent {
             // FEAT-11 S3 (AC-REL-03): тёмная тема на всё приложение — все диалоги

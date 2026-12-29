@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    FEAT-14 (SPEC §11.2): кнопка-подарок «Rewarded Gift Box» — красная коробка
+    с золотой лентой и бантом, контрастная обводка #101820.
+    Точная геометрия из SPEC: viewport 48x48, все пути со stroke #101820.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- Тело коробки: скруглённый прямоугольник (10,20)-(38,40), радиус 2 -->
+    <path
+        android:fillColor="#E53935"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M12,20 L36,20 Q38,20 38,22 L38,38 Q38,40 36,40 L12,40 Q10,40 10,38 L10,22 Q10,20 12,20 Z" />
+
+    <!-- Крышка: прямоугольник (7,13)-(41,21), радиус 1.5 -->
+    <path
+        android:fillColor="#C62828"
+        android:strokeColor="#101820"
+        android:strokeWidth="2"
+        android:pathData="M8.5,13 L39.5,13 Q41,13 41,14.5 L41,19.5 Q41,21 39.5,21 L8.5,21 Q7,21 7,19.5 L7,14.5 Q7,13 8.5,13 Z" />
+
+    <!-- Блик на крышке: (9,15)-(19,17), #FF8A80 alpha 0.6 -->
+    <path
+        android:fillColor="#FF8A80"
+        android:fillAlpha="0.6"
+        android:pathData="M9,15 L19,15 L19,17 L9,17 Z" />
+
+    <!-- Вертикальная лента: (21,13)-(27,40), stroke 1.5 -->
+    <path
+        android:fillColor="#FFD700"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M21,13 L27,13 L27,40 L21,40 Z" />
+
+    <!-- Бант: левый лепесток-эллипс, центр (16.5,9), rx 5.5 / ry 4 -->
+    <path
+        android:fillColor="#FFD700"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M11,9 A5.5,4 0 1,0 22,9 A5.5,4 0 1,0 11,9 Z" />
+
+    <!-- Бант: правый лепесток-эллипс, центр (31.5,9), rx 5.5 / ry 4 -->
+    <path
+        android:fillColor="#FFD700"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M26,9 A5.5,4 0 1,0 37,9 A5.5,4 0 1,0 26,9 Z" />
+
+    <!-- Узел банта: круг центр (24,11) r 3, #FFF176 -->
+    <path
+        android:fillColor="#FFF176"
+        android:strokeColor="#101820"
+        android:strokeWidth="1.5"
+        android:pathData="M21,11 A3,3 0 1,0 27,11 A3,3 0 1,0 21,11 Z" />
+
+    <!-- Блик на теле: (12,23)-(16,27), #FFFFFF alpha 0.25 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.25"
+        android:pathData="M12,23 L16,23 L16,27 L12,27 Z" />
+</vector>

@@ -114,4 +114,14 @@ object UiTags {
     // константы и значения переименовывать запрещено (анти-слом контракт Кузьмича/CI).
     const val RATING_CAREER = "rating_career"
     const val DRAW_NEUTRAL_PLATE = "draw_neutral_plate"
+
+    // FEAT-14 (SPEC §12): «Rewarded Gift Box» — ТОЛЬКО дополнение справочника.
+    // Существующие константы и значения НЕ переименованы (анти-слом контракт Кузьмича/CI).
+    const val BTN_GIFT_BOX = "btn_gift_box"
+    const val DIALOG_GIFT_OFFER = "dialog_gift_offer"
+    const val BTN_WATCH_AD = "btn_watch_ad"
+    const val BTN_DECLINE_GIFT = "btn_decline_gift"
+    const val ACTIVE_BUFF_BADGE = "active_buff_badge"
+    const val BTN_USE_GIFT_ACTION = "btn_use_gift_action"
+    const val BTN_GIFT_OK = "btn_gift_ok"
 }
