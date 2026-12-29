@@ -1,41 +1,33 @@
-# Технический контроль FEAT-14 (раунд 4)
+# Бондарев review: QA-14-02/03 не исправлены
 
-Я контролёр сборки Бондарев. Провёл технический контроль после фиксов Петровича QA-14-02/03.
+Я контролёр сборки Бондарев. Провёл техконтроль после фиксов Петровича по QA-14-02/03.
 
-## Анализ изменений
-
-**Git diff --stat:** 3 изменённых файла
-- CampaignUiState.kt: +2 поля (lastEvictedX, lastEvictedO)
-- CampaignViewModel.kt: +20 строк (сохранение/восстановление новых полей через SavedStateHandle)
-- STATE.md: +6 строк (история раундов)
-
-**Dead code аудит:** пройден. Новые поля реально используются в фиксах QA-14-02/03 для отслеживания последних исчезнувших фигур.
-
-## CI-сборка
-
-**Команда:** `./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain`
-
-**Результат:** `BUILD SUCCESSFUL in 6m 7s`, 90 actionable tasks: 44 executed / 1 from cache / 45 up-to-date
-
-**Фактический лог CI (Exit code: 0):**
+## Фактический лог CI (Exit code: 1)
 ```
-BUILD SUCCESSFUL in 6m 7s
-90 actionable tasks: 44 executed / 1 from cache / 45 up-to-date
+383 tests completed, 2 failed
 ```
 
-**Тесты:** 383/383 passed (0 failed, 0 errors, 53 test classes)
+## Dead Code & Wiring Audit
+Проверил `git diff` по ключевым файлам:
+- `CampaignEngine.kt`: +1 комментарий (фильтрация истории по текущему состоянию доски)
+- `GiftRules.kt`: -2 строки, +2 комментария (replay без учета FIFO)
+- `CampaignUiState.kt`: +2 поля `lastEvictedX/lastEvictedO` для отслеживания исчезнувших фигур
+- `CampaignViewModel.kt`: +18 строк (сохранение/восстановление `lastEvictedX/lastEvictedO`, сброс при старте уровня, обновление в `commitMove`)
 
-**APK:** tictactoe-1.0.366-release.apk (2,35 MB) успешно собран
+Dead code пройден — все новые поля и методы реально используются в CampaignViewModel/CampaignScreen.
 
-## Проверка требований
+## Результат CI-сборки
+**Статус сборки: [FAILED]**
 
-- ✅ Домен без Random.Default/System.currentTimeMillis()
-- ✅ RatingStats не тронут (AC-GIFT-06/07)
-- ✅ UI-рендер не затронут
-- ✅ Скриншоты feat14_ соответствуют SPEC
+### Ошибки тестов:
+1. `undo on VANISHING after FIFO eviction restores the vanished figure()` FAILED — QA-14-02 не исправлен: Undo на VANISHING после FIFO-исчезновения не восстанавливает фигуру, нарушен AC-GIFT-11
+2. `re-occupying the consumed preset slot keeps history mirrored with the board()` FAILED — QA-14-03 не исправлен: повторное занятие поглощённого слота пресета даёт рассинхрон истории с доской
 
-## Решение
+### Конкретика стектрейсов:
+- `Feat14CampaignViewModelTest > undo on VANISHING after FIFO eviction restores the vanished figure()` FAILED at line 735
+- `Feat14CampaignViewModelTest > re-occupying the consumed preset slot keeps history mirrored with the board()` FAILED at line 811
 
-Сборка APK и все тесты `testDebugUnitTest` 100% успешны. Статус переведён в `READY_FOR_QA` (следующий: Кузьмич).
+## Вердикт
+Сборка упала из-за 2 failed тестов. QA-14-02/03 не исправлены Петровичем — требуется доработка логики Undo и FIFO-обработки в `commitMove`.
 
-Отчёт отправлен в Git.
+**Действие:** перевод в статус `BUILD_FAILED`, возврат Петровичу для исправления дефектов.
