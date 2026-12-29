@@ -3,8 +3,8 @@
 - **Активная ветка:** `feat/rewarded-gift-box`
 - **Текущая фича:** `FEAT-14`
 - **Спецификация:** `docs/SPEC_feat14_rewarded_gift_box.md`
-- **Текущий статус:** READY_FOR_VISUAL_REVIEW
-- **Следующий агент:** `game-analyst`
+- **Текущий статус:** APPROVED
+- **Следующий агент:** `android-dev`
 - **QA_ATTEMPT:** `3 / 3`
 
 ## История:

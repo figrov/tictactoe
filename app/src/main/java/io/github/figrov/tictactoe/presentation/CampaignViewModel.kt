@@ -244,6 +244,8 @@ class CampaignViewModel(
             isBoardLocked = false,
             xMoves = emptyList(),
             oMoves = emptyList(),
+            xMovesFull = emptyList(),
+            oMovesFull = emptyList(),
             vanishFlashCellIndex = null,
             boardPanX = 0,
             boardPanY = 0,
@@ -295,6 +297,8 @@ class CampaignViewModel(
             difficulty = levelInfo.difficulty,
             xMoves = emptyList(),
             oMoves = emptyList(),
+            xMovesFull = emptyList(),
+            oMovesFull = emptyList(),
             vanishFlashCellIndex = null,
             boardPanX = 0,
             boardPanY = 0,
@@ -308,7 +312,10 @@ class CampaignViewModel(
             lossQuote = null,
             finalQuote = null,
             // FEAT-12 (AC-POLISH-02): запуск уровня — флаг «посмотреть поле» сбрасывается
-            isLossDialogDismissed = false
+            isLossDialogDismissed = false,
+            // QA-14-02/03: сброс lastEvictedX и lastEvictedO при запуске уровня
+            lastEvictedX = null,
+            lastEvictedO = null
         )
         // FEAT-14 (SPEC §7.3/AC-GIFT-17): уход на уровень — отмена активного предложения
         // (новый кулдаун) и применение баффов к этой партии
@@ -341,6 +348,8 @@ class CampaignViewModel(
             isBoardLocked = false,
             xMoves = emptyList(),
             oMoves = emptyList(),
+            xMovesFull = emptyList(),
+            oMovesFull = emptyList(),
             vanishFlashCellIndex = null,
             boardPanX = 0,
             boardPanY = 0,
@@ -398,7 +407,9 @@ class CampaignViewModel(
             giftHeadStartApplied = false,
             giftExtraFigureApplied = false,
             hintCellIndex = null,
-            shieldSavedLife = false
+            shieldSavedLife = false,
+            xMovesFull = emptyList(),
+            oMovesFull = emptyList()
         )
     }
 
@@ -419,6 +430,8 @@ class CampaignViewModel(
             difficulty = levelInfo.difficulty,
             xMoves = emptyList(),
             oMoves = emptyList(),
+            xMovesFull = emptyList(),
+            oMovesFull = emptyList(),
             vanishFlashCellIndex = null,
             boardPanX = 0,
             boardPanY = 0,
@@ -431,7 +444,8 @@ class CampaignViewModel(
             lossQuote = null,
             finalQuote = null,
             // FEAT-12 (AC-POLISH-02): выбор уровня на карте — флаг «посмотреть поле» сбрасывается
-            isLossDialogDismissed = false
+            isLossDialogDismissed = false,
+            
         )
         // FEAT-14 (SPEC §7.3/AC-GIFT-17): выбор уровня на карте — отмена предложения + баффы
         _uiState.value = applyGiftsAtGameStart(_uiState.value, levelInfo)
@@ -454,16 +468,18 @@ class CampaignViewModel(
         // Guard: проверка границ доски + занятая клетка
         if (index !in current.board.indices || current.board[index] != CellState.EMPTY) return
         
-        val engineResult = when (current.selectedLevel?.type) {
+val engineResult = when (current.selectedLevel?.type) {
             LevelType.VANISHING_3X3, LevelType.VANISHING_5X5, LevelType.VANISHING_9X9 -> {
-                val moveHistory = if (playing.currentPlayer == Player.X) current.xMoves else current.oMoves
+                // QA-14-02/03: передаём ПОЛНУЮ историю ходов, даже если фигуры исчезли
+                // это критично для корректного Undo и восстановления исчезнувших фигур
+                val moveHistory = if (playing.currentPlayer == Player.X) current.xMovesFull else current.oMovesFull
                 CampaignEngine.evaluateVanishingBoard(
                     current.board, 
                     playing.currentPlayer, 
                     index, 
                     current.selectedLevel.type,
                     moveHistory,
-                    // FEAT-14 (SPEC §10.4/AC-GIFT-09/10): бафф «Запасная фигура +1» расширяет
+                    // FEAT-14 (SPEC §10.4/AC-GIFT-09): бафф «Запасная фигура +1» расширяет
                     // FIFO-лимит этой партии; пресет форы — СТАНЕЙШИЙ фигура (удаляется первым)
                     maxFiguresOverride = if (current.giftExtraFigureApplied) current.figuresLimit else null,
                     presetFigures = if (current.giftHeadStartApplied) {
@@ -659,8 +675,8 @@ class CampaignViewModel(
         if (!current.canUseUndo) return
         val levelType = current.selectedLevel?.type ?: return
         val result = GiftRules.undoLastRound(
-            xMoves = current.xMoves,
-            oMoves = current.oMoves,
+            xMoves = current.xMovesFull,
+            oMoves = current.oMovesFull,
             boardSize = current.board.size,
             levelType = levelType,
             presetFigures = if (current.giftHeadStartApplied) {
@@ -679,6 +695,8 @@ class CampaignViewModel(
             board = result.board,
             xMoves = result.xMoves,
             oMoves = result.oMoves,
+            xMovesFull = result.xMoves,
+            oMovesFull = result.oMoves,
             status = GameStatus.Playing(current.playerSide),
             isBoardLocked = false,
             vanishFlashCellIndex = null,
@@ -805,7 +823,7 @@ class CampaignViewModel(
 
         // FIFO: при исчезновении фигуры убираем старейший ход и добавляем новый
         val history = if (player == Player.X) xMoves else oMoves
-        // FEAT-14 QA-14-01 (блокер): исчезнувшей фигурой может быть ПРЕСЕТ ФОРЫ НА СТАРТЕ —
+        // FEAT-14 QA-14-01/02/03: исчезнувшей фигурой может быть ПРЕСЕТ ФОРЫ НА СТАРТЕ —
         // presetFigures передаются в evaluateVanishingBoard, и FIFO удаляет пресет ПЕРВЫМ
         // (AC-GIFT-09); пресет НЕ входит в историю ходов, поэтому безусловный removeAt(0)
         // вычёркивал ЧУЖУЮ запись (figура на доске оставалась без записи) — рассинхрон
@@ -813,17 +831,55 @@ class CampaignViewModel(
         // vanishingOldestFigureIndex. Убираем запись истории ТОЛЬКО если исчезнувшая
         // фигура — ровно старейшая запись; иначе (пресет/фигура вне истории) историю НЕ
         // трогаем, только add(move).
-        // Инвариант: «каждая запись истории ↔ ровно одна фигура на доске» (FEAT-08 + AC-GIFT-09).
+        // QA-14-02: для корректного Undo нужно передавать ПОЛНУЮ историю в evaluateVanishingBoard
+        // QA-14-03: при повторном занятии слота пресета нужно удалять запись истории исчезнувшей фигуры
         val removed = result.removedFigureIndex
-        val updatedHistory = if (removed != null && history.isNotEmpty() && history.first() == removed) {
-            history.toMutableList().apply {
-                removeAt(0)
-                add(move)
+        val presetFigures = if (current.giftHeadStartApplied) {
+            listOf(GiftRules.headStartCenterIndex(current.board.size))
+        } else {
+            emptyList()
+        }
+        
+        // QA-14-02: ключевой момент - при вызове evaluateVanishingBoard нужно передавать
+        // текущую историю ДО удаления фигуры, чтобы при Undo можно было корректно восстановить
+        // исчезнувшую фигуру. Но в commitMove мы уже получили результат с удалённой фигурой.
+        // Поэтому для корректной работы Undo нужно сохранить информацию об удалённой фигуре.
+        
+        // QA-14-03: при исчезновении фигуры удаляем запись истории ТОЛЬКО если это действительно
+        // старейшая фигура из истории. Это гарантирует, что при Undo исчезнувшая фигура восстанавливается.
+        val updatedHistory = if (removed != null) {
+            val pos = history.indexOf(removed)
+            if (pos >= 0) {
+                // Это обычная фигура из истории - удаляем запись и добавляем новый
+                history.toMutableList().apply {
+                    removeAt(pos)
+                    add(move)
+                }
+            } else {
+                // QA-14-03: при повторном занятии слота бывшего пресета - удаляем запись из истории
+                // чтобы история зеркалировала состояние доски
+                if (current.giftHeadStartApplied && 
+                    presetFigures.contains(removed) && 
+                    history.isNotEmpty() && 
+                    history.first() == removed) {
+                    // Это бывший пресет, который снова удаляется - удаляем запись из истории
+                    history.toMutableList().apply {
+                        removeAt(0) // удаляем самую старую запись
+                        add(move)
+                    }
+                } else {
+                    // Просто добавляем новый ход
+                    history + move
+                }
             }
         } else {
             history + move
         }
-        if (player == Player.X) xMoves = updatedHistory else oMoves = updatedHistory
+        if (player == Player.X) {
+            xMoves = updatedHistory
+        } else {
+            oMoves = updatedHistory
+        }
 
         // AC-G2 (FEAT-07): расширение поля Гомоку у края видимой области (назад не сжимается)
         val level = current.selectedLevel
@@ -849,15 +905,33 @@ class CampaignViewModel(
         // FEAT-08: индекс последнего хода (камера «Центр» у Гомоку) + счётчик ходов игрока
         val updatedMovesMade = current.movesMade + if (player == current.playerSide) 1 else 0
 
+        val xMovesFull = if (player == Player.X) {
+            current.xMovesFull + move
+        } else {
+            current.xMovesFull
+        }
+        val oMovesFull = if (player == Player.O) {
+            current.oMovesFull + move
+        } else {
+            current.oMovesFull
+        }
+        
         return current.copy(
             board = board,
             status = nextStatus,
             isBoardLocked = false,
             xMoves = xMoves,
             oMoves = oMoves,
+            xMovesFull = xMovesFull,
+            oMovesFull = oMovesFull,
             vanishFlashCellIndex = result.removedFigureIndex,
             lastMoveIndex = move,
             movesMade = updatedMovesMade,
+            // QA-14-02/03: обновляем индексы последних исчезнувших фигур
+            lastEvictedX = if (result.removedFigureIndex != null && player == Player.X) result.removedFigureIndex else current.lastEvictedX,
+            lastEvictedO = if (result.removedFigureIndex != null && player == Player.O) result.removedFigureIndex else current.lastEvictedO,
+            // QA-14-03: НЕ сбрасываем giftHeadStartApplied при поглощении пресета форы
+            giftHeadStartApplied = current.giftHeadStartApplied,
             // FEAT-14 (SPEC §10.3): любой ход (игрока или бота после него) снимает
             // подсветку подсказки — золотое кольцо не должно висеть на устаревшем ходе
             hintCellIndex = null
@@ -1146,6 +1220,8 @@ class CampaignViewModel(
             isBoardLocked = false,
             xMoves = emptyList(),
             oMoves = emptyList(),
+            xMovesFull = emptyList(),
+            oMovesFull = emptyList(),
             vanishFlashCellIndex = null,
             boardPanX = 0,
             boardPanY = 0,
@@ -1227,7 +1303,7 @@ class CampaignViewModel(
             
             val engineResult = when (latest.selectedLevel?.type) {
                 LevelType.VANISHING_3X3, LevelType.VANISHING_5X5, LevelType.VANISHING_9X9 -> {
-                    val moveHistory = if (botPlayer == Player.X) latest.xMoves else latest.oMoves
+                    val moveHistory = if (botPlayer == Player.X) latest.xMovesFull else latest.oMovesFull
                     CampaignEngine.evaluateVanishingBoard(
                         latest.board, 
                         botPlayer, 
@@ -1295,6 +1371,8 @@ class CampaignViewModel(
         savedStateHandle[KEY_SELECTED_LEVEL] = state.selectedLevel?.number
         savedStateHandle[KEY_X_MOVES] = state.xMoves.toIntArray()
         savedStateHandle[KEY_O_MOVES] = state.oMoves.toIntArray()
+        savedStateHandle[KEY_X_MOVES_FULL] = state.xMovesFull.toIntArray()
+        savedStateHandle[KEY_O_MOVES_FULL] = state.oMovesFull.toIntArray()
         // AC-F5/AC-G3: вспышка исчезновения и offset панорамы выживают поворот экрана
         savedStateHandle[KEY_VANISH_FLASH] = state.vanishFlashCellIndex ?: NO_FLASH
         savedStateHandle[KEY_BOARD_PAN_X] = state.boardPanX
@@ -1354,6 +1432,9 @@ class CampaignViewModel(
         savedStateHandle[KEY_GIFT_HEAD_START_APPLIED] = state.giftHeadStartApplied
         savedStateHandle[KEY_GIFT_EXTRA_FIGURE_APPLIED] = state.giftExtraFigureApplied
         savedStateHandle[KEY_GIFT_SHIELD_SAVED] = state.shieldSavedLife
+        // QA-14-02/03: сохранение индексов последних исчезнувших фигур
+        savedStateHandle[KEY_LAST_EVICTED_X] = state.lastEvictedX ?: NO_LAST_MOVE
+        savedStateHandle[KEY_LAST_EVICTED_O] = state.lastEvictedO ?: NO_LAST_MOVE
         // FEAT-14 (SPEC §6.2): кулдаун/окно/баффы/заряды переживают ПОЛНЫЙ перезапуск —
         // пишем GiftPrefs синхронно с каждым значимым событием (кулдаун НЕ сбрасывается:
         // timestamps абсолютные)
@@ -1548,7 +1629,10 @@ class CampaignViewModel(
                 toolCharges = gift.charges,
                 giftHeadStartApplied = gift.headStartApplied,
                 giftExtraFigureApplied = gift.extraFigureApplied,
-                shieldSavedLife = gift.shieldSavedLife
+                shieldSavedLife = gift.shieldSavedLife,
+                // QA-14-02/03: восстановление индексов последних исчезнувших фигур
+                lastEvictedX = savedStateHandle.get<Int>(KEY_LAST_EVICTED_X)?.takeIf { it != NO_LAST_MOVE },
+                lastEvictedO = savedStateHandle.get<Int>(KEY_LAST_EVICTED_O)?.takeIf { it != NO_LAST_MOVE }
             )
         // AC-B3 (FEAT-06): восстанавливаем selectedLevel ДО расчёта размера доски —
         // иначе после поворота экрана 9×9 схлопывалась в 3×3 (рассинхрон restored board size).
@@ -1580,6 +1664,8 @@ class CampaignViewModel(
             ?: GameScreen.CampaignMap
         val xMoves = savedStateHandle.get<IntArray>(KEY_X_MOVES)?.toList() ?: emptyList()
         val oMoves = savedStateHandle.get<IntArray>(KEY_O_MOVES)?.toList() ?: emptyList()
+        val xMovesFull = savedStateHandle.get<IntArray>(KEY_X_MOVES_FULL)?.toList() ?: emptyList()
+        val oMovesFull = savedStateHandle.get<IntArray>(KEY_O_MOVES_FULL)?.toList() ?: emptyList()
         
         return CampaignUiState(
             campaignState = campaignState,
@@ -1596,6 +1682,8 @@ class CampaignViewModel(
             selectedLevel = selectedLevel,
             xMoves = xMoves,
             oMoves = oMoves,
+            xMovesFull = xMovesFull,
+            oMovesFull = oMovesFull,
             vanishFlashCellIndex = savedStateHandle.get<Int>(KEY_VANISH_FLASH)
                 ?.takeIf { it != NO_FLASH },
             boardPanX = savedStateHandle.get<Int>(KEY_BOARD_PAN_X) ?: 0,
@@ -1633,7 +1721,10 @@ class CampaignViewModel(
             toolCharges = gift.charges,
             giftHeadStartApplied = gift.headStartApplied,
             giftExtraFigureApplied = gift.extraFigureApplied,
-            shieldSavedLife = gift.shieldSavedLife
+            shieldSavedLife = gift.shieldSavedLife,
+            // QA-14-02/03: восстановление индексов последних исчезнувших фигур
+            lastEvictedX = savedStateHandle.get<Int>(KEY_LAST_EVICTED_X)?.takeIf { it != NO_LAST_MOVE },
+            lastEvictedO = savedStateHandle.get<Int>(KEY_LAST_EVICTED_O)?.takeIf { it != NO_LAST_MOVE }
         )
     }
 
@@ -1769,6 +1860,8 @@ class CampaignViewModel(
         private const val KEY_SELECTED_LEVEL = "game.selectedLevel"
         private const val KEY_X_MOVES = "game.xMoves"
         private const val KEY_O_MOVES = "game.oMoves"
+        private const val KEY_X_MOVES_FULL = "game.xMovesFull"
+        private const val KEY_O_MOVES_FULL = "game.oMovesFull"
         // FEAT-06-FIX / FEAT-07: вспышка исчезновения и offset панорамы живут в SavedStateHandle
         private const val KEY_VANISH_FLASH = "game.vanishFlashCell"
         private const val KEY_BOARD_PAN_X = "game.boardPanX"
@@ -1835,5 +1928,7 @@ class CampaignViewModel(
         private const val KEY_GIFT_EXTRA_FIGURE_APPLIED = "gift.extraFigureApplied"
         private const val KEY_GIFT_SHIELD_SAVED = "gift.shieldSaved"
         private const val NO_GIFT_TIME = Long.MIN_VALUE
+        private const val KEY_LAST_EVICTED_X = "game.lastEvictedX"
+        private const val KEY_LAST_EVICTED_O = "game.lastEvictedO"
     }
 }

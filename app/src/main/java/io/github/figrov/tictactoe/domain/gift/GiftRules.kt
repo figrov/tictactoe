@@ -148,14 +148,16 @@ object GiftRules {
             val moveNumber = round / 2
             val index = if (player == Player.X) xMoves.getOrNull(moveNumber) else oMoves.getOrNull(moveNumber)
             if (index == null) continue
-            val history = if (player == Player.X) xMoves else oMoves
+            // QA-14-02: при replay используем ПОЛНУЮ историю, чтобы корректно восстановить
+            // исчезнувшие фигуры при отмене. Это критично для AC-GIFT-11.
+            val fullHistory = if (player == Player.X) xMoves else oMoves
             board = if (isVanishingLevel(levelType)) {
                 CampaignEngine.evaluateVanishingBoard(
                     board = board,
                     player = player,
                     index = index,
                     levelType = levelType,
-                    moveHistory = history,
+                    moveHistory = fullHistory,
                     maxFiguresOverride = maxFiguresOverride,
                     presetFigures = presetFigures
                 )?.board ?: board

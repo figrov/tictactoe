@@ -127,6 +127,9 @@ data class CampaignUiState(
     val selectedLevel: LevelInfo? = null,
     val xMoves: List<Int> = emptyList(),
     val oMoves: List<Int> = emptyList(),
+    // QA-14-02: полная история ходов без фильтрации (для корректного Undo)
+    val xMovesFull: List<Int> = emptyList(),
+    val oMovesFull: List<Int> = emptyList(),
     // AC-F5 (FEAT-06-FIX): индекс клетки, с которой только что исчезла фигура (fade-out 300 мс)
     val vanishFlashCellIndex: Int? = null,
     // AC-G3 (FEAT-07): offset панорамы поля 11×11+ в dp (реставрируется после поворота)
@@ -191,7 +194,10 @@ data class CampaignUiState(
     val giftExtraFigureApplied: Boolean = false,
     // FEAT-14 (SPEC §7.3/AC-GIFT-07): щит сберёг жизнь в этой партии — для нейтральной
     // плашки LossDialog «Щит сберёг жизнь — жизнь не снята!» (без testTag)
-    val shieldSavedLife: Boolean = false
+    val shieldSavedLife: Boolean = false,
+    // QA-14-02/03: индексы последних исчезнувших фигур X и O для восстановления состояния
+    val lastEvictedX: Int? = null,
+    val lastEvictedO: Int? = null
 ) {
     val isGameActive: Boolean get() = status is GameStatus.Playing
     val isGameOver: Boolean get() = status is GameStatus.Win || status is GameStatus.Draw

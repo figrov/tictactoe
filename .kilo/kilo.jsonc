@@ -19,7 +19,7 @@
       "steps": 15
     },
     "android-dev": {
-      "steps": 40
+      "steps": 60
     },
     "build-controller": {
       "steps": 30

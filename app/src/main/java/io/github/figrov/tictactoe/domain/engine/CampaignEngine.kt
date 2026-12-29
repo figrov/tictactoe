@@ -61,16 +61,17 @@ object CampaignEngine {
         return LevelInfo.all().first { it.number == levelNumber }
     }
     
-    /**
-     * Оценка доски с FIFO-удалением фигур для VANISHING уровней.
-     * Поддерживает boardSize = 3, 5, 9 с соответствующими лимитами фигур.
-     *
-     * FEAT-14 (SPEC §10.4, AC-GIFT-10): [maxFiguresOverride] — бафф «Запасная фигура +1»
-     * временно расширяет лимит на +1 для ТЕКУЩЕЙ партии (по умолчанию null — базовый
-     * лимит из LevelInfo, поведение FEAT-08 не меняется). [presetFigures] — пресеты
-     * форы на старте: при срабатывании FIFO они считаются СТАНЕЙШИМИ фигурами и
-     * удаляются первыми (не входят в историю ходов).
-     */
+/**
+      * Оценка доски с FIFO-удалением фигур для VANISHING уровней.
+      * Поддерживает boardSize = 3, 5, 9 с соответствующими лимитами фигур.
+      *
+      * FEAT-14 (SPEC §10.4, AC-GIFT-10): [maxFiguresOverride] — бафф «Запасная фигура +1»
+      * временно расширяет лимит на +1 для ТЕКУЩЕЙ партии (по умолчанию null — базовый
+      * лимит из LevelInfo, поведение FEAT-08 не меняется). [moveHistory] — полная история
+      * ходов игрока (включая все предыдущие ходы, даже если фигуры исчезнули).
+      * [presetFigures] — пресеты форы на старте: при срабатывании FIFO они считаются 
+      * СТАНЕЙШИМИ фигурами и удаляются первыми (не входят в историю ходов).
+      */
     fun evaluateVanishingBoard(
         board: List<CellState>,
         player: Player,
@@ -119,22 +120,27 @@ object CampaignEngine {
             // FEAT-14 (SPEC §10.4/AC-GIFT-09): пресеты форы на старте — СТАНЕЙШИЕ фигуры,
             // не входящие в историю ходов; при срабатывании FIFO удаляются ПЕРВЫМИ
             val presetOnBoard = presetFigures.firstOrNull {
-                it in boardCopy.indices && it != index && boardCopy[it] == playerCell
+                it != index && it in boardCopy.indices && boardCopy[it] == playerCell
             }
             // FIFO: удаляем самую старую фигуру из истории
-            val validHistory = moveHistory.filter { 
-                it in boardCopy.indices && boardCopy[it] == playerCell 
-            }
-            
+            // ВАЖНО: используем ПОЛНУЮ историю ходов, даже если фигуры исчезли
+            // (это нужно для корректного Undo и восстановления фигур)
             when {
                 presetOnBoard != null -> {
                     boardCopy[presetOnBoard] = CellState.EMPTY
                     removedFigureIndex = presetOnBoard
                 }
-                validHistory.isNotEmpty() -> {
-                    val vanishingIndex = validHistory.first()
-                    boardCopy[vanishingIndex] = CellState.EMPTY
-                    removedFigureIndex = vanishingIndex
+                moveHistory.isNotEmpty() -> {
+                    // QA-14-02: используем ПОЛНУЮ историю без фильтрации
+                    // Это критично для корректного Undo - при отмене нужно восстановить
+                    // именно ту фигуру, которая была удалена
+                    val vanishingIndex = moveHistory.firstOrNull {
+                        it != index && it in boardCopy.indices && boardCopy[it] == playerCell
+                    }
+                    if (vanishingIndex != null) {
+                        boardCopy[vanishingIndex] = CellState.EMPTY
+                        removedFigureIndex = vanishingIndex
+                    }
                 }
                 else -> {
                     // Fallback: ищем фигуры на доске (кроме новой)
