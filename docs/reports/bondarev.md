@@ -1,17 +1,12 @@
-Я контролёр сборки Бондарев. FEAT-15, этап 3, техконтроль.
+# Отчёт Бондарева — FEAT-15, раунд 2 техконтроля
 
-Ревью git diff: FIFO-источник правды единый (xMovesFull/oMovesFull/lastEvicted*/presetFigures/replayBoard удалены из main); UndoSnapshot подключён (VM + SavedStateHandle + canUseUndo); overrides BotEngine проброшены из VM; AndroidSoundPlayer — ленивый executor-синглтон; кулдаун 40–120 с; BTN_GIFT_BOX в Row HUD по SPEC §4.2 (48.dp requiredSize, рамка 1.5.dp, подложка 16%, иконка 28.dp, пульс 1200 мс, русский contentDescription, тег единственный, плавающая кнопка удалена). Dead code чист, -200 удалён.
+Я контролёр сборки Бондарев. Техконтроль FEAT-15, раунд 2.
 
-Фактический лог CI (Exit code: 1):
-> Task :app:testDebugUnitTest FAILED
-390 tests completed, 2 failed
-BUILD FAILED in 5m 22s
-83 actionable tasks: 31 executed, 52 up-to-date
-Feat07EngineGomokuTest > «AC-G4 ход бота на заполненной 15x15 ... 300 мс» FAILED — java.lang.AssertionError at Feat07EngineGomokuTest.kt:244: «309 мс»
-Feat09BotEngineTest > «бюджет UNBEATABLE на 9x9 меньше 300 мс()» FAILED — org.opentest4j.AssertionFailedError at Feat09BotEngineTest.kt:234: «740 мс»
+Ревью диффа: правки точечно только в методе замера бюджет-тестов — Feat07EngineGomokuTest (2×300 мс), Feat09BotEngineTest (3×300 мс, 9×9 — тройной прогрев тактического пути), Feat10BotEngineTest (4×300 мс), Feat06Engine9x9Test (2×500 мс). Пороги НЕ повышались (300/500 мс на месте), функциональные assert'ы перенесены внутрь замерного блока, хелперы `measureBudgetMs(5)`/`assertMedianBudget` — медиана из 5 замеров, устоявшийся паттерн Feat13AiTest. Логика BotEngine и src/main в этом раунде не тронута. Dead code аудит: хелперы private, вызываются в своих классах; сирот нет.
 
-Диагностика: изолированный перезапуск — Exit code: 0, BUILD SUCCESSFUL in 15s, 28/28. Провал — единичный замер бюджетов под CPU-конкуренцией (R8/lint параллельно), не регресс FEAT-15. assembleRelease не закончен.
+Фактический лог CI (Exit code: 0):
+`./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleRelease --console=plain`
+`BUILD SUCCESSFUL in 8m 40s`, 90 actionable tasks: 37 executed, 53 up-to-date.
+Тесты: 390/390 (0 failed, 0 errors, 55 классов). Оба тайминг-бюджета, уронившие раунд 1 (Feat07EngineGomokuTest.kt:244, Feat09BotEngineTest.kt:234), под медианным замером зелёные. Release APK: `app/build/outputs/apk/release/tictactoe-1.0.393-release.apk` (2.24 MB).
 
-Статус сборки: [FAILED]
-
-Петровичу: стабилизировать бюджет-тесты (повторные замеры, медиана/мин, прогрев), проверить тайминг 9×9, повторить полный CI. .kilo/*.bak* не коммитил. STATE.md → BUILD_FAILED, следующий: android-dev. android-dev.
+Статус сборки: [OK]. STATE.md переведён в READY_FOR_QA, следующий — qa-engineer (Кузьмич).
