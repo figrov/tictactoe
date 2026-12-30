@@ -1,13 +1,17 @@
-Я контролёр сборки Бондарев, технадзор и страж чистоты репозитория. 
+Я контролёр сборки Бондарев. FEAT-15, этап 3, техконтроль.
 
-Старт FEAT-15 «Vanishing FIFO Fix & Gift HUD» принят. Отчёт по выполнению:
+Ревью git diff: FIFO-источник правды единый (xMovesFull/oMovesFull/lastEvicted*/presetFigures/replayBoard удалены из main); UndoSnapshot подключён (VM + SavedStateHandle + canUseUndo); overrides BotEngine проброшены из VM; AndroidSoundPlayer — ленивый executor-синглтон; кулдаун 40–120 с; BTN_GIFT_BOX в Row HUD по SPEC §4.2 (48.dp requiredSize, рамка 1.5.dp, подложка 16%, иконка 28.dp, пульс 1200 мс, русский contentDescription, тег единственный, плавающая кнопка удалена). Dead code чист, -200 удалён.
 
-1. **Ветка создана:** `feat/vanishing-fifo-and-gift-hud` от `feat/rewarded-gift-box`. Чисто, без мусора в истории.
+Фактический лог CI (Exit code: 1):
+> Task :app:testDebugUnitTest FAILED
+390 tests completed, 2 failed
+BUILD FAILED in 5m 22s
+83 actionable tasks: 31 executed, 52 up-to-date
+Feat07EngineGomokuTest > «AC-G4 ход бота на заполненной 15x15 ... 300 мс» FAILED — java.lang.AssertionError at Feat07EngineGomokuTest.kt:244: «309 мс»
+Feat09BotEngineTest > «бюджет UNBEATABLE на 9x9 меньше 300 мс()» FAILED — org.opentest4j.AssertionFailedError at Feat09BotEngineTest.kt:234: «740 мс»
 
-2. **Скриншотычищены:** все 7 файлов `docs/screens/feat14_*.png` удалены. Папка пуста, готова к новым кадрам с Gift HUD и анимацией исчезновения. Никаких призраков прошлых спринтов.
+Диагностика: изолированный перезапуск — Exit code: 0, BUILD SUCCESSFUL in 15s, 28/28. Провал — единичный замер бюджетов под CPU-конкуренцией (R8/lint параллельно), не регресс FEAT-15. assembleRelease не закончен.
 
-3. **Git push:** стартовый отчёт `docs/reports/timlead.md` закоммичен и отправлен в remote. CI должен подхватить уведомление.
+Статус сборки: [FAILED]
 
-**Статус:** Готов к приёму задач от Семёныча. Жду SPEC для FEAT-15.
-
-Помните: Gift HUD не должен блокировать клики по сетке, а FIFO-анимация не должна ронять кадр. Слежу.
+Петровичу: стабилизировать бюджет-тесты (повторные замеры, медиана/мин, прогрев), проверить тайминг 9×9, повторить полный CI. .kilo/*.bak* не коммитил. STATE.md → BUILD_FAILED, следующий: android-dev. android-dev.
