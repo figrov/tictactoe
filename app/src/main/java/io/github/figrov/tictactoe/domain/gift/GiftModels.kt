@@ -1,5 +1,7 @@
 package io.github.figrov.tictactoe.domain.gift
 
+import io.github.figrov.tictactoe.domain.model.CellState
+
 /**
  * FEAT-14 (SPEC §3): модели пула призов «Rewarded Gift Box».
  *
@@ -121,3 +123,22 @@ data class GiftToolCharges(val undoCharges: Int = 0, val hintCharges: Int = 0) {
     fun spendHint(): GiftToolCharges =
         copy(hintCharges = (hintCharges - 1).coerceAtLeast(0))
 }
+
+/**
+ * FEAT-15 (SPEC §2.2): снимок состояния партии для надёжного Undo через прямое восстановление.
+ * 
+ * Сохраняется ПЕРЕД каждым раундом игрока (на обычном и VANISHING уровнях).
+ * При активации UseGiftUndo восстанавливает доску, обе очереди и movesMade напрямую —
+ * без replay-пересимуляции, которая ломалась на длинных VANISHING-партиях (QA-14-02/03).
+ * 
+ * @property board полное состояние доски перед последним раундом
+ * @property xMoves активная FIFO-очередь фигур X перед раундом
+ * @property oMoves активная FIFO-очередь фигур O перед раундом
+ * @property movesMade счётчик ходов игрока перед раундом
+ */
+data class UndoSnapshot(
+    val board: List<CellState>,
+    val xMoves: List<Int>,
+    val oMoves: List<Int>,
+    val movesMade: Int
+)

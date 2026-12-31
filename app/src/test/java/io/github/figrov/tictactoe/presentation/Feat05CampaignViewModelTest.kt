@@ -5,6 +5,9 @@ import io.github.figrov.tictactoe.domain.engine.BotEngine
 import io.github.figrov.tictactoe.domain.model.CellState
 import io.github.figrov.tictactoe.domain.model.GameStatus
 import io.github.figrov.tictactoe.domain.model.Player
+import io.github.figrov.tictactoe.domain.storage.GiftPersistedState
+import io.github.figrov.tictactoe.domain.storage.GiftPrefs
+import io.github.figrov.tictactoe.domain.storage.InMemoryGiftPrefs
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -38,20 +41,41 @@ class Feat05CampaignViewModelTest {
     @AfterEach
     fun tearDown() { Dispatchers.resetMain() }
 
-    private fun vm(botEngine: BotEngine = BotEngine(kotlin.random.Random(0)), delayMs: Long = 0L) =
+    private fun vm(
+        botEngine: BotEngine = BotEngine(kotlin.random.Random(0)),
+        delayMs: Long = 0L,
+        prefs: GiftPrefs = InMemoryGiftPrefs()
+    ) =
         CampaignViewModel(
             savedStateHandle = SavedStateHandle(),
             botEngine = botEngine,
             botDispatcher = dispatcher,
-            botDelayMs = delayMs
+            botDelayMs = delayMs,
+            giftPrefs = prefs
         )
 
     private fun mockBot(vararg moves: Int): BotEngine {
         val bot = mockk<BotEngine>()
-        every { bot.chooseMove(any(), any(), any(), any(), any(), any()) } answers {
+        every { bot.chooseMove(any(), any(), any(), any(), any(), any(), any(), any()) } answers {
             val board = arg<List<CellState>>(0)
             val availableMoves = board.indices.filter { board[it] == CellState.EMPTY }
             moves.filter { it in availableMoves }.firstOrNull() ?: availableMoves.firstOrNull()
+        }
+        return bot
+    }
+
+    /**
+     * FEAT-15: последовательно съедающий BotEngine — играет скриптовые ходы СТРОГО по порядку
+     * (пропуская занятые клетки). Нужен для длинных циклических VANISHING-партий.
+     */
+    private fun scriptedBot(vararg moves: Int): BotEngine {
+        val bot = mockk<BotEngine>()
+        val queue = ArrayDeque(moves.toList())
+        every { bot.chooseMove(any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+            val board = arg<List<CellState>>(0)
+            val availableMoves = board.indices.filter { board[it] == CellState.EMPTY }
+            while (queue.isNotEmpty() && queue.first() !in availableMoves) queue.removeFirst()
+            if (queue.isNotEmpty()) queue.removeFirst() else availableMoves.firstOrNull()
         }
         return bot
     }
@@ -209,5 +233,61 @@ class Feat05CampaignViewModelTest {
         assertEquals(1, state.board.count { it == CellState.X }, "Дубль хода по занятой клетке не ставится")
         assertEquals(listOf(0), state.xMoves, "История ходов не дублируется")
         assertNotNull(state.status)
+    }
+
+    // ===== FEAT-15 (AC-15-01/AC-15-02/AC-15-03): циклическое прохождение VANISHING_5X5 =====
+    //
+    // Последовательности верифицированы детерминированным генератором (FIFO cap=5, win=4):
+    // ни одной линии из 4 у обеих сторон за 16 раундов, 11 вытеснений X, повторное занятие
+    // клеток (11 уникальных клеток на 16 ходов X) — «вечных» фигур нет, INV-15-1 держится каждый раунд.
+
+    @Test
+    fun `FEAT-15 cyclic VANISHING 5x5 keeps FIFO queues mirrored with the board for 16 rounds`() = runTest(dispatcher) {
+        val xScript = intArrayOf(0, 2, 4, 6, 8, 10, 1, 3, 5, 7, 9, 0, 2, 4, 6, 8)
+        val oScript = intArrayOf(1, 3, 5, 7, 9, 0, 2, 4, 6, 8, 10, 1, 3, 5, 7, 9)
+        val viewModel = vm(
+            botEngine = scriptedBot(*oScript),
+            prefs = InMemoryGiftPrefs(GiftPersistedState(undoCharges = 1))
+        )
+        viewModel.onIntent(UiIntent.CampaignLevelSelect(4)) // L4 — VANISHING_5X5, лимит 5
+        advanceUntilIdle()
+
+        var evictions = 0
+        for (round in xScript.indices) {
+            val before = viewModel.uiState.value
+            viewModel.onIntent(UiIntent.CellClicked(xScript[round])); advanceUntilIdle()
+            val s = viewModel.uiState.value
+            // AC-15-02: партия живая — ни одной линии из 4 за 16 раундов, «бесконечной игры» нет
+            assertTrue(s.status is GameStatus.Playing, "Раунд ${round + 1}: партия должна продолжаться")
+            // INV-15-1 (AC-15-01): очереди 1-в-1 зеркалят фигуры на доске
+            val boardX = s.board.indices.filter { s.board[it] == CellState.X }.toSet()
+            val boardO = s.board.indices.filter { s.board[it] == CellState.O }.toSet()
+            assertEquals(boardX, s.xMoves.toSet(), "Раунд ${round + 1}: очередь X ⇔ фигуры X на доске")
+            assertEquals(boardO, s.oMoves.toSet(), "Раунд ${round + 1}: очередь O ⇔ фигуры O на доске")
+            assertTrue(s.xMoves.size <= 5 && s.oMoves.size <= 5, "Раунд ${round + 1}: лимит 5 не превышен")
+            if (before.board.count { it == CellState.X } == 5) evictions++
+        }
+        assertTrue(evictions >= 10, "Циклическая партия гоняет вытеснения: получено $evictions")
+        // Финал: очереди = последние 5 ходов каждой стороны ПОРЯДОК ХОДОВ
+        val final = viewModel.uiState.value
+        assertEquals(listOf(0, 2, 4, 6, 8), final.xMoves, "Порядок очереди X = порядок ходов")
+        assertEquals(listOf(1, 3, 5, 7, 9), final.oMoves, "Порядок очереди O = порядок ходов")
+        assertEquals(5, final.board.count { it == CellState.X })
+        assertEquals(5, final.board.count { it == CellState.O })
+        assertEquals(11, xScript.distinct().size, "Контроль: клетки занимались заново (AC-15-02)")
+
+        // AC-15-03: Undo после исчезновения — ПРЯМОЕ восстановление из undoSnapshot
+        viewModel.onIntent(UiIntent.UseGiftUndo)
+        val u = viewModel.uiState.value
+        assertEquals(listOf(9, 0, 2, 4, 6), u.xMoves, "Undo вернул очередь X до последнего раунда")
+        assertEquals(listOf(10, 1, 3, 5, 7), u.oMoves, "Undo вернул очередь O до последнего раунда")
+        assertEquals(CellState.X, u.board[9], "Исчезнувшая при отменённом раунде фигура X@9 вернулась на доску")
+        assertEquals(CellState.O, u.board[10], "Исчезнувшая при отменённом раунде фигура O@10 вернулась на доску")
+        assertEquals(CellState.EMPTY, u.board[8], "Отменённый X@8 снова пуст")
+        assertEquals(15, u.movesMade, "Счётчик ходов восстановлен из снапшота")
+        assertEquals(0, u.toolCharges.undoCharges, "Заряд списан")
+        assertNull(u.undoSnapshot, "Снапшот израсходован")
+        assertTrue(u.status is GameStatus.Playing)
+        assertEquals(Player.X, (u.status as GameStatus.Playing).currentPlayer, "Ход снова у игрока")
     }
 }

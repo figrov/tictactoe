@@ -10,6 +10,7 @@ import io.github.figrov.tictactoe.domain.gift.GiftPhase
 import io.github.figrov.tictactoe.domain.gift.GiftToolCharges
 import io.github.figrov.tictactoe.domain.gift.GiftType
 import io.github.figrov.tictactoe.domain.gift.PendingBuffs
+import io.github.figrov.tictactoe.domain.gift.UndoSnapshot
 import io.github.figrov.tictactoe.domain.model.CampaignState
 import io.github.figrov.tictactoe.domain.model.CellState
 import io.github.figrov.tictactoe.domain.model.GameMode
@@ -161,7 +162,18 @@ class Feat14ScreenSnapshotsTest {
             ),
             giftExtraFigureApplied = true,
             toolCharges = GiftToolCharges(undoCharges = 1, hintCharges = 1),
-            hintCellIndex = 8
+            hintCellIndex = 8,
+            // FEAT-15 (SPEC §2.2): canUseUndo теперь требует undoSnapshot (прямое восстановление
+            // вместо replay) — снапшот «до последнего раунда» для кнопки «Отмена» в HUD
+            undoSnapshot = UndoSnapshot(
+                board = MutableList(9) { CellState.EMPTY }.also {
+                    it[0] = CellState.X
+                    it[4] = CellState.O
+                },
+                xMoves = listOf(0),
+                oMoves = listOf(4),
+                movesMade = 1
+            )
         )
         assertEquals(2, state.activeBuffChips.size, "Два чипа баффов в HUD")
         assertEquals("Отмена", state.giftActionLabel, "Приоритет Undo → Подсказка")

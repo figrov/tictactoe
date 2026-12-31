@@ -41,19 +41,31 @@ class Feat10BotEngineTest {
             14 to CellState.O, 20 to CellState.O
         )
         val engine = BotEngine(Random(0))
-        val start = System.nanoTime()
-        val move = engine.chooseMove(
-            board = board,
-            difficulty = Difficulty.UNBEATABLE,
-            botPlayer = Player.O,
-            levelType = LevelType.VANISHING_5X5,
-            moveHistory = listOf(5, 6, 13, 14, 20),
-            opponentHistory = listOf(0, 1, 7, 8, 16)
-        )
-        val elapsedMs = (System.nanoTime() - start) / 1_000_000
-        assertNotNull(move, "Ход найден")
-        assertEquals(CellState.EMPTY, board[move!!], "Ход на пустую клетку")
-        assertTrue(elapsedMs < 300, "Бюджет < 300 мс, фактически $elapsedMs мс")
+        // FEAT-15 Стабилизация: прогрев + МЕДИАНА из 5 замеров (анти-флаяк CI-конкуренции,
+        // паттерн Feat13AiTest) — единичный замер ловил пики R8/lintVital (возврат Бондарева)
+        repeat(2) {
+            engine.chooseMove(
+                board = board,
+                difficulty = Difficulty.UNBEATABLE,
+                botPlayer = Player.O,
+                levelType = LevelType.VANISHING_5X5,
+                moveHistory = listOf(5, 6, 13, 14, 20),
+                opponentHistory = listOf(0, 1, 7, 8, 16)
+            )
+        }
+        val timings = measureBudgetMs(5) {
+            val move = engine.chooseMove(
+                board = board,
+                difficulty = Difficulty.UNBEATABLE,
+                botPlayer = Player.O,
+                levelType = LevelType.VANISHING_5X5,
+                moveHistory = listOf(5, 6, 13, 14, 20),
+                opponentHistory = listOf(0, 1, 7, 8, 16)
+            )
+            assertNotNull(move, "Ход найден")
+            assertEquals(CellState.EMPTY, board[move!!], "Ход на пустую клетку")
+        }
+        assertMedianBudget(timings, 300, "VANISHING_5X5 полный лимит")
     }
 
     @Test
@@ -69,19 +81,29 @@ class Feat10BotEngineTest {
             70 to CellState.O, 71 to CellState.O
         )
         val engine = BotEngine(Random(1))
-        val start = System.nanoTime()
-        val move = engine.chooseMove(
-            board = board,
-            difficulty = Difficulty.UNBEATABLE,
-            botPlayer = Player.O,
-            levelType = LevelType.VANISHING_9X9,
-            moveHistory = listOf(60, 61, 62, 70, 71),
-            opponentHistory = listOf(0, 9, 18, 27, 36, 44)
-        )
-        val elapsedMs = (System.nanoTime() - start) / 1_000_000
-        assertNotNull(move, "Ход найден")
-        assertEquals(CellState.EMPTY, board[move!!], "Ход на пустую клетку")
-        assertTrue(elapsedMs < 300, "Бюджет < 300 мс, фактически $elapsedMs мс")
+        repeat(2) {
+            engine.chooseMove(
+                board = board,
+                difficulty = Difficulty.UNBEATABLE,
+                botPlayer = Player.O,
+                levelType = LevelType.VANISHING_9X9,
+                moveHistory = listOf(60, 61, 62, 70, 71),
+                opponentHistory = listOf(0, 9, 18, 27, 36, 44)
+            )
+        }
+        val timings = measureBudgetMs(5) {
+            val move = engine.chooseMove(
+                board = board,
+                difficulty = Difficulty.UNBEATABLE,
+                botPlayer = Player.O,
+                levelType = LevelType.VANISHING_9X9,
+                moveHistory = listOf(60, 61, 62, 70, 71),
+                opponentHistory = listOf(0, 9, 18, 27, 36, 44)
+            )
+            assertNotNull(move, "Ход найден")
+            assertEquals(CellState.EMPTY, board[move!!], "Ход на пустую клетку")
+        }
+        assertMedianBudget(timings, 300, "VANISHING_9X9 полный лимит")
     }
 
     @Test
@@ -165,19 +187,29 @@ class Feat10BotEngineTest {
         board[20] = CellState.X; board[22] = CellState.X
         board[16] = CellState.O; board[17] = CellState.O
         val engine = BotEngine(Random(4))
-        val start = System.nanoTime()
-        val move = engine.chooseMove(
-            board = board,
-            difficulty = Difficulty.UNBEATABLE,
-            botPlayer = Player.O,
-            levelType = LevelType.VANISHING_5X5,
-            moveHistory = listOf(16, 17),
-            opponentHistory = listOf(6, 12, 3, 20, 22)
-        )
-        val elapsedMs = (System.nanoTime() - start) / 1_000_000
-        assertNotNull(move, "Ход найден")
-        assertEquals(CellState.EMPTY, board[move!!], "Ход на пустую клетку")
-        assertTrue(elapsedMs < 300, "Бюджет < 300 мс, фактически $elapsedMs мс")
+        repeat(2) {
+            engine.chooseMove(
+                board = board,
+                difficulty = Difficulty.UNBEATABLE,
+                botPlayer = Player.O,
+                levelType = LevelType.VANISHING_5X5,
+                moveHistory = listOf(16, 17),
+                opponentHistory = listOf(6, 12, 3, 20, 22)
+            )
+        }
+        val timings = measureBudgetMs(5) {
+            val move = engine.chooseMove(
+                board = board,
+                difficulty = Difficulty.UNBEATABLE,
+                botPlayer = Player.O,
+                levelType = LevelType.VANISHING_5X5,
+                moveHistory = listOf(16, 17),
+                opponentHistory = listOf(6, 12, 3, 20, 22)
+            )
+            assertNotNull(move, "Ход найден")
+            assertEquals(CellState.EMPTY, board[move!!], "Ход на пустую клетку")
+        }
+        assertMedianBudget(timings, 300, "VANISHING_5X5 повторное занятие")
     }
 
     // ===== FEAT-11 S4.2/R3: бюджет с корневым лимитом 24 и бонусом радиуса 2 =====
@@ -185,6 +217,7 @@ class Feat10BotEngineTest {
     @Test
     fun `бюджет Гомоку 15x15 с корневым лимитом 24 и кандидатами радиуса 2 меньше 300 мс`() {
         // Риск R3 (SPEC §8): root 16→24 + brokenLineBonus — прогон с прогревом и замером.
+        // FEAT-15 Стабилизация: прогрев + МЕДИАНА из 5 замеров (анти-флаяк CI-конкуренции).
         val board = MutableList(225) { CellState.EMPTY }
         // Разорванные тройки по горизонтали — максимальная активность brokenLineBonus
         for (row in 5..9) {
@@ -195,18 +228,35 @@ class Feat10BotEngineTest {
             board[base + 12] = CellState.O
         }
         val engine = BotEngine(Random(5))
-        // Прогрев (JIT) — замер чистого времени хода
-        engine.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.GOMOKU)
-        val start = System.nanoTime()
-        val move = engine.chooseMove(
-            board = board,
-            difficulty = Difficulty.UNBEATABLE,
-            botPlayer = Player.O,
-            levelType = LevelType.GOMOKU
+        // Прогрев (JIT + кэш WinLines 15×15) — замер чистого «тёплого» времени хода
+        repeat(2) { engine.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.GOMOKU) }
+        val timings = measureBudgetMs(5) {
+            val move = engine.chooseMove(
+                board = board,
+                difficulty = Difficulty.UNBEATABLE,
+                botPlayer = Player.O,
+                levelType = LevelType.GOMOKU
+            )
+            assertNotNull(move, "Ход найден")
+            assertEquals(CellState.EMPTY, board[move!!], "Ход на пустую клетку")
+        }
+        assertMedianBudget(timings, 300, "Гомоку 15×15 с root 24")
+    }
+
+    // ===== FEAT-15: хелперы замера бюджета (прогрев + медиана) =====
+
+    private fun measureBudgetMs(iterations: Int, block: () -> Unit): List<Long> =
+        List(iterations) {
+            val start = System.nanoTime()
+            block()
+            (System.nanoTime() - start) / 1_000_000
+        }
+
+    private fun assertMedianBudget(timings: List<Long>, budgetMs: Long, label: String) {
+        val median = timings.sorted()[timings.size / 2]
+        assertTrue(
+            median < budgetMs,
+            "$label: медиана ${median} мс (итерации: $timings) — бюджет < ${budgetMs} мс"
         )
-        val elapsedMs = (System.nanoTime() - start) / 1_000_000
-        assertNotNull(move, "Ход найден")
-        assertEquals(CellState.EMPTY, board[move!!], "Ход на пустую клетку")
-        assertTrue(elapsedMs < 300, "Бюджет < 300 мс на 15×15 с root 24, фактически $elapsedMs мс")
     }
 }

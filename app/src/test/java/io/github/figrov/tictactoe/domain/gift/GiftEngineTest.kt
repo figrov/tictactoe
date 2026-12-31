@@ -9,11 +9,12 @@ import org.junit.jupiter.api.Test
 import kotlin.random.Random
 
 /**
- * FEAT-14 (SPEC §3–§4, AC-GIFT-01..05) — чистые тесты доменного [GiftEngine]:
- * границы кулдауна 5–15 мин и окна 2–3 мин (ВКЛЮЧИТЕЛЬНО, оба края достижимы),
- * тики IDLE→ACTIVE→IDLE, фиксация приза в окне, исключение UNLOCK_ALL при
- * allLevelsUnlocked == true, весовое распределение пула и кап жизней 7.
- * Random и часы инжектятся через конструктор (AC-GIFT-01) — все тесты детерминированы.
+ * FEAT-14 (SPEC §3–§4, AC-GIFT-01..05) + FEAT-15 (SPEC §4.1, AC-15-06) — чистые тесты
+ * доменного [GiftEngine]: границы кулдауна 40–120 сек (FEAT-15: было 5–15 мин) и окна
+ * 2–3 мин (ВКЛЮЧИТЕЛЬНО, оба края достижимы), тики IDLE→ACTIVE→IDLE, фиксация приза
+ * в окне, исключение UNLOCK_ALL при allLevelsUnlocked == true, весовое распределение
+ * пула и кап жизней 7. Random и часы инжектятся через конструктор (AC-GIFT-01) —
+ * все тесты детерминированы.
  */
 class GiftEngineTest {
 
@@ -22,17 +23,17 @@ class GiftEngineTest {
 
     private fun engine(seed: Int) = GiftEngine(Random(seed), { now })
 
-    // ===== Границы кулдауна 300_000..900_000 мс включительно (несколько seed'ов) =====
+    // ===== Границы кулдауна 40_000..120_000 мс включительно (FEAT-15, несколько seed'ов) =====
 
     @Test
-    fun `cooldown stays within 300000-900000 inclusive for many seeds`() {
+    fun `cooldown stays within 40000-120000 inclusive for many seeds`() {
         for (seed in 0..199) {
             now = 1_000_000L * seed
             val state = engine(seed).scheduleNextCooldown(GiftOfferState())
             val delta = (state.nextActivationAt ?: error("Кулдаун не запланирован")) - now
             assertTrue(
                 delta in GiftEngine.GIFT_COOLDOWN_MIN_MS..GiftEngine.GIFT_COOLDOWN_MAX_MS,
-                "seed=$seed: кулдаун $delta вне [300000..900000]"
+                "seed=$seed: кулдаун $delta вне [40000..120000]"
             )
             assertEquals(GiftPhase.IDLE, state.phase)
             assertNull(state.offer, "Запланированный кулдаун не несёт приза")
@@ -49,8 +50,8 @@ class GiftEngineTest {
             min = minOf(min, delta)
             max = maxOf(max, delta)
         }
-        // 5000 равномерных выборок на [0..600000]: min ≈ 0, max ≈ 600000 —
-        // оба края диапазона реально достижимы (включительность границ)
+        // 5000 равномерных выборок на [40000..120000] (ширина 80000): min ≈ 40000,
+        // max ≈ 120000 — оба края диапазона реально достижимы (включительность границ, AC-15-06)
         assertTrue(min <= GiftEngine.GIFT_COOLDOWN_MIN_MS + 1_000, "Нижний край недостижим: min=$min")
         assertTrue(max >= GiftEngine.GIFT_COOLDOWN_MAX_MS - 1_000, "Верхний край недостижим: max=$max")
     }

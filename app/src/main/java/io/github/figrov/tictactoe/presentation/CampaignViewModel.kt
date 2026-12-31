@@ -26,6 +26,7 @@ import io.github.figrov.tictactoe.domain.gift.GiftRules
 import io.github.figrov.tictactoe.domain.gift.GiftToolCharges
 import io.github.figrov.tictactoe.domain.gift.GiftType
 import io.github.figrov.tictactoe.domain.gift.PendingBuffs
+import io.github.figrov.tictactoe.domain.gift.UndoSnapshot
 import io.github.figrov.tictactoe.domain.model.CampaignState
 import io.github.figrov.tictactoe.domain.model.CellState
 import io.github.figrov.tictactoe.domain.model.Difficulty
@@ -244,8 +245,8 @@ class CampaignViewModel(
             isBoardLocked = false,
             xMoves = emptyList(),
             oMoves = emptyList(),
-            xMovesFull = emptyList(),
-            oMovesFull = emptyList(),
+            // FEAT-15 (SPEC §8.9): рематч = новая партия — undoSnapshot обнуляется
+            undoSnapshot = null,
             vanishFlashCellIndex = null,
             boardPanX = 0,
             boardPanY = 0,
@@ -297,8 +298,8 @@ class CampaignViewModel(
             difficulty = levelInfo.difficulty,
             xMoves = emptyList(),
             oMoves = emptyList(),
-            xMovesFull = emptyList(),
-            oMovesFull = emptyList(),
+            // FEAT-15 (SPEC §8.9): запуск уровня — undoSnapshot обнуляется
+            undoSnapshot = null,
             vanishFlashCellIndex = null,
             boardPanX = 0,
             boardPanY = 0,
@@ -312,10 +313,7 @@ class CampaignViewModel(
             lossQuote = null,
             finalQuote = null,
             // FEAT-12 (AC-POLISH-02): запуск уровня — флаг «посмотреть поле» сбрасывается
-            isLossDialogDismissed = false,
-            // QA-14-02/03: сброс lastEvictedX и lastEvictedO при запуске уровня
-            lastEvictedX = null,
-            lastEvictedO = null
+            isLossDialogDismissed = false
         )
         // FEAT-14 (SPEC §7.3/AC-GIFT-17): уход на уровень — отмена активного предложения
         // (новый кулдаун) и применение баффов к этой партии
@@ -348,8 +346,8 @@ class CampaignViewModel(
             isBoardLocked = false,
             xMoves = emptyList(),
             oMoves = emptyList(),
-            xMovesFull = emptyList(),
-            oMovesFull = emptyList(),
+            // FEAT-15 (SPEC §8.9): выход на карту — undoSnapshot обнуляется
+            undoSnapshot = null,
             vanishFlashCellIndex = null,
             boardPanX = 0,
             boardPanY = 0,
@@ -408,8 +406,8 @@ class CampaignViewModel(
             giftExtraFigureApplied = false,
             hintCellIndex = null,
             shieldSavedLife = false,
-            xMovesFull = emptyList(),
-            oMovesFull = emptyList()
+            // FEAT-15: сброс серии — партии нет, undoSnapshot не нужен
+            undoSnapshot = null
         )
     }
 
@@ -430,8 +428,8 @@ class CampaignViewModel(
             difficulty = levelInfo.difficulty,
             xMoves = emptyList(),
             oMoves = emptyList(),
-            xMovesFull = emptyList(),
-            oMovesFull = emptyList(),
+            // FEAT-15 (SPEC §8.9): выбор уровня на карте — undoSnapshot обнуляется
+            undoSnapshot = null,
             vanishFlashCellIndex = null,
             boardPanX = 0,
             boardPanY = 0,
@@ -468,31 +466,35 @@ class CampaignViewModel(
         // Guard: проверка границ доски + занятая клетка
         if (index !in current.board.indices || current.board[index] != CellState.EMPTY) return
         
-val engineResult = when (current.selectedLevel?.type) {
+        val engineResult = when (current.selectedLevel?.type) {
             LevelType.VANISHING_3X3, LevelType.VANISHING_5X5, LevelType.VANISHING_9X9 -> {
-                // QA-14-02/03: передаём ПОЛНУЮ историю ходов, даже если фигуры исчезли
-                // это критично для корректного Undo и восстановления исчезнувших фигур
-                val moveHistory = if (playing.currentPlayer == Player.X) current.xMovesFull else current.oMovesFull
+                // FEAT-15 (SPEC §1.2): передаём СТРОГО активную FIFO-очередь фигур стороны
+                // (xMoves/oMoves — единственный источник правды, INV-15-1). Никаких
+                // «полных историй» и пресетов форы: пресет — первый элемент очереди.
+                val moveHistory = if (playing.currentPlayer == Player.X) current.xMoves else current.oMoves
                 CampaignEngine.evaluateVanishingBoard(
                     current.board, 
                     playing.currentPlayer, 
                     index, 
                     current.selectedLevel.type,
                     moveHistory,
-                    // FEAT-14 (SPEC §10.4/AC-GIFT-09): бафф «Запасная фигура +1» расширяет
-                    // FIFO-лимит этой партии; пресет форы — СТАНЕЙШИЙ фигура (удаляется первым)
-                    maxFiguresOverride = if (current.giftExtraFigureApplied) current.figuresLimit else null,
-                    presetFigures = if (current.giftHeadStartApplied) {
-                        listOf(GiftRules.headStartCenterIndex(current.board.size))
-                    } else {
-                        emptyList()
-                    }
+                    // FEAT-14 (SPEC §10.4/AC-GIFT-10): бафф «Запасная фигура +1» расширяет
+                    // FIFO-лимит этой партии
+                    maxFiguresOverride = if (current.giftExtraFigureApplied) current.figuresLimit else null
                 )
             }
             else -> GameRules.applyMove(current.board, index, playing.currentPlayer)?.let { 
                 CampaignEngineResult(it, null) 
             }
         } ?: return
+        
+        // FEAT-15 (SPEC §2.2): снимок ПЕРЕД ходом игрока — Undo восстанавливает его напрямую
+        val playerSnapshot = UndoSnapshot(
+            board = current.board,
+            xMoves = current.xMoves,
+            oMoves = current.oMoves,
+            movesMade = current.movesMade
+        )
         
         // FEAT-08 (SPEC §2.1): секундомер стартует с ПЕРВОГО хода игрока
         if (current.movesMade == 0 && playing.currentPlayer == current.playerSide) {
@@ -501,6 +503,8 @@ val engineResult = when (current.selectedLevel?.type) {
         
         // AC-G2/AC-F5: единая точка коммита хода (история, расширение 11→15, вспышка исчезновения)
         val updated = commitMove(current, playing.currentPlayer, index, engineResult)
+            // FEAT-15 (SPEC §2.2): снапшот перед ходом игрока обновляется каждый раунд
+            .copy(undoSnapshot = playerSnapshot)
         _uiState.value = applyScore(updated, current.status)
         scheduleVanishFlashClear(updated.vanishFlashCellIndex)
 
@@ -665,44 +669,28 @@ val engineResult = when (current.selectedLevel?.type) {
     }
 
     /**
-     * FEAT-14 (SPEC §10.2/§10.4, AC-GIFT-11): «Отмена» — откат РАУНДА (ход игрока + ответ бота)
-     * через GiftRules.undoLastRound: доска восстанавливается replay-ем усечённой истории
-     * (VANISHING-safe: исчезнувшая фигура возвращается; фора на старте — пресет, сохраняется).
-     * Ход снова у игрока, заряд списан, подсказка снята.
+     * FEAT-15 (SPEC §2.2, AC-15-03): «Отмена» — откат РАУНДА (ход игрока + ответ бота)
+     * через ПРЯМОЕ ВОССТАНОВЛЕНИЕ из [UndoSnapshot] (доска, обе FIFO-очереди, movesMade).
+     * Replay-симуляция УДАЛЕНА — она ломалась на длинных VANISHING-партиях (QA-14-02/03).
+     * Ход снова у игрока, заряд списан, подсказка и снапшот сброшены.
      */
     private fun handleUseGiftUndo() {
         val current = _uiState.value
         if (!current.canUseUndo) return
-        val levelType = current.selectedLevel?.type ?: return
-        val result = GiftRules.undoLastRound(
-            xMoves = current.xMovesFull,
-            oMoves = current.oMovesFull,
-            boardSize = current.board.size,
-            levelType = levelType,
-            presetFigures = if (current.giftHeadStartApplied) {
-                listOf(GiftRules.headStartCenterIndex(current.board.size))
-            } else {
-                emptyList()
-            },
-            maxFiguresOverride = if (current.giftExtraFigureApplied) {
-                GiftRules.resolveMaxFigures(true, levelType, current.selectedLevel?.maxFigures)
-            } else {
-                null
-            }
-        ) ?: return
+        val result = GiftRules.undoLastRound(current.undoSnapshot) ?: return
         botJob?.cancel()
         _uiState.value = current.copy(
             board = result.board,
             xMoves = result.xMoves,
             oMoves = result.oMoves,
-            xMovesFull = result.xMoves,
-            oMovesFull = result.oMoves,
             status = GameStatus.Playing(current.playerSide),
             isBoardLocked = false,
             vanishFlashCellIndex = null,
             hintCellIndex = null,
             lastMoveIndex = null,
-            movesMade = (current.movesMade - 1).coerceAtLeast(0),
+            movesMade = result.movesMade,
+            // FEAT-15: снапшот израсходован — повторный Undo без нового хода игрока невозможен
+            undoSnapshot = null,
             toolCharges = current.toolCharges.spendUndo()
         )
     }
@@ -776,6 +764,8 @@ val engineResult = when (current.selectedLevel?.type) {
         var buffs = next.pendingBuffs
         var difficulty = next.difficulty
         var board = next.board
+        var xMoves = next.xMoves
+        var oMoves = next.oMoves
         var headStartApplied = false
         var extraFigureApplied = false
         if (buffs.sleepyBot && GiftRules.sleepyBotApplies(levelInfo.difficulty)) {
@@ -787,6 +777,13 @@ val engineResult = when (current.selectedLevel?.type) {
             if (center in board.indices && board[center] == CellState.EMPTY) {
                 board = board.toMutableList().also { it[center] = CellState.fromPlayer(next.playerSide) }
                 headStartApplied = true
+                // FEAT-15 (SPEC §1.2): пресет форы — ПЕРВЫЙ элемент очереди стороны игрока.
+                // Больше никаких presetFigures «вне истории»: вытесняется FIFO первым же.
+                if (next.playerSide == Player.X) {
+                    xMoves = listOf(center)
+                } else {
+                    oMoves = listOf(center)
+                }
             }
             buffs = buffs.copy(headStart = false)
         }
@@ -797,19 +794,26 @@ val engineResult = when (current.selectedLevel?.type) {
         return next.copy(
             difficulty = difficulty,
             board = board,
+            xMoves = xMoves,
+            oMoves = oMoves,
             pendingBuffs = buffs,
             giftHeadStartApplied = headStartApplied,
             giftExtraFigureApplied = extraFigureApplied,
+            // FEAT-15 (SPEC §8.9): старт партии — undoSnapshot обнуляется
+            undoSnapshot = null,
             hintCellIndex = null,
             shieldSavedLife = false
         )
     }
 
     /**
-     * Единый коммит хода для игрока и бота:
-     * 1) FIFO-обновление истории ходов (удаление старейшего при исчезновении фигуры);
-     * 2) AC-G2: расширение Гомоку 11×11 → 15×15 с центрированием фигур и сдвигом истории;
+     * Единый коммит хода для игрока и бота (FEAT-15, SPEC §1.2):
+     * 1) FIFO: xMoves/oMoves — СТРОГО активная очередь фигур стороны (INV-15-1).
+     *    При вытеснении старейшей: removeAt(0) из начала + add(move) в конец атомарно;
+     * 2) AC-G2: расширение Гомоку 11×11 → 15×15 с центрированием фигур и сдвигом очереди;
      * 3) AC-F5: индекс клетки-вспышки исчезновения для fade-out 300 мс.
+     * Дубли xMovesFull/oMovesFull и патчи lastEvictedX/O УДАЛЕНЫ — больше никаких
+     * «полных историй» и костылей вокруг пресетов форы (пресет — первый элемент очереди).
      */
     private fun commitMove(
         current: CampaignUiState,
@@ -821,56 +825,16 @@ val engineResult = when (current.selectedLevel?.type) {
         var xMoves = current.xMoves
         var oMoves = current.oMoves
 
-        // FIFO: при исчезновении фигуры убираем старейший ход и добавляем новый
+        // FIFO (SPEC §1.2): если фигура вытеснена — убираем СТАНЕЙШУЮ запись очереди
+        // (removeAt(0)) и добавляем новый ход в конец. Под INV-15-1 вытесненная фигура
+        // всегда равна head очереди; defensive-ветка с indexOf — страховка от рассинхрона.
         val history = if (player == Player.X) xMoves else oMoves
-        // FEAT-14 QA-14-01/02/03: исчезнувшей фигурой может быть ПРЕСЕТ ФОРЫ НА СТАРТЕ —
-        // presetFigures передаются в evaluateVanishingBoard, и FIFO удаляет пресет ПЕРВЫМ
-        // (AC-GIFT-09); пресет НЕ входит в историю ходов, поэтому безусловный removeAt(0)
-        // вычёркивал ЧУЖУЮ запись (figура на доске оставалась без записи) — рассинхрон
-        // доски и истории ломал Undo-replay (AC-GIFT-11), «doomed»-логику BotEngine и
-        // vanishingOldestFigureIndex. Убираем запись истории ТОЛЬКО если исчезнувшая
-        // фигура — ровно старейшая запись; иначе (пресет/фигура вне истории) историю НЕ
-        // трогаем, только add(move).
-        // QA-14-02: для корректного Undo нужно передавать ПОЛНУЮ историю в evaluateVanishingBoard
-        // QA-14-03: при повторном занятии слота пресета нужно удалять запись истории исчезнувшей фигуры
         val removed = result.removedFigureIndex
-        val presetFigures = if (current.giftHeadStartApplied) {
-            listOf(GiftRules.headStartCenterIndex(current.board.size))
-        } else {
-            emptyList()
-        }
-        
-        // QA-14-02: ключевой момент - при вызове evaluateVanishingBoard нужно передавать
-        // текущую историю ДО удаления фигуры, чтобы при Undo можно было корректно восстановить
-        // исчезнувшую фигуру. Но в commitMove мы уже получили результат с удалённой фигурой.
-        // Поэтому для корректной работы Undo нужно сохранить информацию об удалённой фигуре.
-        
-        // QA-14-03: при исчезновении фигуры удаляем запись истории ТОЛЬКО если это действительно
-        // старейшая фигура из истории. Это гарантирует, что при Undo исчезнувшая фигура восстанавливается.
-        val updatedHistory = if (removed != null) {
-            val pos = history.indexOf(removed)
-            if (pos >= 0) {
-                // Это обычная фигура из истории - удаляем запись и добавляем новый
-                history.toMutableList().apply {
-                    removeAt(pos)
-                    add(move)
-                }
-            } else {
-                // QA-14-03: при повторном занятии слота бывшего пресета - удаляем запись из истории
-                // чтобы история зеркалировала состояние доски
-                if (current.giftHeadStartApplied && 
-                    presetFigures.contains(removed) && 
-                    history.isNotEmpty() && 
-                    history.first() == removed) {
-                    // Это бывший пресет, который снова удаляется - удаляем запись из истории
-                    history.toMutableList().apply {
-                        removeAt(0) // удаляем самую старую запись
-                        add(move)
-                    }
-                } else {
-                    // Просто добавляем новый ход
-                    history + move
-                }
+        val updatedHistory = if (removed != null && history.isNotEmpty()) {
+            val pos = history.indexOf(removed).takeIf { it >= 0 } ?: 0
+            history.toMutableList().also {
+                it.removeAt(pos)
+                it.add(move)
             }
         } else {
             history + move
@@ -905,33 +869,15 @@ val engineResult = when (current.selectedLevel?.type) {
         // FEAT-08: индекс последнего хода (камера «Центр» у Гомоку) + счётчик ходов игрока
         val updatedMovesMade = current.movesMade + if (player == current.playerSide) 1 else 0
 
-        val xMovesFull = if (player == Player.X) {
-            current.xMovesFull + move
-        } else {
-            current.xMovesFull
-        }
-        val oMovesFull = if (player == Player.O) {
-            current.oMovesFull + move
-        } else {
-            current.oMovesFull
-        }
-        
         return current.copy(
             board = board,
             status = nextStatus,
             isBoardLocked = false,
             xMoves = xMoves,
             oMoves = oMoves,
-            xMovesFull = xMovesFull,
-            oMovesFull = oMovesFull,
             vanishFlashCellIndex = result.removedFigureIndex,
             lastMoveIndex = move,
             movesMade = updatedMovesMade,
-            // QA-14-02/03: обновляем индексы последних исчезнувших фигур
-            lastEvictedX = if (result.removedFigureIndex != null && player == Player.X) result.removedFigureIndex else current.lastEvictedX,
-            lastEvictedO = if (result.removedFigureIndex != null && player == Player.O) result.removedFigureIndex else current.lastEvictedO,
-            // QA-14-03: НЕ сбрасываем giftHeadStartApplied при поглощении пресета форы
-            giftHeadStartApplied = current.giftHeadStartApplied,
             // FEAT-14 (SPEC §10.3): любой ход (игрока или бота после него) снимает
             // подсветку подсказки — золотое кольцо не должно висеть на устаревшем ходе
             hintCellIndex = null
@@ -1220,8 +1166,8 @@ val engineResult = when (current.selectedLevel?.type) {
             isBoardLocked = false,
             xMoves = emptyList(),
             oMoves = emptyList(),
-            xMovesFull = emptyList(),
-            oMovesFull = emptyList(),
+            // FEAT-15 (SPEC §8.9): новая кампания — undoSnapshot обнуляется
+            undoSnapshot = null,
             vanishFlashCellIndex = null,
             boardPanX = 0,
             boardPanY = 0,
@@ -1284,8 +1230,13 @@ val engineResult = when (current.selectedLevel?.type) {
                     botPlayer,
                     levelType = afterDelay.selectedLevel?.type,
                     moveHistory = if (botPlayer == Player.X) afterDelay.xMoves else afterDelay.oMoves,
-                    // AC-B4 (FEAT-06): реальная история оппонента для точной FIFO-симуляции
-                    opponentHistory = if (botPlayer == Player.X) afterDelay.oMoves else afterDelay.xMoves
+                    // AC-B4 (FEAT-06): реальная очередь оппонента для точной FIFO-симуляции
+                    opponentHistory = if (botPlayer == Player.X) afterDelay.oMoves else afterDelay.xMoves,
+                    // FEAT-15 (SPEC §3.1, AC-15-04): эффективные лимиты фигур с баффом
+                    // «Запасная фигура +1» — бот симулирует FIFO при ПРАВИЛЬНОМ лимите
+                    // и не «съедает» свежую фигуру вместо старейшей
+                    maxFiguresOverride = afterDelay.figuresLimit,
+                    opponentMaxFiguresOverride = afterDelay.figuresLimit
                 )
             }
             val latest = _uiState.value
@@ -1303,7 +1254,9 @@ val engineResult = when (current.selectedLevel?.type) {
             
             val engineResult = when (latest.selectedLevel?.type) {
                 LevelType.VANISHING_3X3, LevelType.VANISHING_5X5, LevelType.VANISHING_9X9 -> {
-                    val moveHistory = if (botPlayer == Player.X) latest.xMovesFull else latest.oMovesFull
+                    // FEAT-15 (SPEC §1.2): СТРОГО активная FIFO-очередь бота (без Full-историй
+                    // и presetFigures — пресет форы теперь первый элемент очереди)
+                    val moveHistory = if (botPlayer == Player.X) latest.xMoves else latest.oMoves
                     CampaignEngine.evaluateVanishingBoard(
                         latest.board, 
                         botPlayer, 
@@ -1311,13 +1264,8 @@ val engineResult = when (current.selectedLevel?.type) {
                         latest.selectedLevel.type,
                         moveHistory,
                         // FEAT-14 (SPEC §10.4): тот же контракт баффов для хода бота —
-                        // лимит +1 и пресет форы (старейшая фигура) применяются к обеим сторонам
-                        maxFiguresOverride = if (latest.giftExtraFigureApplied) latest.figuresLimit else null,
-                        presetFigures = if (latest.giftHeadStartApplied) {
-                            listOf(GiftRules.headStartCenterIndex(latest.board.size))
-                        } else {
-                            emptyList()
-                        }
+                        // лимит +1 применяется к обеим сторонам
+                        maxFiguresOverride = if (latest.giftExtraFigureApplied) latest.figuresLimit else null
                     )
                 }
                 else -> GameRules.applyMove(latest.board, move, botPlayer)?.let { 
@@ -1371,8 +1319,13 @@ val engineResult = when (current.selectedLevel?.type) {
         savedStateHandle[KEY_SELECTED_LEVEL] = state.selectedLevel?.number
         savedStateHandle[KEY_X_MOVES] = state.xMoves.toIntArray()
         savedStateHandle[KEY_O_MOVES] = state.oMoves.toIntArray()
-        savedStateHandle[KEY_X_MOVES_FULL] = state.xMovesFull.toIntArray()
-        savedStateHandle[KEY_O_MOVES_FULL] = state.oMovesFull.toIntArray()
+        // FEAT-15 (SPEC §2.2): undoSnapshot переживает поворот экрана (Bundle-safe примитивы:
+        // доска — имена клеток, очереди — IntArray, счётчик — Int; null-снапшот — пустой массив)
+        val snapshot = state.undoSnapshot
+        savedStateHandle[KEY_UNDO_BOARD] = snapshot?.board?.map { it.name }?.toTypedArray() ?: emptyArray()
+        savedStateHandle[KEY_UNDO_X_MOVES] = snapshot?.xMoves?.toIntArray() ?: IntArray(0)
+        savedStateHandle[KEY_UNDO_O_MOVES] = snapshot?.oMoves?.toIntArray() ?: IntArray(0)
+        savedStateHandle[KEY_UNDO_MOVES_MADE] = snapshot?.movesMade ?: NO_UNDO_MOVES
         // AC-F5/AC-G3: вспышка исчезновения и offset панорамы выживают поворот экрана
         savedStateHandle[KEY_VANISH_FLASH] = state.vanishFlashCellIndex ?: NO_FLASH
         savedStateHandle[KEY_BOARD_PAN_X] = state.boardPanX
@@ -1432,9 +1385,8 @@ val engineResult = when (current.selectedLevel?.type) {
         savedStateHandle[KEY_GIFT_HEAD_START_APPLIED] = state.giftHeadStartApplied
         savedStateHandle[KEY_GIFT_EXTRA_FIGURE_APPLIED] = state.giftExtraFigureApplied
         savedStateHandle[KEY_GIFT_SHIELD_SAVED] = state.shieldSavedLife
-        // QA-14-02/03: сохранение индексов последних исчезнувших фигур
-        savedStateHandle[KEY_LAST_EVICTED_X] = state.lastEvictedX ?: NO_LAST_MOVE
-        savedStateHandle[KEY_LAST_EVICTED_O] = state.lastEvictedO ?: NO_LAST_MOVE
+        // FEAT-15 (SPEC §8.9): null-снапшот восстанавливается как «Undo недоступен»
+        // (EMPTY-массив доски = маркер отсутствия снапшота, см. restoreState)
         // FEAT-14 (SPEC §6.2): кулдаун/окно/баффы/заряды переживают ПОЛНЫЙ перезапуск —
         // пишем GiftPrefs синхронно с каждым значимым событием (кулдаун НЕ сбрасывается:
         // timestamps абсолютные)
@@ -1629,10 +1581,7 @@ val engineResult = when (current.selectedLevel?.type) {
                 toolCharges = gift.charges,
                 giftHeadStartApplied = gift.headStartApplied,
                 giftExtraFigureApplied = gift.extraFigureApplied,
-                shieldSavedLife = gift.shieldSavedLife,
-                // QA-14-02/03: восстановление индексов последних исчезнувших фигур
-                lastEvictedX = savedStateHandle.get<Int>(KEY_LAST_EVICTED_X)?.takeIf { it != NO_LAST_MOVE },
-                lastEvictedO = savedStateHandle.get<Int>(KEY_LAST_EVICTED_O)?.takeIf { it != NO_LAST_MOVE }
+                shieldSavedLife = gift.shieldSavedLife
             )
         // AC-B3 (FEAT-06): восстанавливаем selectedLevel ДО расчёта размера доски —
         // иначе после поворота экрана 9×9 схлопывалась в 3×3 (рассинхрон restored board size).
@@ -1664,8 +1613,19 @@ val engineResult = when (current.selectedLevel?.type) {
             ?: GameScreen.CampaignMap
         val xMoves = savedStateHandle.get<IntArray>(KEY_X_MOVES)?.toList() ?: emptyList()
         val oMoves = savedStateHandle.get<IntArray>(KEY_O_MOVES)?.toList() ?: emptyList()
-        val xMovesFull = savedStateHandle.get<IntArray>(KEY_X_MOVES_FULL)?.toList() ?: emptyList()
-        val oMovesFull = savedStateHandle.get<IntArray>(KEY_O_MOVES_FULL)?.toList() ?: emptyList()
+        // FEAT-15 (SPEC §2.2): undoSnapshot переживает поворот — пустой массив доски = снапшота нет
+        val undoBoard = savedStateHandle.get<Array<String>>(KEY_UNDO_BOARD)
+        val undoSnapshot = if (undoBoard != null && undoBoard.isNotEmpty()) {
+            UndoSnapshot(
+                board = undoBoard.map { runCatching { CellState.valueOf(it) }.getOrDefault(CellState.EMPTY) },
+                xMoves = savedStateHandle.get<IntArray>(KEY_UNDO_X_MOVES)?.toList() ?: emptyList(),
+                oMoves = savedStateHandle.get<IntArray>(KEY_UNDO_O_MOVES)?.toList() ?: emptyList(),
+                movesMade = (savedStateHandle.get<Int>(KEY_UNDO_MOVES_MADE) ?: NO_UNDO_MOVES)
+                    .takeIf { it != NO_UNDO_MOVES } ?: 0
+            )
+        } else {
+            null
+        }
         
         return CampaignUiState(
             campaignState = campaignState,
@@ -1682,8 +1642,8 @@ val engineResult = when (current.selectedLevel?.type) {
             selectedLevel = selectedLevel,
             xMoves = xMoves,
             oMoves = oMoves,
-            xMovesFull = xMovesFull,
-            oMovesFull = oMovesFull,
+            // FEAT-15 (SPEC §2.2): undoSnapshot переживает поворот экрана
+            undoSnapshot = undoSnapshot,
             vanishFlashCellIndex = savedStateHandle.get<Int>(KEY_VANISH_FLASH)
                 ?.takeIf { it != NO_FLASH },
             boardPanX = savedStateHandle.get<Int>(KEY_BOARD_PAN_X) ?: 0,
@@ -1721,10 +1681,7 @@ val engineResult = when (current.selectedLevel?.type) {
             toolCharges = gift.charges,
             giftHeadStartApplied = gift.headStartApplied,
             giftExtraFigureApplied = gift.extraFigureApplied,
-            shieldSavedLife = gift.shieldSavedLife,
-            // QA-14-02/03: восстановление индексов последних исчезнувших фигур
-            lastEvictedX = savedStateHandle.get<Int>(KEY_LAST_EVICTED_X)?.takeIf { it != NO_LAST_MOVE },
-            lastEvictedO = savedStateHandle.get<Int>(KEY_LAST_EVICTED_O)?.takeIf { it != NO_LAST_MOVE }
+            shieldSavedLife = gift.shieldSavedLife
         )
     }
 
@@ -1860,8 +1817,12 @@ val engineResult = when (current.selectedLevel?.type) {
         private const val KEY_SELECTED_LEVEL = "game.selectedLevel"
         private const val KEY_X_MOVES = "game.xMoves"
         private const val KEY_O_MOVES = "game.oMoves"
-        private const val KEY_X_MOVES_FULL = "game.xMovesFull"
-        private const val KEY_O_MOVES_FULL = "game.oMovesFull"
+        // FEAT-15 (SPEC §2.2): undoSnapshot — Bundle-safe дубль в SavedStateHandle
+        private const val KEY_UNDO_BOARD = "game.undoBoard"
+        private const val KEY_UNDO_X_MOVES = "game.undoXMoves"
+        private const val KEY_UNDO_O_MOVES = "game.undoOMoves"
+        private const val KEY_UNDO_MOVES_MADE = "game.undoMovesMade"
+        private const val NO_UNDO_MOVES = -1
         // FEAT-06-FIX / FEAT-07: вспышка исчезновения и offset панорамы живут в SavedStateHandle
         private const val KEY_VANISH_FLASH = "game.vanishFlashCell"
         private const val KEY_BOARD_PAN_X = "game.boardPanX"
@@ -1928,7 +1889,5 @@ val engineResult = when (current.selectedLevel?.type) {
         private const val KEY_GIFT_EXTRA_FIGURE_APPLIED = "gift.extraFigureApplied"
         private const val KEY_GIFT_SHIELD_SAVED = "gift.shieldSaved"
         private const val NO_GIFT_TIME = Long.MIN_VALUE
-        private const val KEY_LAST_EVICTED_X = "game.lastEvictedX"
-        private const val KEY_LAST_EVICTED_O = "game.lastEvictedO"
     }
 }
