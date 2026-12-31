@@ -214,16 +214,17 @@ class Feat07EngineGomokuTest {
     fun `AC-G4 ход бота на заполненной 11x11 укладывается в бюджет 300 мс`() {
         val board = midGameBoard11()
         val bot = BotEngine(Random(0))
-        // Разогрев кэша WinLines, чтобы замер был честным
-        bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.GOMOKU)
-
-        val start = System.currentTimeMillis()
-        val move = bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.GOMOKU)
-        val elapsed = System.currentTimeMillis() - start
-
-        assertNotNull(move)
-        assertEquals(CellState.EMPTY, board[move!!])
-        assertTrue("AC-G4: бюджет < 300 мс на 11×11, фактически ${elapsed} мс", elapsed < 300)
+        // Прогрев кэша WinLines + JIT (2 хода)
+        repeat(2) { bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.GOMOKU) }
+        // FEAT-15 Стабилизация (возврат Бондарева): ЕДИНИЧНЫЙ замер ловил пики CPU-конкуренции
+        // параллельных R8/lintVital в CI (ложный фейл бюджета) — МЕДИАНА из 5 замеров,
+        // паттерн Feat13AiTest (AC-AI4). Логика BotEngine не менялась.
+        val timings = measureBudgetMs(5) {
+            val move = bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.GOMOKU)
+            assertNotNull(move)
+            assertEquals(CellState.EMPTY, board[move!!])
+        }
+        assertMedianBudget(timings, 300, "AC-G4: бюджет на 11×11")
     }
 
     @Test
@@ -231,17 +232,30 @@ class Feat07EngineGomokuTest {
         val board = midGameBoard15()
         val bot = BotEngine(Random(0))
         // Двойной разогрев: кэш WinLines 15×15 (572 линий) + JIT-прогрев горячих путей
-        // (без этого первый замер ловит cold-start JVM и даёт ложный фейл бюджета)
-        bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.GOMOKU)
-        bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.GOMOKU)
+        repeat(2) { bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.GOMOKU) }
+        val timings = measureBudgetMs(5) {
+            val move = bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.GOMOKU)
+            assertNotNull(move)
+            assertEquals(CellState.EMPTY, board[move!!])
+        }
+        assertMedianBudget(timings, 300, "AC-G4: бюджет на 15×15")
+    }
 
-        val start = System.currentTimeMillis()
-        val move = bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.GOMOKU)
-        val elapsed = System.currentTimeMillis() - start
+    // ===== FEAT-15: хелперы замера бюджета (прогрев + медиана) =====
 
-        assertNotNull(move)
-        assertEquals(CellState.EMPTY, board[move!!])
-        assertTrue("AC-G4: бюджет < 300 мс на 15×15, фактически ${elapsed} мс", elapsed < 300)
+    private fun measureBudgetMs(iterations: Int, block: () -> Unit): List<Long> =
+        List(iterations) {
+            val start = System.nanoTime()
+            block()
+            (System.nanoTime() - start) / 1_000_000
+        }
+
+    private fun assertMedianBudget(timings: List<Long>, budgetMs: Long, label: String) {
+        val median = timings.sorted()[timings.size / 2]
+        assertTrue(
+            "$label: медиана ${median} мс (итерации: $timings) — бюджет < ${budgetMs} мс",
+            median < budgetMs
+        )
     }
 
     // ===== Вспомогательные позиции =====

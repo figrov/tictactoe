@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import io.github.figrov.tictactoe.domain.audio.SoundEvent
 import io.github.figrov.tictactoe.domain.audio.SoundPlayer
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.sin
@@ -20,12 +21,11 @@ import kotlin.math.sin
  * FEAT-10 (SPEC §5.4): единый executor (SingleThreadExecutor) вместо нового
  * Thread на каждый звук — без джангла потоков при серии кликов; AudioTrack строится через
  * [AudioTrack.Builder] (API 26+, minSdk проекта = 26), deprecated-конструктор не используется.
+ * 
+ * FEAT-15 (SPEC §3.3): executor — ЛЕНИВЫЙ СИНГЛТОН в companion object, переиспользуется
+ * для всех звуков и всех recreated-инстансов (поворот экрана не плодит новые потоки).
  */
 class AndroidSoundPlayer : SoundPlayer {
-
-    private val executor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "sound-player").apply { isDaemon = true }
-    }
 
     override fun play(event: SoundEvent) {
         val sampleRate = SAMPLE_RATE
@@ -152,6 +152,15 @@ class AndroidSoundPlayer : SoundPlayer {
     private fun gameLossChordHz() = doubleArrayOf(311.13, 329.63, 349.23) // тяжёлый минор
 
     companion object {
+        // FEAT-15 (SPEC §3.3, AC-15-05): ЛЕНИВЫЙ СИНГЛТОН executor'а — создаётся один раз на
+        // процесс и переиспользуется всеми инстансами (поворот экрана НЕ плодит потоки
+        // «sound-player»: новый AndroidSoundPlayer берёт тот же executor).
+        private val executor: ExecutorService by lazy {
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "sound-player").apply { isDaemon = true }
+            }
+        }
+
         private const val SAMPLE_RATE = 22050
         private const val AMPLITUDE = 0.35
         private const val TONE_X_HZ = 440.0

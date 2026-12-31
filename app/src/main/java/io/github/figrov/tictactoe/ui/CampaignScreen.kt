@@ -379,8 +379,17 @@ Column(
                         color = SecondaryText,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag(UiTags.LEVELS_PROGRESS)
                     )
+                    // FEAT-15 (SPEC §4.2): кнопка подарка ВЕРНУТА в верхний HUD карты —
+                    // между прогрессом и звуком. Рисуется ТОЛЬКО при giftOfferActive
+                    // (в IDLE строка HUD как раньше — никаких серых заглушек, anti-ui-slop).
+                    // requiredSize(48.dp) — Row НИКОГДА не сжимает кнопку (паттерн SoundToggleHudButton).
+                    if (state.giftOfferActive) {
+                        GiftBoxButton(onClick = { onIntent(UiIntent.ShowGiftOffer) })
+                    }
                     // FEAT-09 (SPEC §7.3): тумблер звука — зона нажатия ≥ 48.dp
                     SoundToggleHudButton(
                         soundEnabled = state.soundEnabled,
@@ -394,37 +403,20 @@ Column(
                 }
             }
         }
-
-        // FEAT-14 (SPEC §8.1/§8.2): кнопка-подарок в безопасной боковой зоне.
-        // Portrait — правый край (CenterEnd, end = 12.dp): узлы тропицы S-образной цепочки
-        // занимают x ≈ [0.17..0.68]·W, кнопка x ∈ [0.835·W, W−12dp] — зазор ≥ 40.dp;
-        // верхний HUD (< 0.10·H) и зона «Играть»+бейдж версии (> 0.85·H) не перекрываются.
-        // Landscape — левый край (CenterStart, start = 12.dp): узлы x ≥ 0.35·W,
-        // правая колонка 176.dp («Играть»/game-over) НЕ тронута.
-        // ОТРИСОВЫВАЕТСЯ только при giftOfferActive (в IDLE карта чистая — без серых
-        // заглушек и «молчаливых» таймеров, anti-ui-slop). Декоративных оверлеев поверх
-        // кнопки нет — клики не блокируются.
-        if (state.giftOfferActive) {
-            GiftBoxButton(
-                onClick = { onIntent(UiIntent.ShowGiftOffer) },
-                modifier = Modifier
-                    .align(if (isLandscape) Alignment.CenterStart else Alignment.CenterEnd)
-                    .padding(
-                        if (isLandscape) PaddingValues(start = 12.dp)
-                        else PaddingValues(end = 12.dp)
-                    )
-            )
-        }
     }
 }
 
 /**
- * FEAT-14 (SPEC §8.2): кнопка-подарок 56×56.dp — радиус 16.dp, подложка 0xCC101820
- * (тон HUD-карты), рамка #FFD700 2.dp, иконка [ic_gift_box] 32.dp по центру.
- * Лёгкая пульсация: alpha 0.65..1.0 + scale 1.00..1.06 (tween 900, Reverse, InfiniteRepeatable).
+ * FEAT-15 (SPEC §4.2): кнопка-подарок в верхнем HUD карты-саги — 48×48.dp через
+ * [requiredSize] (Row НИКОГДА не сжимает кнопку, паттерн SoundToggleHudButton FEAT-10),
+ * радиус 12.dp (как у RatingHudButton), рамка #FFD700 1.5.dp, подложка
+ * TrophyGold@16% на фоне карточки 0xCC101820 (контраст > 7:1, WCAG-читабельно),
+ * иконка [ic_gift_box] 28.dp (вектор FEAT-14 переиспользуется как есть).
+ * Мягкая пульсация: alpha 1.0..0.7 + scale 1.00..1.04 (tween 1200, Reverse, InfiniteRepeatable).
  * Paparazzi-friendly: initialValue = ЦЕЛЕВАЯ видимость (alpha 1.0, scale 1.0) — первый кадр
- * уже полностью видим, анимация НЕ стартует с 0 (compose-game-feel §3 / SPEC §15.2).
- * Scale-on-press 0.96 + VIRTUAL_KEY-хаптик (паттерн проекта). Хит-зона 56.dp ≥ 48.dp.
+ * уже полностью видим, анимация НЕ стартует с 0 (compose-game-feel §3).
+ * Scale-on-press 0.96 + VIRTUAL_KEY-хаптик (паттерн проекта). Хит-зона 48.dp = минимум.
+ * Декоративных оверлеев поверх кнопки нет — клики не блокируются (урок FEAT-06/FEAT-14).
  */
 @Composable
 private fun GiftBoxButton(
@@ -441,27 +433,28 @@ private fun GiftBoxButton(
     val infiniteTransition = rememberInfiniteTransition(label = "gift_btn_pulse")
     val pulseAlpha by infiniteTransition.animateFloat(
         initialValue = 1.0f,
-        targetValue = 0.65f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        targetValue = 0.7f,
+        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
         label = "gift_btn_pulse_alpha"
     )
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 1.0f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
         label = "gift_btn_pulse_scale"
     )
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
-            .size(56.dp)
+            .requiredSize(48.dp)
             .graphicsLayer {
                 scaleX = pressScale * pulseScale
                 scaleY = pressScale * pulseScale
                 alpha = pulseAlpha
             }
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xCC101820))
-            .border(2.dp, TrophyGold, RoundedCornerShape(16.dp))
+            .clip(shape)
+            .background(TrophyGold.copy(alpha = 0.16f))
+            .border(1.5.dp, TrophyGold, shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -477,7 +470,7 @@ private fun GiftBoxButton(
         Image(
             painter = painterResource(id = io.github.figrov.tictactoe.R.drawable.ic_gift_box),
             contentDescription = null,
-            modifier = Modifier.size(32.dp)
+            modifier = Modifier.size(28.dp)
         )
     }
 }
@@ -502,6 +495,9 @@ fun GiftOfferDialog(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xB8000000))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(16.dp)
             .clickable(
                 interactionSource = scrimInteraction,
                 indication = null,
@@ -513,8 +509,6 @@ fun GiftOfferDialog(
             modifier = Modifier
                 .fillMaxWidth(0.88f)
                 .widthIn(max = 360.dp)
-                .statusBarsPadding()
-                .navigationBarsPadding()
                 .testTag(UiTags.DIALOG_GIFT_OFFER),
             colors = CardDefaults.cardColors(containerColor = Color(0xF2101820)),
             shape = RoundedCornerShape(20.dp),

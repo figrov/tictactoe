@@ -210,21 +210,16 @@ class Feat06Engine9x9Test {
         val oHistory = listOf(38, 39, 43, 44, 48)
         val bot = BotEngine(Random(0))
 
-        // Двойной прогрев: кэш WinLines 9×9 + JIT-прогрев горячих путей,
-        // чтобы замер был «тёплым» (как в проде на Dispatchers.Default) и не ловил GC-флаяк
-        bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.LARGE_9X9, oHistory, xHistory)
-        bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.LARGE_9X9, oHistory, xHistory)
-
-        val start = System.nanoTime()
-        val move = bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.LARGE_9X9, oHistory, xHistory)
-        val elapsed = (System.nanoTime() - start) / 1_000_000
-
-        assertNotNull(move, "Бот обязан выбрать ход на заполненной части 9x9 (LARGE_9X9)")
-        assertEquals(CellState.EMPTY, board[move!!], "Ход бота обязан попадать в свободную клетку")
-        assertTrue(
-            elapsed < 500,
-            "AC-04: ход бота на 9x9 (LARGE_9X9) занял ${elapsed} мс, бюджет < 500 мс"
-        )
+        // Двойной прогрев: кэш WinLines 9×9 + JIT-прогрев горячих путей
+        repeat(2) { bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.LARGE_9X9, oHistory, xHistory) }
+        // FEAT-15 Стабилизация (анти-флаяк CI): МЕДИАНА из 5 замеров вместо единичного —
+        // единичный замер ловит пики CPU-конкуренции параллельных R8/lintVital (паттерн Feat13AiTest)
+        val timings = measureBudgetMs(5) {
+            val move = bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.LARGE_9X9, oHistory, xHistory)
+            assertNotNull(move, "Бот обязан выбрать ход на заполненной части 9x9 (LARGE_9X9)")
+            assertEquals(CellState.EMPTY, board[move!!], "Ход бота обязан попадать в свободную клетку")
+        }
+        assertMedianBudget(timings, 500, "AC-04: ход бота на 9x9 (LARGE_9X9)")
     }
 
     @Test
@@ -235,18 +230,29 @@ class Feat06Engine9x9Test {
         val bot = BotEngine(Random(0))
 
         // Двойной прогрев кэша WinLines + JIT (анти-флаяк, как в Feat09/Feat10 budget-тестах)
-        bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.VANISHING_9X9, oHistory, xHistory)
-        bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.VANISHING_9X9, oHistory, xHistory)
+        repeat(2) { bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.VANISHING_9X9, oHistory, xHistory) }
+        val timings = measureBudgetMs(5) {
+            val move = bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.VANISHING_9X9, oHistory, xHistory)
+            assertNotNull(move, "Бот обязан выбрать ход на заполненной части 9x9 (VANISHING_9X9)")
+            assertEquals(CellState.EMPTY, board[move!!], "Ход бота обязан попадать в свободную клетку")
+        }
+        assertMedianBudget(timings, 500, "AC-04: ход бота на 9x9 (VANISHING_9X9)")
+    }
 
-        val start = System.nanoTime()
-        val move = bot.chooseMove(board, Difficulty.UNBEATABLE, Player.O, LevelType.VANISHING_9X9, oHistory, xHistory)
-        val elapsed = (System.nanoTime() - start) / 1_000_000
+    // ===== FEAT-15: хелперы замера бюджета (прогрев + медиана) =====
 
-        assertNotNull(move, "Бот обязан выбрать ход на заполненной части 9x9 (VANISHING_9X9)")
-        assertEquals(CellState.EMPTY, board[move!!], "Ход бота обязан попадать в свободную клетку")
+    private fun measureBudgetMs(iterations: Int, block: () -> Unit): List<Long> =
+        List(iterations) {
+            val start = System.nanoTime()
+            block()
+            (System.nanoTime() - start) / 1_000_000
+        }
+
+    private fun assertMedianBudget(timings: List<Long>, budgetMs: Long, label: String) {
+        val median = timings.sorted()[timings.size / 2]
         assertTrue(
-            elapsed < 500,
-            "AC-04: ход бота на 9x9 (VANISHING_9X9) занял ${elapsed} мс, бюджет < 500 мс"
+            median < budgetMs,
+            "$label: медиана ${median} мс (итерации: $timings) — бюджет < ${budgetMs} мс"
         )
     }
 }

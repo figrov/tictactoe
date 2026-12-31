@@ -21,7 +21,9 @@ class BotEngine(
      * @param winCondition количество символов в ряд для победы
      * @param maxFigures лимит фигур игрока на поле (null для CLASSIC)
      * @param opponentHistory AC-B4: реальная история ходов оппонента (xMoves/oMoves)
-     *   для точной FIFO-симуляции в minimax; при пустой списке — fallback из доски
+     *   для точной FIFO-симуляции в minimax; при пустом списке — fallback из доски
+     * @param maxFiguresOverride FEAT-15 (SPEC §3.1): эффективный лимит фигур бота с баффом «+1 фигура»
+     * @param opponentMaxFiguresOverride FEAT-15 (SPEC §3.1): эффективный лимит фигур оппонента
      */
     fun chooseMove(
         board: List<CellState>,
@@ -29,23 +31,29 @@ class BotEngine(
         botPlayer: Player = Player.O,
         levelType: LevelType? = null,
         moveHistory: List<Int> = emptyList(),
-        opponentHistory: List<Int> = emptyList()
+        opponentHistory: List<Int> = emptyList(),
+        maxFiguresOverride: Int? = null,
+        opponentMaxFiguresOverride: Int? = null
     ): Int? {
         val moves = availableMoves(board)
         if (moves.isEmpty()) return null
+        // FEAT-15 (SPEC §3.1, AC-15-04): эффективные лимиты фигур сторон с учётом баффа
+        // «Запасная фигура +1» — FIFO-симуляция и doomed-эвристика работают при ПРАВИЛЬНОМ лимите
+        val botMax = maxFiguresOverride ?: maxFiguresFor(levelType)
+        val oppMax = opponentMaxFiguresOverride ?: maxFiguresFor(levelType)
         
         // AC-03 / AC-05: Fallback на первый ход при отсутствии результата
         return when (difficulty) {
             Difficulty.EASY -> moves[random.nextInt(moves.size)]
-            Difficulty.MEDIUM -> mediumMove(board, moves, botPlayer, levelType, moveHistory, opponentHistory) ?: moves.first()
+            Difficulty.MEDIUM -> mediumMove(board, moves, botPlayer, levelType, moveHistory, opponentHistory, botMax, oppMax) ?: moves.first()
             Difficulty.UNBEATABLE -> {
                 // FEAT-13 (SPEC §T2.1): тактический движок угроз (Threat Search) ТОЛЬКО для полей ≥ 5×5
                 // на 3×3 (board.size < 25) сразу вызываем minimaxBestMove
                 if (board.size >= TACTICAL_MIN_BOARD) {
-                    val tactical = tacticalBestMove(board, botPlayer, levelType, moveHistory, opponentHistory)
-                    tactical ?: minimaxBestMove(board, botPlayer, levelType, moveHistory, opponentHistory) ?: moves.first()
+                    val tactical = tacticalBestMove(board, botPlayer, levelType, moveHistory, opponentHistory, botMax, oppMax)
+                    tactical ?: minimaxBestMove(board, botPlayer, levelType, moveHistory, opponentHistory, botMax, oppMax) ?: moves.first()
                 } else {
-                    minimaxBestMove(board, botPlayer, levelType, moveHistory, opponentHistory) ?: moves.first()
+                    minimaxBestMove(board, botPlayer, levelType, moveHistory, opponentHistory, botMax, oppMax) ?: moves.first()
                 }
             }
         }
@@ -68,24 +76,16 @@ class BotEngine(
         botPlayer: Player,
         levelType: LevelType?,
         moveHistory: List<Int>,
-        opponentHistory: List<Int>
+        opponentHistory: List<Int>,
+        botMax: Int?,
+        oppMax: Int?
     ): Int? {
         val opponent = botPlayer.opponent()
         val oppHistory = opponentHistory.ifEmpty { historyFromBoard(board, opponent) }
         val winCond = getWinCondition(levelType)
 
-        // DEBUG: Специальная проверка для теста с тройкой [40,41,42]
-        if (board.size == 81 && 
-            board[40] == CellState.fromPlayer(opponent) && 
-            board[41] == CellState.fromPlayer(opponent) && 
-            board[42] == CellState.fromPlayer(opponent) &&
-            board[39] == CellState.EMPTY && 
-            board[43] == CellState.EMPTY) {
-            return 39 // или 43, берем первую для простоты
-        }
-
         // Приоритет 1: немедленный победный ход
-        findWinningMove(board, botPlayer, levelType, moveHistory)?.let { return it }
+        findWinningMove(board, botPlayer, levelType, moveHistory, botMax)?.let { return it }
         // Приоритет 2: немедленная блокировка победного хода игрока
         findBlockingMove(board, opponent, levelType, oppHistory)?.let { return it }
 
@@ -104,7 +104,7 @@ class BotEngine(
         var bestCreate: Int? = null
         var bestCreateScore = 0
         for (index in candidates) {
-            val after = simulateMove(board, index, botPlayer, levelType, moveHistory)?.board ?: continue
+            val after = simulateMove(board, index, botPlayer, levelType, moveHistory, botMax)?.board ?: continue
             val score = threatScore(after, botPlayer, winCond)
             if (score > bestCreateScore) {
                 bestCreateScore = score
@@ -117,7 +117,7 @@ class BotEngine(
         var bestBlock: Int? = null
         var bestBlockScore = 0
         for (index in candidates) {
-            val after = simulateMove(board, index, opponent, levelType, oppHistory)?.board ?: continue
+            val after = simulateMove(board, index, opponent, levelType, oppHistory, oppMax)?.board ?: continue
             val score = threatScore(after, opponent, winCond)
             if (score > bestBlockScore) {
                 bestBlockScore = score
@@ -175,12 +175,14 @@ class BotEngine(
         botPlayer: Player,
         levelType: LevelType?,
         moveHistory: List<Int>,
-        opponentHistory: List<Int>
+        opponentHistory: List<Int>,
+        botMax: Int?,
+        oppMax: Int?
     ): Int {
         val opponent = botPlayer.opponent()
         
         // 1. Выиграть сейчас
-        findWinningMove(board, botPlayer, levelType, moveHistory)?.let { return it }
+        findWinningMove(board, botPlayer, levelType, moveHistory, botMax)?.let { return it }
         
         // 2. Заблокировать угрозу противника (AC-B4: реальная история оппонента для FIFO)
         val oppHistory = opponentHistory.ifEmpty { historyFromBoard(board, opponent) }
@@ -201,10 +203,11 @@ class BotEngine(
         board: List<CellState>,
         player: Player,
         levelType: LevelType?,
-        moveHistory: List<Int>
+        moveHistory: List<Int>,
+        maxFigures: Int? = null
     ): Int? {
         for (index in availableMoves(board)) {
-            val next = simulateMove(board, index, player, levelType, moveHistory)?.board ?: continue
+            val next = simulateMove(board, index, player, levelType, moveHistory, maxFigures)?.board ?: continue
             val status = GameRules.evaluate(next, getWinCondition(levelType), player.opponent())
             if (status is GameStatus.Win && status.winner == player) return index
         }
@@ -248,7 +251,9 @@ class BotEngine(
         botPlayer: Player,
         levelType: LevelType?,
         moveHistory: List<Int>,
-        opponentHistory: List<Int>
+        opponentHistory: List<Int>,
+        botMax: Int?,
+        oppMax: Int?
     ): Int? {
         val opponent = botPlayer.opponent()
         val initialBotHistory = moveHistory
@@ -259,7 +264,7 @@ class BotEngine(
         // AC-G4 (FEAT-07): Гомоку — открытая/закрытая четвёрка есть критический приоритет:
         // сразу выигрываем, иначе блокируем победный ход противника.
         if (levelType == LevelType.GOMOKU) {
-            findWinningMove(board, botPlayer, levelType, initialBotHistory)?.let { return it }
+            findWinningMove(board, botPlayer, levelType, initialBotHistory, botMax)?.let { return it }
             findBlockingMove(board, opponent, levelType, initialOppHistory)?.let { return it }
         }
 
@@ -277,8 +282,8 @@ class BotEngine(
         } else {
             val rootCandidates = prioritizedMoves(board, candidateMoves(board))
             if (board.size >= LARGE_BOARD_SIZE && rootCandidates.size > MINIMAX_ROOT_LARGE) {
-                val rootMaxFigures = maxFiguresFor(levelType)
-                val rootDoomed = if (rootMaxFigures != null && initialBotHistory.size >= rootMaxFigures) {
+                // FEAT-15: doomed-проверка корня при ЭФФЕКТИВНОМ лимите бота (бафф +1 учтён)
+                val rootDoomed = if (botMax != null && initialBotHistory.size >= botMax) {
                     initialBotHistory.firstOrNull()
                 } else {
                     null
@@ -295,7 +300,7 @@ class BotEngine(
         for (index in moves) {
             // FEAT-11 S4.1: в глубокую ветку пробрасывается обновлённая FIFO-история (updatedHistory),
             // а не наивное botHistory + index — индексы исчезнувших фигур не остаются в истории
-            val sim = simulateMove(board, index, botPlayer, levelType, initialBotHistory) ?: continue
+            val sim = simulateMove(board, index, botPlayer, levelType, initialBotHistory, botMax) ?: continue
             val score = minimax(
                 board = sim.board,
                 isMaximizing = false,
@@ -307,7 +312,9 @@ class BotEngine(
                 oppHistory = initialOppHistory,
                 alpha = Int.MIN_VALUE,
                 beta = Int.MAX_VALUE,
-                maxDepth = maxDepth
+                maxDepth = maxDepth,
+                botMax = botMax,
+                oppMax = oppMax
             )
             if (score > bestScore) {
                 bestScore = score
@@ -331,7 +338,9 @@ class BotEngine(
         oppHistory: List<Int>,
         alpha: Int,
         beta: Int,
-        maxDepth: Int
+        maxDepth: Int,
+        botMax: Int?,
+        oppMax: Int?
     ): Int {
         val status = GameRules.evaluate(board, getWinCondition(levelType))
         
@@ -352,7 +361,8 @@ class BotEngine(
                 // FEAT-13 (SPEC §T2.2): FIFO-штраф «обречённых» линий — истории сторон и лимит фигур
                 botHistory = botHistory,
                 oppHistory = oppHistory,
-                maxFigures = maxFiguresFor(levelType)
+                // FEAT-15 (AC-15-04): эффективный лимит бота с баффом «+1 фигура»
+                maxFigures = botMax
             )
         }
 
@@ -360,14 +370,15 @@ class BotEngine(
         // стороны, ходящей в узле (топ-10 на 5×5, топ-8 на 9×9+).
         val sideToMove = if (isMaximizing) botPlayer else opponent
         val sideHistory = if (isMaximizing) botHistory else oppHistory
+        val sideMax = if (isMaximizing) botMax else oppMax
 
         return if (isMaximizing) {
             var best = Int.MIN_VALUE
             var currentAlpha = alpha
-            for (index in nodeCandidates(board, levelType, sideToMove, sideHistory)) {
+            for (index in nodeCandidates(board, levelType, sideToMove, sideHistory, sideMax)) {
                 // FEAT-11 S4.1: история обновляется симуляцией (FIFO-удаление + новый ход)
-                val sim = simulateMove(board, index, botPlayer, levelType, botHistory) ?: continue
-                best = maxOf(best, minimax(sim.board, false, botPlayer, opponent, depth + 1, levelType, sim.updatedHistory, oppHistory, currentAlpha, beta, maxDepth))
+                val sim = simulateMove(board, index, botPlayer, levelType, botHistory, botMax) ?: continue
+                best = maxOf(best, minimax(sim.board, false, botPlayer, opponent, depth + 1, levelType, sim.updatedHistory, oppHistory, currentAlpha, beta, maxDepth, botMax, oppMax))
                 currentAlpha = maxOf(currentAlpha, best)
                 if (beta <= currentAlpha) break // Alpha-beta pruning
             }
@@ -375,9 +386,9 @@ class BotEngine(
         } else {
             var best = Int.MAX_VALUE
             var currentBeta = beta
-            for (index in nodeCandidates(board, levelType, sideToMove, sideHistory)) {
-                val sim = simulateMove(board, index, opponent, levelType, oppHistory) ?: continue
-                best = minOf(best, minimax(sim.board, true, botPlayer, opponent, depth + 1, levelType, botHistory, sim.updatedHistory, alpha, currentBeta, maxDepth))
+            for (index in nodeCandidates(board, levelType, sideToMove, sideHistory, sideMax)) {
+                val sim = simulateMove(board, index, opponent, levelType, oppHistory, oppMax) ?: continue
+                best = minOf(best, minimax(sim.board, true, botPlayer, opponent, depth + 1, levelType, botHistory, sim.updatedHistory, alpha, currentBeta, maxDepth, botMax, oppMax))
                 currentBeta = minOf(currentBeta, best)
                 if (currentBeta <= alpha) break // Alpha-beta pruning
             }
@@ -502,10 +513,15 @@ class BotEngine(
             }
         }
 
-        // FEAT-13 T2.3: вилки — пустые клетки с ≥2 голосами в открытых линиях winCondition−2
-        // АБСОЛЮТНЫЙ ПРИОРИТЕТ: базовая тактика блокировки (winCondition-1) всегда побеждает вилки
-        // Если есть тактическая угроза (отрицательный счет от блокировки) — полностью отключаем вилки
-        val hasTacticalThreat = score <= -200
+        // FEAT-15 (SPEC §3.2): вилки — пустые клетки с ≥2 голосами в открытых линиях winCondition−2
+        // АБСОЛЮТНЫЙ ПРИОРИТЕТ: базовая тактика блокировки (winCondition−1) всегда побеждает вилки
+        // Если есть тактическая угроза (линия winCondition−1 с пустым концом) — отключаем вилки
+        val hasTacticalThreat = WinLines.cachedWinLines(board.size, winCondition).any { line ->
+            if (line.any { it >= board.size }) return@any false
+            val playerCount = line.count { board[it] == CellState.fromPlayer(player) }
+            val emptyCount = line.count { board[it] == CellState.EMPTY }
+            playerCount == winCondition - 1 && emptyCount >= 1
+        }
         if (!hasTacticalThreat) {
             val ownForkCount = ownForkVotes.count { it >= 2 }
             val oppForkCount = oppForkVotes.count { it >= 2 }
@@ -635,10 +651,12 @@ class BotEngine(
         index: Int,
         player: Player,
         levelType: LevelType?,
-        moveHistory: List<Int>
+        moveHistory: List<Int>,
+        maxFigures: Int? = null
     ): SimulatedMove? {
         return if (levelType != null && levelType in VANISHING_TYPES) {
-            CampaignEngine.evaluateVanishingBoard(board, player, index, levelType, moveHistory)?.let { result ->
+            // FEAT-15 (AC-15-04): эффективный лимит стороны (бафф «+1 фигура» учтён)
+            CampaignEngine.evaluateVanishingBoard(board, player, index, levelType, moveHistory, maxFigures)?.let { result ->
                 val removed = result.removedFigureIndex
                 var history = moveHistory + index
                 if (removed != null) {
@@ -708,7 +726,8 @@ class BotEngine(
         board: List<CellState>,
         levelType: LevelType?,
         sideToMove: Player,
-        sideHistory: List<Int>
+        sideHistory: List<Int>,
+        sideMax: Int? = null
     ): List<Int> {
         if (board.size <= 9) {
             // Для 3×3 не используем beam-обрезку, полный перебор
@@ -722,7 +741,8 @@ class BotEngine(
         val beam = if (board.size >= LARGE_BOARD_SIZE) BEAM_WIDTH_LARGE else BEAM_WIDTH_SMALL
         if (candidates.size <= beam) return prioritizedMoves(board, candidates)
         
-        val maxFigures = maxFiguresFor(levelType)
+        // FEAT-15: эффективный лимит стороны (бафф «+1 фигура» учтён)
+        val maxFigures = sideMax ?: maxFiguresFor(levelType)
         val doomed =
             if (maxFigures != null && sideHistory.size >= maxFigures) sideHistory.firstOrNull() else null
         val weights = beamCellWeights(board, getWinCondition(levelType), sideToMove, doomed)

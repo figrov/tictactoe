@@ -101,11 +101,11 @@ class GiftEngine(
         (lives + bonus).coerceAtMost(GIFT_LIVES_CAP)
 
     companion object {
-        /** Единственные источники констант цикла предложения (SPEC §4.1). */
-        const val GIFT_COOLDOWN_MIN_MS = 300_000L // 5 мин — нижняя граница кулдауна
-        const val GIFT_COOLDOWN_MAX_MS = 900_000L // 15 мин — верхняя граница кулдауна
-        const val GIFT_WINDOW_MIN_MS = 120_000L // 2 мин — нижняя граница активного окна
-        const val GIFT_WINDOW_MAX_MS = 180_000L // 3 мин — верхняя граница активного окна
+        /** Единственные источники констант цикла предложения (SPEC §4.1, FEAT-15). */
+        const val GIFT_COOLDOWN_MIN_MS = 40_000L // 40 секунд — нижняя граница кулдауна (FEAT-15: было 300 000)
+        const val GIFT_COOLDOWN_MAX_MS = 120_000L // 2 минуты — верхняя граница кулдауна (FEAT-15: было 900 000)
+        const val GIFT_WINDOW_MIN_MS = 120_000L // 2 минуты — нижняя граница активного окна (без изменений)
+        const val GIFT_WINDOW_MAX_MS = 180_000L // 3 минуты — верхняя граница активного окна (без изменений)
         const val GIFT_LIVES_CAP = 7 // потолок жизней после подарка
         const val AD_SIMULATED_DURATION_MS = 1_500L // длительность симулированного ролика
         const val TOOL_CHARGES_CAP = 2 // максимум зарядов Undo/Hint каждого типа

@@ -61,25 +61,25 @@ object CampaignEngine {
         return LevelInfo.all().first { it.number == levelNumber }
     }
     
-/**
-      * Оценка доски с FIFO-удалением фигур для VANISHING уровней.
-      * Поддерживает boardSize = 3, 5, 9 с соответствующими лимитами фигур.
-      *
-      * FEAT-14 (SPEC §10.4, AC-GIFT-10): [maxFiguresOverride] — бафф «Запасная фигура +1»
-      * временно расширяет лимит на +1 для ТЕКУЩЕЙ партии (по умолчанию null — базовый
-      * лимит из LevelInfo, поведение FEAT-08 не меняется). [moveHistory] — полная история
-      * ходов игрока (включая все предыдущие ходы, даже если фигуры исчезнули).
-      * [presetFigures] — пресеты форы на старте: при срабатывании FIFO они считаются 
-      * СТАНЕЙШИМИ фигурами и удаляются первыми (не входят в историю ходов).
-      */
+    /**
+     * Оценка доски с FIFO-удалением фигур для VANISHING уровней.
+     * Поддерживает boardSize = 3, 5, 9 с соответствующими лимитами фигур.
+     *
+     * FEAT-15 (SPEC §1.2): [moveHistory] — СТРОГО активная FIFO-очередь фигур стороны (xMoves/oMoves),
+     * без дублирующей «полной истории». При вытеснении: removeAt(0) из начала, add(move) в конец.
+     * Бафф «Фора на старте» (HEAD_START): инициализирует очередь центральной клеткой — 
+     * пресет больше не «вне истории», он просто первый элемент очереди и вытесняется первым.
+     *
+     * @param moveHistory активная FIFO-очередь (не полная история!)
+     * @param maxFiguresOverride лимит фигур с учётом баффа «Запасная фигура +1» (AC-GIFT-10)
+     */
     fun evaluateVanishingBoard(
         board: List<CellState>,
         player: Player,
         index: Int,
         levelType: LevelType,
         moveHistory: List<Int> = emptyList(),
-        maxFiguresOverride: Int? = null,
-        presetFigures: List<Int> = emptyList()
+        maxFiguresOverride: Int? = null
     ): CampaignEngineResult? {
         // Классический уровень без FIFO
         if (levelType == LevelType.CLASSIC_3X3) {
@@ -96,7 +96,7 @@ object CampaignEngine {
         }
         
         val levelInfo = LevelInfo.all().first { it.type == levelType }
-        // FEAT-14 (AC-GIFT-10): бафф «Запасная фигура +1» расширяет лимит на +1 для текущей партии
+        // FEAT-15: бафф «Запасная фигура +1» расширяет лимит на +1 для текущей партии
         val maxFigures = maxFiguresOverride ?: levelInfo.maxFigures ?: return null
         val boardSize = levelInfo.boardSize
         
@@ -117,43 +117,25 @@ object CampaignEngine {
         val playerFiguresAfter = boardCopy.count { it == playerCell }
         
         if (playerFiguresAfter > maxFigures) {
-            // FEAT-14 (SPEC §10.4/AC-GIFT-09): пресеты форы на старте — СТАНЕЙШИЕ фигуры,
-            // не входящие в историю ходов; при срабатывании FIFO удаляются ПЕРВЫМИ
-            val presetOnBoard = presetFigures.firstOrNull {
+            // FEAT-15 (SPEC §1.2): вытесняем СТРОГО старейшую фигуру из активной очереди
+            // moveHistory — это ровно та очередь, что соответствует фигур на доске (INV-15-1)
+            val vanishingIndex = moveHistory.firstOrNull {
                 it != index && it in boardCopy.indices && boardCopy[it] == playerCell
             }
-            // FIFO: удаляем самую старую фигуру из истории
-            // ВАЖНО: используем ПОЛНУЮ историю ходов, даже если фигуры исчезли
-            // (это нужно для корректного Undo и восстановления фигур)
-            when {
-                presetOnBoard != null -> {
-                    boardCopy[presetOnBoard] = CellState.EMPTY
-                    removedFigureIndex = presetOnBoard
-                }
-                moveHistory.isNotEmpty() -> {
-                    // QA-14-02: используем ПОЛНУЮ историю без фильтрации
-                    // Это критично для корректного Undo - при отмене нужно восстановить
-                    // именно ту фигуру, которая была удалена
-                    val vanishingIndex = moveHistory.firstOrNull {
-                        it != index && it in boardCopy.indices && boardCopy[it] == playerCell
-                    }
-                    if (vanishingIndex != null) {
-                        boardCopy[vanishingIndex] = CellState.EMPTY
-                        removedFigureIndex = vanishingIndex
-                    }
-                }
-                else -> {
-                    // Fallback: ищем фигуры на доске (кроме новой)
-                    val currentFigures = boardCopy.withIndex()
-                        .filter { it.value == playerCell && it.index != index }
-                        .map { it.index }
-                        .sorted()
-                    
-                    if (currentFigures.isNotEmpty()) {
-                        val vanishingIndex = currentFigures.first()
-                        boardCopy[vanishingIndex] = CellState.EMPTY
-                        removedFigureIndex = vanishingIndex
-                    }
+            if (vanishingIndex != null) {
+                boardCopy[vanishingIndex] = CellState.EMPTY
+                removedFigureIndex = vanishingIndex
+            } else {
+                // Fallback: ищем любую фигуру игрока (кроме новой) — страховка от рассинхрона
+                val currentFigures = boardCopy.withIndex()
+                    .filter { it.value == playerCell && it.index != index }
+                    .map { it.index }
+                    .sorted()
+                
+                if (currentFigures.isNotEmpty()) {
+                    val fallbackIndex = currentFigures.first()
+                    boardCopy[fallbackIndex] = CellState.EMPTY
+                    removedFigureIndex = fallbackIndex
                 }
             }
             

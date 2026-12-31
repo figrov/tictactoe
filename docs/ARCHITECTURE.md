@@ -394,3 +394,39 @@
 - Прогон: `testDebugUnitTest` — **374/374** зелёных (39 новых); `compileDebugKotlin` / `testDebugUnitTest` / `updateDocsScreens` — Exit code 0. Legacy-goldens (feat05…feat13) восстановлены из HEAD (`git checkout`) — пере-запись давала лишь байтовые отличия кодировки PNG, намеренных изменений чужих эталонов нет.
 
 **STATE:** `READY_FOR_BUILD_CHECK` (следующий: Бондарев).
+
+## 17. FEAT-15 — «Vanishing FIFO Fix & Gift HUD»: единый источник правды FIFO, надёжный Undo и кнопка подарка в HUD (SPEC `docs/SPEC_feat15_vanishing_fifo_and_gift_hud.md`)
+
+**Критические баги VANISHING (AC-15-01/02) — УДАЛЕНО из кодовой базы:**
+- `CampaignUiState.xMovesFull`/`oMovesFull`/`lastEvictedX`/`lastEvictedO` — дубли «полной истории» и костыли OK-патчей УДАЛЕНЫ (вместе с ключами SavedStateHandle `game.xMovesFull`/`game.oMovesFull`/`game.lastEvictedX`/`game.lastEvictedO`).
+- `CampaignEngine.evaluateVanishingBoard`: параметр `presetFigures` УДАЛЕН; `moveHistory` — СТРОГО активная FIFO-очередь стороны (инвариант **INV-15-1**: «множество индексов очереди == множество клеток с фигурой стороны», размер ≤ `maxFigures`). Вытеснение: `moveHistory.firstOrNull { it != index && фигура на доске }` (под INV-15-1 это всегда head очереди); fallback-ветка (поиск любой фигуры на доске) — страховка от рассинхрона, недостижима при инварианте.
+- `CampaignViewModel.commitMove`: атомарный FIFO — `removeAt(indexOf(removed) ?: 0)` + `add(move)` в единой точке; больше никаких `history.first() == removed`-условий и патчей `lastEvictedX/O`.
+- **HEAD_START («Фора на старте»)**: `applyGiftsAtGameStart` инициализирует очередь стороны игрока центральной клеткой (`xMoves = listOf(center)` / `oMoves` для стороны O) — пресет больше не «вне истории», он ПЕРВЫЙ элемент очереди и вытесняется FIFO первым же; все `presetFigures`-костыли вокруг повторного занятия центра УДАЛЕНЫ (QA-14-03 закрыт СТРУКТУРНО: повторное занятие — обычный ход, фигура встаёт в КОНЕЦ очереди).
+- `GiftRules.replayBoard` УДАЛЕН (ломался на длинных VANISHING-партиях — QA-14-02/03).
+
+**Надёжный Undo (AC-15-03, MAJOR):**
+- `domain/gift/GiftModels.kt`: `UndoSnapshot(board, xMoves, oMoves, movesMade)` — снимок ПЕРЕД ходом игрока.
+- `CampaignUiState.undoSnapshot: UndoSnapshot?`; `canUseUndo` теперь требует `undoSnapshot != null`.
+- `CampaignViewModel.handleCellClick`: снапшот снимается и кладётся в состояние ПЕРЕД каждым коммитом хода игрока (обновляется каждый раунд, хранится один — последний).
+- `handleUseGiftUndo`: `GiftRules.undoLastRound(undoSnapshot)` → ПРЯМОЕ восстановление `board`/`xMoves`/`oMoves`/`movesMade` из снапшота + `undoSnapshot = null` + списание заряда (исчезнувшая фигура гарантированно возвращается — replay больше не участвует).
+- Персистентность: ключи `game.undoBoard` (Array<String> имён клеток) / `game.undoXMoves` / `game.undoOMoves` (IntArray) / `game.undoMovesMade` (Int, сентинел `NO_UNDO_MOVES = -1`); пустой массив доски = маркер «снапшота нет». Сброс `undoSnapshot = null`: рематч, запуск/выбор уровня, выход на карту, новая кампания, старт партии.
+
+**BotEngine и звук (AC-15-04/05):**
+- `BotEngine.chooseMove`: параметры `maxFiguresOverride: Int? = null` / `opponentMaxFiguresOverride: Int? = null` ПРОПРОСИНЫ через всю цепочку симуляции (`mediumMove`/`tacticalBestMove`/`minimaxBestMove`/`minimax`/`simulateMove`/`findWinningMove`/`nodeCandidates`) — при баффе «Запасная фигура +1» ИИ считает FIFO-исчезновение при ПРАВИЛЬНОМ лимите и не «съедает» свежую фигуру вместо старейшей.
+- `CampaignViewModel.maybeScheduleBotMove`: передаёт `maxFiguresOverride = opponentMaxFiguresOverride = figuresLimit` (учитывает +1 баффа); ход бота через `evaluateVanishingBoard` получает ТОЛЬКО активную очередь `latest.xMoves`/`latest.oMoves`.
+- `evaluatePosition.hasTacticalThreat`: угроза = линия `winCondition − 1` своих фигур с ≥1 пустым концом (реальная пред-победная угроза); недостижимая ветка `-200` УДАЛЕНА — вилки отключаются корректно.
+- `AndroidSoundPlayer`: `executor` — ЛЕНИВЫЙ СИНГЛТОН в `companion object` (`by lazy`, single-thread daemon «sound-player»); пересоздание `MainActivity` при повороте НЕ плодит фоновые потоки (AC-15-05).
+
+**UX «Rewarded Gift Box» (AC-15-06/07):**
+- `GiftEngine`: `GIFT_COOLDOWN_MIN_MS = 40_000L` / `GIFT_COOLDOWN_MAX_MS = 120_000L` (было 300 000/900 000); окно 120 000–180 000 мс НЕ изменилось.
+- `CampaignScreen.kt`: плавающая `GiftBoxButton` (CenterEnd/CenterStart) УДАЛЕНА; кнопка ВСТРОЕНА в верхний HUD-Card карты-саги — в Row с жизнями, прогрессом, звуком и рейтингом (между прогрессом и звуком). `GiftBoxButton`: `requiredSize(48.dp)` (Row не сжимает — паттерн SoundToggleHudButton), радиус `12.dp`, рамка `1.5.dp TrophyGold`, подложка `TrophyGold.copy(alpha = 0.16f)`, иконка `ic_gift_box` `28.dp`, пульсация alpha 1.0→0.7 + scale 1.0→1.04 (tween 1200, Reverse, InfiniteRepeatable; первый кадр полностью видим — Paparazzi-friendly), scale-on-press 0.96 + VIRTUAL_KEY-хаптик, `semantics { contentDescription = "Подарок за рекламу — доступен" }`, тег `UiTags.BTN_GIFT_BOX` (единственный в дереве). Рисуется ТОЛЬКО при `state.giftOfferActive` (в IDLE — отсутствие элемента, не серая заглушка; anti-ui-slop). Прогресс-текст HUD: `maxLines = 1` + `TextOverflow.Ellipsis` (место под кнопку).
+
+**Тесты и скриншоты (AC-15-08):**
+- `GiftEngineTest`: имена/комментарии под кулдаун 40 000–120 000 (границы включительно, оба края достижимы за 5000 seed'ов).
+- MockK-стабы `chooseMove` во ВСЕХ 11 тест-файлах расширены до 8 `any()` (новая сигнатура).
+- `Feat14CampaignViewModelTest`: тесты форы/Undo адаптированы под очередь с пресетом (`xMoves = listOf(4)` при HEAD_START; Undo = прямое восстановление снапшота); QA-14-03-репро переписан под новый контракт (повторное занятие слота — обычный ход); НОВЫЙ циклический тест `cyclic VANISHING 3x3 ... 15 rounds` (последовательности верифицированы детерминированным генератором: INV-15-1 каждый раунд, 12 вытеснений, 8 уникальных клеток на 15 ходов, Undo возвращает исчезнувшие X@6/O@1).
+- `Feat05CampaignViewModelTest`: НОВЫЙ циклический тест `cyclic VANISHING 5x5 ... 16 rounds` (cap 5, win 4: INV-15-1 каждый раунд, финальные очереди = последние 5 ходов по порядку, Undo возвращает X@9/O@10); хелпер `vm()` дополнен `prefs`, добавлен `scriptedBot` (последовательное consumption скрипта).
+- `Feat15ScreenSnapshotsTest` (4) + `Feat15LandscapeSnapshotsTest` (1): `feat15_01` карта Portrait с кнопкой в HUD, `feat15_02` Landscape, `feat15_03` диалог OFFER, `feat15_04` VANISHING-партия с FIFO-очередями/счётчиком/предупреждением; контроль anti-ui-slop (в IDLE кнопки нет). Фильтр `UpdateDocsScreensTask`: `feat14_` → `feat15_` (docs/screens — ТОЛЬКО кадры активной фичи).
+- Прогон: `testDebugUnitTest` — **390/390** зелёных; `compileDebugKotlin` / `updateDocsScreens` — Exit code 0.
+
+**STATE:** `READY_FOR_BUILD_CHECK` (следующий: Бондарев).

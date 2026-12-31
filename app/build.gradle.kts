@@ -157,11 +157,11 @@ abstract class UpdateDocsScreensTask : DefaultTask() {
         val inDir = snapshotsDir.orNull?.asFile
         if (inDir != null && inDir.exists()) {
             // ЖЁСТКИЙ лимит QA (Кузьмич): в docs/screens/ попадают ТОЛЬКО кадры активной
-            // фичи — FEAT-14 (фильтр feat14_). Кадры закрытых фич (feat12_/feat13_) сюда
+            // фичи — FEAT-15 (фильтр feat15_). Кадры закрытых фич (feat12_..feat14_) сюда
             // не копируются: регрессия живёт в Paparazzi-goldens и в RegressionSnapshots.
             inDir.listFiles()
                 ?.filter {
-                    it.extension == "png" && it.name.contains("feat14_")
+                    it.extension == "png" && it.name.contains("feat15_")
                 }
                 ?.forEach { png ->
                     val src = ImageIO.read(png)

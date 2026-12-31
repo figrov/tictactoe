@@ -83,89 +83,35 @@ object GiftRules {
 
     // ===== Отмена хода / Undo (AC-GIFT-11) =====
 
-    /** canUseUndo (SPEC §10.2): есть полный раунд — ход игрока И ответный ход бота. */
-    fun canUndo(xMoves: List<Int>, oMoves: List<Int>): Boolean =
-        xMoves.isNotEmpty() && oMoves.isNotEmpty()
+    /** canUseUndo (SPEC §10.2): есть снимок для восстановления. */
+    fun canUndo(snapshot: UndoSnapshot?): Boolean = snapshot != null
 
-    /** Результат отката одного раунда: усечённые истории + восстановленная доска. */
+    /** Результат отката одного раунда через прямое восстановление из snapshot. */
     data class UndoRoundResult(
+        val board: List<CellState>,
         val xMoves: List<Int>,
         val oMoves: List<Int>,
-        val board: List<CellState>
+        val movesMade: Int
     )
 
     /**
-     * Undo откатывает РАУНД — ход игрока и ответный ход бота: `xMoves`/`oMoves` минус
-     * по последней записи, доска восстанавливается ПОВТОРОМ (replay) усечённой истории
-     * через [CampaignEngine] (VANISHING-safe: исчезнувшая при отменённом ходе фигура
-     * возвращается). [presetFigures] — фора на старте (если применялась к этой партии):
-     * сохраняется, в FIFO-историю ходов не входит и старейшей фигурой не считается.
-     * [maxFiguresOverride] — FEAT-14 (AC-GIFT-10): бафф «Запасная фигура +1» для текущей
-     * партии (replay должен использовать тот же лимит, что и живая игра).
-     *
-     * Возвращает null, если полного раунда для отката нет (пусто/только один ход).
+     * FEAT-15 (SPEC §2.2): Undo откатывает РАУНД — ход игрока и ответный ход бота
+     * через ПРЯМОЕ ВОССТАНОВЛЕНИЕ из [UndoSnapshot] (доска, очереди, movesMade).
+     * 
+     * Больше НЕ используем replay-симуляцию (ломалась на длинных VANISHING-партиях —
+     * вытесненные записи, чередование ходов, пресеты форы).
+     * 
+     * Возвращает null, если snapshot отсутствует (Undo недоступен).
      */
-    fun undoLastRound(
-        xMoves: List<Int>,
-        oMoves: List<Int>,
-        boardSize: Int,
-        levelType: LevelType,
-        firstPlayer: Player = Player.X,
-        presetFigures: List<Int> = emptyList(),
-        maxFiguresOverride: Int? = null
-    ): UndoRoundResult? {
-        if (!canUndo(xMoves, oMoves)) return null
-        val truncatedX = xMoves.dropLast(1)
-        val truncatedO = oMoves.dropLast(1)
-        val board = replayBoard(
-            truncatedX, truncatedO, boardSize, levelType, firstPlayer,
-            presetFigures, maxFiguresOverride
+    fun undoLastRound(snapshot: UndoSnapshot?): UndoRoundResult? {
+        if (!canUndo(snapshot)) return null
+        val snap = snapshot ?: return null
+        return UndoRoundResult(
+            board = snap.board,
+            xMoves = snap.xMoves,
+            oMoves = snap.oMoves,
+            movesMade = snap.movesMade
         )
-        return UndoRoundResult(truncatedX, truncatedO, board)
-    }
-
-    /** Replay усечённой истории на пустую доску (+ пресеты форы на старте). */
-    private fun replayBoard(
-        xMoves: List<Int>,
-        oMoves: List<Int>,
-        boardSize: Int,
-        levelType: LevelType,
-        firstPlayer: Player,
-        presetFigures: List<Int>,
-        maxFiguresOverride: Int?
-    ): List<CellState> {
-        var board = GameRules.emptyBoard(boardSize)
-        presetFigures.forEach { idx ->
-            if (idx in board.indices && board[idx] == CellState.EMPTY) {
-                board = board.toMutableList().also { it[idx] = CellState.X }
-            }
-        }
-        // Истории чередуются: раунд r — это ход №r/2 каждой стороны (X№k и O№k образуют
-        // раунд k), поэтому totalRounds = 2 ходов на раунд, а индекс внутри истории — round/2.
-        val totalRounds = 2 * maxOf(xMoves.size, oMoves.size)
-        for (round in 0 until totalRounds) {
-            val player = if ((round % 2 == 0) == (firstPlayer == Player.X)) Player.X else Player.O
-            val moveNumber = round / 2
-            val index = if (player == Player.X) xMoves.getOrNull(moveNumber) else oMoves.getOrNull(moveNumber)
-            if (index == null) continue
-            // QA-14-02: при replay используем ПОЛНУЮ историю, чтобы корректно восстановить
-            // исчезнувшие фигуры при отмене. Это критично для AC-GIFT-11.
-            val fullHistory = if (player == Player.X) xMoves else oMoves
-            board = if (isVanishingLevel(levelType)) {
-                CampaignEngine.evaluateVanishingBoard(
-                    board = board,
-                    player = player,
-                    index = index,
-                    levelType = levelType,
-                    moveHistory = fullHistory,
-                    maxFiguresOverride = maxFiguresOverride,
-                    presetFigures = presetFigures
-                )?.board ?: board
-            } else {
-                GameRules.applyMove(board, index, player) ?: board
-            }
-        }
-        return board
     }
 
     // ===== Подсказка гроссмейстера (AC-GIFT-12) =====

@@ -69,10 +69,27 @@ class Feat14CampaignViewModelTest {
     /** Скриптованный BotEngine: возвращает первый подходящий ход из списка (паттерн Feat13). */
     private fun mockBot(vararg moves: Int): BotEngine {
         val bot = mockk<BotEngine>()
-        every { bot.chooseMove(any(), any(), any(), any(), any(), any()) } answers {
+        every { bot.chooseMove(any(), any(), any(), any(), any(), any(), any(), any()) } answers {
             val board = arg<List<CellState>>(0)
             val availableMoves = board.indices.filter { board[it] == CellState.EMPTY }
             moves.filter { it in availableMoves }.firstOrNull() ?: availableMoves.firstOrNull()
+        }
+        return bot
+    }
+
+    /**
+     * FEAT-15: последовательно съедающий BotEngine — играет скриптовые ходы СТРОГО по порядку
+     * (пропуская занятые клетки), в отличие от mockBot, который сканирует весь список каждый раз.
+     * Нужен для длинных циклических VANISHING-партий, где каждый ход скрипта уникален по моменту.
+     */
+    private fun scriptedBot(vararg moves: Int): BotEngine {
+        val bot = mockk<BotEngine>()
+        val queue = ArrayDeque(moves.toList())
+        every { bot.chooseMove(any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+            val board = arg<List<CellState>>(0)
+            val availableMoves = board.indices.filter { board[it] == CellState.EMPTY }
+            while (queue.isNotEmpty() && queue.first() !in availableMoves) queue.removeFirst()
+            if (queue.isNotEmpty()) queue.removeFirst() else availableMoves.firstOrNull()
         }
         return bot
     }
@@ -374,7 +391,9 @@ class Feat14CampaignViewModelTest {
         assertFalse(s.pendingBuffs.headStart, "Бафф израсходован после старта партии")
         assertTrue(s.status is GameStatus.Playing, "1 фигура НЕ даёт мгновенной победы")
         assertEquals(1, s.board.count { it == CellState.X })
-        assertTrue(s.xMoves.isEmpty(), "Пресет форы НЕ входит в историю ходов")
+        // FEAT-15 (SPEC §1.2): пресет форы — ПЕРВЫЙ элемент очереди стороны игрока
+        // (единый источник правды FIFO; «вне истории» пресетов больше не существует)
+        assertEquals(listOf(4), s.xMoves, "Фора — первый элемент FIFO-очереди X")
     }
 
     // ===== 9. Запасная фигура +1: только VANISHING, иначе хранится (AC-GIFT-10) =====
@@ -601,14 +620,9 @@ class Feat14CampaignViewModelTest {
 
     // ===== 15. QA-аудит Кузьмича: фора — СТАНЕЙШИЙ фигура VANISHING-FIFO (AC-GIFT-09) =====
     //
-    // РЕПРО-ТЕСТ БАГА (QA_ATTEMPT=1, REJECTED → Петровичу):
-    // При срабатывании FIFO на ПРЕСЕТЕ форы (фигура НЕ входит в историю ходов)
-    // CampaignViewModel.commitMove безусловно делает history.removeAt(0) —
-    // история РАСХОДИТСЯ с доской: X@0 остаётся на доске, но из xMoves пропадает.
-    // Последствия: Undo-replay восстанавливает НЕВЕРНУЮ доску (AC-GIFT-11 VANISHING-safe
-    // сломан для партий с форой), BotEngine «doomed» и vanishingOldestFigureIndex
-    // указывают не на ту фигуру. Ожидание ниже = контракт SPEC §10.4/AC-GIFT-09:
-    // пресет удаляется ПЕРВЫМ, история ходов зеркалит фигуры на доске.
+    // FEAT-15 (SPEC §1.2): пресет форы — ПЕРВЫЙ элемент FIFO-очереди xMoves/oMoves
+    // (единый источник правды, инвариант INV-15-1). При срабатывании лимита вытесняется
+    // именно он — removeAt(0) активной очереди. Костыли presetFigures/lastEvicted УДАЛЕНЫ.
     @Test
     fun `head start preset is removed FIRST on VANISHING FIFO`() = runTest(dispatcher) {
         val vm = makeVm(
@@ -618,20 +632,21 @@ class Feat14CampaignViewModelTest {
         vm.onIntent(UiIntent.CampaignLevelSelect(2)) // L2 — VANISHING_3X3, лимит 3
         val s0 = vm.uiState.value
         assertEquals(CellState.X, s0.board[4], "Фора — пресет X в центре (9−1)/2 = 4")
+        assertEquals(listOf(4), s0.xMoves, "FEAT-15: пресет — первый элемент очереди X")
         assertTrue(s0.giftHeadStartApplied)
 
-        vm.onIntent(UiIntent.CellClicked(0)); advanceUntilIdle() // X@0 (фигур 2), O@1
-        vm.onIntent(UiIntent.CellClicked(5)); advanceUntilIdle() // X@5 (фигур 3), O@2
-        vm.onIntent(UiIntent.CellClicked(7)); advanceUntilIdle() // X@7 → 4 фигур > 3 → FIFO
+        vm.onIntent(UiIntent.CellClicked(0)); advanceUntilIdle() // X@0 (очередь [4,0]), O@1
+        vm.onIntent(UiIntent.CellClicked(5)); advanceUntilIdle() // X@5 (очередь [4,0,5] = лимит), O@2
+        vm.onIntent(UiIntent.CellClicked(7)); advanceUntilIdle() // X@7 → 4 фигур > 3 → FIFO съедает ПРЕСЕТ@4
         val s = vm.uiState.value
         assertEquals(
             CellState.EMPTY, s.board[4],
-            "Пресет форы — СТАНЕЙШИЙ: удаляется FIFO ПЕРВЫМ (SPEC §10.4, AC-GIFT-09)"
+            "Пресет форы — СТАНЕЙШИЙ: вытесняется FIFO ПЕРВЫМ (SPEC §1.2, AC-GIFT-09)"
         )
         assertEquals(CellState.X, s.board[0], "X@0 — РЕАЛЬНЫЙ ход, фигура на доске осталась")
         assertEquals(
             listOf(0, 5, 7), s.xMoves,
-            "БАГ: commitMove removeAt(0) при исчезновении ПРЕСЕТА — история не зеркалит доску"
+            "FEAT-15 INV-15-1: очередь зеркалит доску X={0,5,7}, пресет@4 вытеснен первым"
         )
         assertEquals(listOf(1, 2, 3), s.oMoves)
         assertEquals(3, s.board.count { it == CellState.X }, "Фора учтена в FIFO-лимите")
@@ -681,19 +696,20 @@ class Feat14CampaignViewModelTest {
         assertNull(s3.hintCellIndex, "Конец партии снимает подсветку (SPEC §10.3)")
     }
 
-    // ===== 17. QA-раунд 2 Кузьмича: сквозная проверка комбинации Фора × VANISHING-FIFO × Undo =====
+    // ===== 17. FEAT-15: Undo через undoSnapshot — прямое восстановление (AC-15-03) =====
     //
-    // QA-14-01 (раунд 1) закрыт Петровичем: commitMove удаляет запись истории ТОЛЬКО если
-    // исчезнувшая фигура — ровно history.first(). Тесты ниже — перекрёстная проверка этого
-    // фикса от пользовательского сценария (VANISHING + фора + Undo), а не от методов разработчика.
+    // Replay-симуляция УДАЛЕНА (ломалась на длинных VANISHING-партиях — QA-14-02/03).
+    // Undo восстанавливает доску, обе FIFO-очереди и movesMade ПРЯМО из снапшота,
+    // снятого перед последним раундом игрока. Тесты ниже — перекрёстная проверка
+    // инварианта INV-15-1 от пользовательского сценария (VANISHING + фора + Undo).
 
     /**
-     * верификация фикса QA-14-01 (AC-GIFT-11 × AC-GIFT-09): после FIFO-поглощения пресета форы
-     * (вне истории) Undo обязан replay-нуть доску ровно в состояние ПЕРЕД отменённым раундом —
-     * пресет восстанавливается replay-ем, истории зеркалят доску, ход снова у игрока.
+     * FEAT-15 (AC-15-03 × AC-GIFT-09): после FIFO-поглощения пресета форы Undo
+     * восстанавливает доску ПЕРЕД отменённым раундом ЦЕЛИКОМ из снапшота: пресет@4
+     * возвращается на доску и в очередь (он её первый элемент), очереди зеркалят доску.
      */
     @Test
-    fun `undo after head start preset consumed by FIFO replays the pre-round board`() = runTest(dispatcher) {
+    fun `undo after head start preset consumed by FIFO restores the pre-round board`() = runTest(dispatcher) {
         val vm = makeVm(
             prefs = InMemoryGiftPrefs(GiftPersistedState(buffs = PendingBuffs(headStart = true), undoCharges = 1)),
             bot = mockBot(1, 2, 3)
@@ -703,14 +719,15 @@ class Feat14CampaignViewModelTest {
         vm.onIntent(UiIntent.CellClicked(5)); advanceUntilIdle() // X@5, O@2
         vm.onIntent(UiIntent.CellClicked(7)); advanceUntilIdle() // X@7 → FIFO съедает пресет@4; O@3
         val beforeUndo = vm.uiState.value
-        assertEquals(CellState.EMPTY, beforeUndo.board[4], "Пресет съеден FIFO (фикс QA-14-01)")
-        assertEquals(listOf(0, 5, 7), beforeUndo.xMoves, "История при поглощении пресета НЕ тронута")
+        assertEquals(CellState.EMPTY, beforeUndo.board[4], "Пресет съеден FIFO (FEAT-15 INV-15-1)")
+        assertEquals(listOf(0, 5, 7), beforeUndo.xMoves, "Очередь X зеркалит доску после вытеснения пресета")
 
         vm.onIntent(UiIntent.UseGiftUndo)
         val s = vm.uiState.value
-        assertEquals(listOf(0, 5), s.xMoves, "Undo откачивает X на один раунд")
+        // FEAT-15: снапшот снят ПЕРЕД раундом X@7 — очередь содержала пресет первым элементом
+        assertEquals(listOf(4, 0, 5), s.xMoves, "Undo восстанавливает очередь X из снапшота (пресет — первый)")
         assertEquals(listOf(1, 2), s.oMoves, "Undo откачивает O на один раунд")
-        assertEquals(CellState.X, s.board[4], "Undo-replay восстанавливает пресет форы (AC-GIFT-11)")
+        assertEquals(CellState.X, s.board[4], "Пресет форы восстановлен из снапшота (AC-15-03)")
         assertEquals(CellState.X, s.board[0])
         assertEquals(CellState.X, s.board[5])
         assertEquals(CellState.O, s.board[1])
@@ -718,18 +735,15 @@ class Feat14CampaignViewModelTest {
         assertEquals(CellState.EMPTY, s.board[7], "Отменённый X@7 — клетка пуста")
         assertEquals(CellState.EMPTY, s.board[3], "Отменённый O@3 — клетка пуста")
         assertEquals(0, s.toolCharges.undoCharges, "Заряд списан")
+        assertNull(s.undoSnapshot, "Снапшот израсходован — повторный Undo без хода невозможен")
         assertTrue(s.status is GameStatus.Playing)
         assertEquals(Player.X, (s.status as GameStatus.Playing).currentPlayer, "Ход снова у игрока")
     }
 
     /**
-     * КРАСНЫЙ репро-тест — БАГ QA-14-02 (AC-GIFT-11): «VANISHING-safe: исчезнувшая фигура
-     * восстановлена». Когда FIFO съедает РЕАЛЬНУЮ запись истории в отменённом раунде
-     * (X@7 съедает X@0, O@8 съедает O@1), commitMove удаляет эти записи (корректное зеркало
-     * доски), а Undo dropLast+replay их НЕЛЬЗЯ восстановить: доска теряет фигуры, которые
-     * стояли ПЕРЕД отменённым раундом. Контракт AC-GIFT-11 и KDoc GiftRules.undoLastRound
-     * («исчезнувшая при отменённом ходе фигура возвращается») нарушен — без форы, на чистом
-     * VANISHING-уровне. Ожидание ниже = контракт SPEC; тест остаётся красным до фикса Петровича.
+     * FEAT-15 (AC-15-03): репро QA-14-02 Кузьмича — на ЧИСТОМ VANISHING (без форы)
+     * Undo после FIFO-исчезновения РЕАЛЬНЫХ фигур восстанавливает исчезнувшие
+     * X@0/O@1 напрямую из снапшота (replay их терял: `expected [0,2,5] but was [2,5]`).
      */
     @Test
     fun `undo on VANISHING after FIFO eviction restores the vanished figure`() = runTest(dispatcher) {
@@ -743,7 +757,7 @@ class Feat14CampaignViewModelTest {
         vm.onIntent(UiIntent.CellClicked(5)); advanceUntilIdle() // X@5 (3 фигуры), O@6 (3 фигуры)
         vm.onIntent(UiIntent.CellClicked(7)); advanceUntilIdle() // X@7 → FIFO съедает X@0; O@8 → FIFO съедает O@1
         val before = vm.uiState.value
-        assertEquals(listOf(2, 5, 7), before.xMoves, "Контроль: история зеркалит доску после исчезновений")
+        assertEquals(listOf(2, 5, 7), before.xMoves, "Контроль: очередь зеркалит доску после исчезновений")
         assertEquals(listOf(3, 6, 8), before.oMoves)
         assertTrue(before.status is GameStatus.Playing, "Контроль: линий нет — X{2,5,7}, O{3,6,8}")
 
@@ -751,14 +765,14 @@ class Feat14CampaignViewModelTest {
         val s = vm.uiState.value
         assertEquals(
             listOf(0, 2, 5), s.xMoves,
-            "QA-14-02: история должна откатиться к состоянию ПЕРЕД раундом — X@0 исчез по отменённому X@7"
+            "AC-15-03: очередь откатилась к состоянию ПЕРЕД раундом — X@0 исчез по отменённому X@7"
         )
         assertEquals(
             listOf(1, 3, 6), s.oMoves,
-            "QA-14-02: O@1 исчез по отменённому O@8 — должен быть восстановлен"
+            "AC-15-03: O@1 исчез по отменённому O@8 — восстановлен из снапшота"
         )
-        assertEquals(CellState.X, s.board[0], "AC-GIFT-11: исчезнувшая фигура X@0 восстановлена Undo")
-        assertEquals(CellState.O, s.board[1], "AC-GIFT-11: исчезнувшая фигура O@1 восстановлена Undo")
+        assertEquals(CellState.X, s.board[0], "AC-15-03: исчезнувшая фигура X@0 восстановлена Undo")
+        assertEquals(CellState.O, s.board[1], "AC-15-03: исчезнувшая фигура O@1 восстановлена Undo")
         assertEquals(CellState.X, s.board[2])
         assertEquals(CellState.X, s.board[5])
         assertEquals(CellState.O, s.board[3])
@@ -769,9 +783,9 @@ class Feat14CampaignViewModelTest {
     }
 
     /**
-     * Консистентность подсветки старейшей фигуры (AC-04/AC-F4 × AC-GIFT-09): пока пресет форы
-     * на доске — пульсация указывает на него (старейшая фигура); после FIFO-поглощения —
-     * на истинно старейшую X@0 (history.first()), а не на опустевший центр.
+     * Консистентность подсветки старейшей фигуры (AC-04/AC-F4 × AC-GIFT-09 × FEAT-15):
+     * очередь — единственный источник правды; пока пресет форы в очереди — пульсация
+     * указывает на него, после FIFO-поглощения — на истинно старейшую X@0 (head очереди).
      */
     @Test
     fun `vanishingOldestFigureIndex points at preset while on board then at true oldest after consumption`() =
@@ -798,14 +812,12 @@ class Feat14CampaignViewModelTest {
         }
 
     /**
-     * КРАСНЫЙ репро-тест — БАГ QA-14-03 (тот же класс, что QA-14-01): после поглощения пресета
-     * игрок заново занимает освобождённый центр (X@4). Движок отдаёт слоту пресета АБСОЛЮТНЫЙ
-     * приоритет FIFO (CampaignEngine.presetOnBoard, условие `it != index`): следующий ход X@0
-     * съедает X@4 (слот), а НЕ history.first()=5. Условие фикса `history.first() == removed`
-     * НЕ срабатывает → запись исчезнувшего X@4 остаётся в истории: xMoves=[5,7,4,0] против
-     * доски X={5,7,0} — инвариант «запись истории ↔ фигура на доске» сломан ВТОРИЧНО
-     * (снова под угрозой Undo-replay, doomed-логика BotEngine, vanishingOldestFigureIndex).
-     * Ожидание ниже = инвариант FEAT-08 + AC-GIFT-09; тест остаётся красным до фикса Петровича.
+     * FEAT-15 (репро QA-14-03 закрыт СТРУКТУРНО): после поглощения пресета игрок заново
+     * занимает освобождённый центр (X@4). Под единым источником правды (SPEC §1.2) слот
+     * пресета БОЛЬШЕ не имеет абсолютного приоритета FIFO: повторное занятие — обычный ход,
+     * фигура встаёт в КОНЕЦ очереди (она свежайшая), а следующий вытесняет ИСТИННО старейшую.
+     * Инвариант INV-15-1 «очередь ⇔ доска» держится на каждом шаге — рассинхрон
+     * `xMoves=[5,7,4,0]` против доски X={5,7,0} структурно невозможен.
      */
     @Test
     fun `re-occupying the consumed preset slot keeps history mirrored with the board`() = runTest(dispatcher) {
@@ -818,19 +830,84 @@ class Feat14CampaignViewModelTest {
         vm.onIntent(UiIntent.CellClicked(5)); advanceUntilIdle() // X@5, O@2
         vm.onIntent(UiIntent.CellClicked(7)); advanceUntilIdle() // X@7 → FIFO съедает пресет@4; O@3
         assertEquals(CellState.EMPTY, vm.uiState.value.board[4], "Пресет съеден FIFO")
-        vm.onIntent(UiIntent.CellClicked(4)); advanceUntilIdle() // X@4 заново в центр → съедает X@0; O@6 → съедает O@1
+        assertEquals(listOf(0, 5, 7), vm.uiState.value.xMoves, "INV-15-1: очередь X зеркалит доску")
+        vm.onIntent(UiIntent.CellClicked(4)); advanceUntilIdle() // X@4 заново в центр → съедает старейшего X@0; O@6 → съедает O@1
         val s2 = vm.uiState.value
-        assertEquals(CellState.X, s2.board[4], "Новый X@4 выжил — слот исключён движком условием 'it != index'")
+        assertEquals(CellState.X, s2.board[4], "Новый X@4 выжил — повторное занятие обычный ход")
         assertEquals(CellState.EMPTY, s2.board[0], "Истинно старейший X@0 съеден FIFO")
-        assertEquals(listOf(5, 7, 4), s2.xMoves, "Контроль: после повторного занятия история зеркалит доску")
-        vm.onIntent(UiIntent.CellClicked(0)); advanceUntilIdle() // X@0 → FIFO съедает слот X@4 (приоритет); O@1 → съедает O@2
+        assertEquals(listOf(5, 7, 4), s2.xMoves, "FEAT-15: свежий X@4 — в КОНЕЦ очереди,INV-15-1 зеркало")
+        assertEquals(listOf(2, 3, 6), s2.oMoves, "FEAT-15: очередь O зеркалит доску O={2,3,6}")
+        vm.onIntent(UiIntent.CellClicked(0)); advanceUntilIdle() // X@0 → вытесняется ИСТИННО старейший X@5; O@1 (первый доступный в скрипте) → вытесняется O@2
         val s3 = vm.uiState.value
-        assertEquals(CellState.EMPTY, s3.board[4], "QA-14-03: движок отдаёт приоритет FIFO слоту пресета")
+        assertEquals(CellState.EMPTY, s3.board[5], "FEAT-15: вытеснен старейший X@5, а не «слот пресета»@4")
+        assertEquals(CellState.X, s3.board[4], "X@4 (повторно занятый слот) — ЖИВ: он свежайший в очереди")
         assertEquals(CellState.X, s3.board[0], "Новый X@0 выжил")
         assertEquals(
-            listOf(5, 7, 0), s3.xMoves,
-            "QA-14-03: запись исчезнувшего X@4 обязана быть удалена — xMoves зеркалит доску X={5,7,0}"
+            listOf(7, 4, 0), s3.xMoves,
+            "FEAT-15 INV-15-1: xMoves=[7,4,0] ТОЧНО зеркалит доску X={7,4,0} — QA-14-03 закрыт структурно"
         )
-        assertEquals(listOf(3, 6, 1), s3.oMoves, "Контроль: история O консистентна (removed==first)")
+        assertEquals(listOf(3, 6, 1), s3.oMoves, "FEAT-15: очередь O=[3,6,1] зеркалит доску O={3,6,1} (removed==first)")
+        assertEquals(3, s3.board.count { it == CellState.X }, "Лимит 3 соблюдён")
+    }
+
+    // ===== 18. FEAT-15 (AC-15-01/AC-15-02): циклическое прохождение VANISHING_3X3 =====
+    //
+    // Последовательности верифицированы детерминированным генератором (FIFO cap=3, win=3):
+    // ни одной линии у обеих сторон за все раунды, 12 вытеснений X, многократное повторное
+    // занятие одних и тех же клеток (8 уникальных клеток на 15 ходов) — «бесконечной игры» нет,
+    // «вечных» фигур нет, инвариант INV-15-1 «очередь ⇔ доска» держится КАЖДЫЙ раунд.
+
+    @Test
+    fun `FEAT-15 cyclic VANISHING 3x3 keeps FIFO queues mirrored with the board for 15 rounds`() = runTest(dispatcher) {
+        val xScript = intArrayOf(0, 2, 4, 7, 6, 2, 5, 7, 1, 2, 3, 6, 7, 5, 4)
+        val oScript = intArrayOf(1, 3, 5, 0, 1, 3, 4, 6, 0, 5, 4, 1, 2, 3, 6)
+        val vm = makeVm(
+            prefs = InMemoryGiftPrefs(GiftPersistedState(undoCharges = 1)),
+            bot = scriptedBot(*oScript)
+        )
+        vm.onIntent(UiIntent.CampaignLevelSelect(2)) // L2 — VANISHING_3X3, лимит 3
+        advanceUntilIdle()
+
+        var evictions = 0
+        for (round in xScript.indices) {
+            val before = vm.uiState.value
+            vm.onIntent(UiIntent.CellClicked(xScript[round])); advanceUntilIdle()
+            val s = vm.uiState.value
+            // AC-15-02: партия живая — ни одной линии за 15 раундов, «бесконечной игры» нет
+            assertTrue(s.status is GameStatus.Playing, "Раунд ${round + 1}: партия должна продолжаться")
+            // INV-15-1 (AC-15-01): очереди 1-в-1 зеркалят фигуры на доске (множества и размер)
+            val boardX = s.board.indices.filter { s.board[it] == CellState.X }.toSet()
+            val boardO = s.board.indices.filter { s.board[it] == CellState.O }.toSet()
+            assertEquals(boardX, s.xMoves.toSet(), "Раунд ${round + 1}: очередь X ⇔ фигуры X на доске")
+            assertEquals(boardO, s.oMoves.toSet(), "Раунд ${round + 1}: очередь O ⇔ фигуры O на доске")
+            assertEquals(boardX.size, s.xMoves.size, "Раунд ${round + 1}: размер очереди X")
+            assertEquals(boardO.size, s.oMoves.size, "Раунд ${round + 1}: размер очереди O")
+            assertTrue(s.xMoves.size <= 3 && s.oMoves.size <= 3, "Раунд ${round + 1}: лимит 3 не превышен")
+            // «Вечных» фигур нет: при набранном лимите каждый следующий ход X вытесняет старейшего
+            if (before.board.count { it == CellState.X } == 3) evictions++
+        }
+        assertTrue(evictions >= 10, "Циклическая партия гоняет вытеснения: получено $evictions")
+        // Финал: очереди = последние 3 ходы каждой стороны ПОРЯДОК ХОДОВ (AC-15-01)
+        val final = vm.uiState.value
+        assertEquals(listOf(7, 5, 4), final.xMoves, "Порядок очереди X = порядок ходов")
+        assertEquals(listOf(2, 3, 6), final.oMoves, "Порядок очереди O = порядок ходов")
+        assertEquals(3, final.board.count { it == CellState.X })
+        assertEquals(3, final.board.count { it == CellState.O })
+        // Повторное занятие клеток состоялось (AC-15-02): 8 уникальных клеток на 15 ходов
+        assertEquals(8, xScript.distinct().size, "Контроль: клетки занимались заново")
+
+        // AC-15-03: Undo после исчезновения фигуры — ПРЯМОЕ восстановление из undoSnapshot
+        vm.onIntent(UiIntent.UseGiftUndo)
+        val u = vm.uiState.value
+        assertEquals(listOf(6, 7, 5), u.xMoves, "Undo вернул очередь X до последнего раунда")
+        assertEquals(listOf(1, 2, 3), u.oMoves, "Undo вернул очередь O до последнего раунда")
+        assertEquals(CellState.X, u.board[6], "Исчезнувшая при отменённом раунде фигура X@6 вернулась на доску")
+        assertEquals(CellState.O, u.board[1], "Исчезнувшая при отменённом раунде фигура O@1 вернулась на доску")
+        assertEquals(CellState.EMPTY, u.board[4], "Отменённый X@4 снова пуст")
+        assertEquals(14, u.movesMade, "Счётчик ходов восстановлен из снапшота")
+        assertEquals(0, u.toolCharges.undoCharges, "Заряд списан")
+        assertNull(u.undoSnapshot, "Снапшот израсходован")
+        assertTrue(u.status is GameStatus.Playing)
+        assertEquals(Player.X, (u.status as GameStatus.Playing).currentPlayer, "Ход снова у игрока")
     }
 }

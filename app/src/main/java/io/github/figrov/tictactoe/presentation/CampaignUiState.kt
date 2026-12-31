@@ -17,6 +17,7 @@ import io.github.figrov.tictactoe.domain.gift.GiftOfferState
 import io.github.figrov.tictactoe.domain.gift.GiftPhase
 import io.github.figrov.tictactoe.domain.gift.GiftToolCharges
 import io.github.figrov.tictactoe.domain.gift.PendingBuffs
+import io.github.figrov.tictactoe.domain.gift.UndoSnapshot
 
 sealed class UiIntent {
     data class SelectMode(val mode: GameMode) : UiIntent()
@@ -127,9 +128,6 @@ data class CampaignUiState(
     val selectedLevel: LevelInfo? = null,
     val xMoves: List<Int> = emptyList(),
     val oMoves: List<Int> = emptyList(),
-    // QA-14-02: полная история ходов без фильтрации (для корректного Undo)
-    val xMovesFull: List<Int> = emptyList(),
-    val oMovesFull: List<Int> = emptyList(),
     // AC-F5 (FEAT-06-FIX): индекс клетки, с которой только что исчезла фигура (fade-out 300 мс)
     val vanishFlashCellIndex: Int? = null,
     // AC-G3 (FEAT-07): offset панорамы поля 11×11+ в dp (реставрируется после поворота)
@@ -195,9 +193,8 @@ data class CampaignUiState(
     // FEAT-14 (SPEC §7.3/AC-GIFT-07): щит сберёг жизнь в этой партии — для нейтральной
     // плашки LossDialog «Щит сберёг жизнь — жизнь не снята!» (без testTag)
     val shieldSavedLife: Boolean = false,
-    // QA-14-02/03: индексы последних исчезнувших фигур X и O для восстановления состояния
-    val lastEvictedX: Int? = null,
-    val lastEvictedO: Int? = null
+    // FEAT-15 (SPEC §2.2): снимок состояния для надёжного Undo (прямое восстановление)
+    val undoSnapshot: UndoSnapshot? = null
 ) {
     val isGameActive: Boolean get() = status is GameStatus.Playing
     val isGameOver: Boolean get() = status is GameStatus.Win || status is GameStatus.Draw
@@ -217,8 +214,9 @@ data class CampaignUiState(
      * AC-04 / AC-F4: индекс старейшей фигуры игрока для пульсации (VANISHING уровни).
      * Возвращается ВСЕГДА, пока у текущего игрока набрано ровно [LevelInfo.maxFigures]
      * фигур на доске и его ход — не «в долю секунды до клика».
-     * Индекс гарантированно указывает на фигуру, реально стоящую на доске
-     * (устойчивость к рассинхрону истории после FIFO).
+     * 
+     * FEAT-15 (SPEC §1.2): xMoves/oMoves — СТРОГО активная FIFO-очередь (не полная история!),
+     * поэтому firstOrNull всегда указывает на реально стоящую старейшую фигуру (INV-15-1).
      */
     val vanishingOldestFigureIndex: Int? get() {
         val levelType = selectedLevel?.type ?: return null
@@ -230,14 +228,7 @@ data class CampaignUiState(
         val figuresOnBoard = board.count { it == cell }
         if (figuresOnBoard != maxFigures) return null
 
-        // FEAT-14 (SPEC §10.4/AC-GIFT-09): пресет форы на старте — СТАНЕЙШИЙ фигура,
-        // в истории ходов не значится; пока стоит на доске — пульсация указывает на него
-        if (giftHeadStartApplied) {
-            val side = boardSide
-            val center = (side * side - 1) / 2
-            if (center in board.indices && board[center] == cell) return center
-        }
-
+        // FEAT-15: очередь xMoves/oMoves — единственный источник правды для FIFO (INV-15-1)
         val history = if (currentPlayer == Player.X) xMoves else oMoves
         return history.firstOrNull { it in board.indices && board[it] == cell }
     }
@@ -393,15 +384,15 @@ data class CampaignUiState(
     val hintCharges: Int get() = toolCharges.hintCharges
 
     /**
-     * «Отмена» кликабельна (SPEC §10.2): партия активна, ход игрока, бот НЕ думает,
-     * есть полный раунд (xMoves и oMoves непусты), заряд > 0, игра не завершена.
+     * «Отмена» кликабельна (SPEC §10.2, FEAT-15): партия активна, ход игрока, бот НЕ думает,
+     * есть undoSnapshot (прямое восстановление вместо replay), заряд > 0, игра не завершена.
      * Иначе кнопка НЕ рисуется — никаких серых «молчаливых» блокировок (anti-ui-slop).
      */
     val canUseUndo: Boolean
         get() = isGameActive &&
             !isBoardLocked &&
             (status as? GameStatus.Playing)?.currentPlayer == playerSide &&
-            xMoves.isNotEmpty() && oMoves.isNotEmpty() &&
+            undoSnapshot != null &&
             toolCharges.undoCharges > 0
 
     /** «Подсказка» кликабельна (SPEC §10.2): ход игрока, бот НЕ думает, заряд > 0. */

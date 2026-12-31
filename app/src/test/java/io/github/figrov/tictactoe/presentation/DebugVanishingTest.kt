@@ -51,7 +51,7 @@ class DebugVanishingTest {
 
     private fun mockBot(vararg moves: Int): BotEngine {
         val bot = mockk<BotEngine>()
-        every { bot.chooseMove(any(), any(), any(), any(), any(), any()) } returnsMany moves.toList()
+        every { bot.chooseMove(any(), any(), any(), any(), any(), any(), any(), any()) } returnsMany moves.toList()
         return bot
     }
 
