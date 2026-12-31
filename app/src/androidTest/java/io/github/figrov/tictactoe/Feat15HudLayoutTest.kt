@@ -102,7 +102,7 @@ class Feat15HudLayoutTest {
     }
 
     @Test
-    fun `AC-15-07 portrait gift button sits in top HUD without overlap`() {
+    fun AC_15_07_portrait_gift_button_sits_in_top_HUD_without_overlap() {
         activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
         composeTestRule.waitForIdle()
         composeTestRule.setContent {
@@ -113,7 +113,7 @@ class Feat15HudLayoutTest {
     }
 
     @Test
-    fun `AC-15-07 landscape gift button keeps 48dp and HUD does not overlap`() {
+    fun AC_15_07_landscape_gift_button_keeps_48dp_and_HUD_does_not_overlap() {
         activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
         composeTestRule.waitForIdle()
         composeTestRule.setContent {
@@ -124,7 +124,7 @@ class Feat15HudLayoutTest {
     }
 
     @Test
-    fun `AC-15-07 idle no gift button in the tree at all`() {
+    fun AC_15_07_idle_no_gift_button_in_the_tree_at_all() {
         composeTestRule.setContent {
             CampaignContent(state = idleState, onIntent = {})
         }

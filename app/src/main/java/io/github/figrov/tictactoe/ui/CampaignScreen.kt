@@ -495,6 +495,9 @@ fun GiftOfferDialog(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xB8000000))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(16.dp)
             .clickable(
                 interactionSource = scrimInteraction,
                 indication = null,
@@ -506,8 +509,6 @@ fun GiftOfferDialog(
             modifier = Modifier
                 .fillMaxWidth(0.88f)
                 .widthIn(max = 360.dp)
-                .statusBarsPadding()
-                .navigationBarsPadding()
                 .testTag(UiTags.DIALOG_GIFT_OFFER),
             colors = CardDefaults.cardColors(containerColor = Color(0xF2101820)),
             shape = RoundedCornerShape(20.dp),
