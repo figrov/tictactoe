@@ -1,29 +1,24 @@
-# Контроль сборки FEAT-13 — Бондарев
+# Бондарев — сервисный пуш старта FEAT-16 «ZK-Подпись рейтинга» (Режим А)
 
-## Статус сборки: [OK]
+Я контролёр сборки Бондарев. Сервисная задача выполнена телеграфно.
 
-Я контролёр сборки Бондарев. Провёл финальную CI-проверку FEAT-13 после исправлений Петровича.
+## Ветки
+- До: `feat/vanishing-fifo-and-gift-hud`
+- После: `feat/zk-rating-share` (создана от `main`, переключение выполнено)
 
-### Технический аудит
-- **Git diff**: 64 файла изменено, 818 вставок, 690 удалений
-- **Ключевые изменения**: BotEngine.kt (369 строк), CampaignScreen.kt (323 строки), RatingEngine.kt (44 строки)
-- **UI-аудит**: Контрастные элементы, русская локализация, системные отступы, UiTags внедрены
+## Git-мешанина (зафиксировано)
+Незакоммиченные правки `docs/STATE.md`, `docs/reports/timlead.md`, `.kilo/kilo.jsonc` блокировали checkout. Решение: stash push трёх файлов → checkout → stash pop. Pop дал конфликты по всем трём файлам (базы main и старой ветки разошлись). Разрешено приёмом stash-версий (правки FEAT-16), маркеры конфликтов в файлах отсутствуют. Stash дропнут.
 
-### Фактический лог CI (Exit code: 0)
-```
-BUILD SUCCESSFUL in 1m 1s
-90 actionable tasks: 1 executed, 89 up-to-date
+## docs/screens/
+Удалено 14 PNG (скрины FEAT-12: карта/дом/рейтинг/проигрыш; FEAT-13: карта/рейтинг/ничья/проигрыш/гомоку-zoom). Папка пуста: `screens_left=0`.
 
-> Task :app:testDebugUnitTest
-335 tests completed, 0 failed
-> Task :app:assembleRelease
-tictactoe-1.0.348-release.apk (2,332,469 bytes)
-```
+## Коммит и push
+- Хеш: `b37d8cb`
+- Сообщение: `docs(report): Deliverivry start FEAT-16 zk-rating-share`
+- Состав: 17 файлов — `docs/STATE.md`, `docs/reports/timlead.md`, удаление 14 PNG
+- Push: успех, `origin/feat/zk-rating-share` создана на GitHub
 
-### Решение
-✅ **Сборка успешна**: Все 335 тестов пройдены, APK собран, Exit code: 0  
-✅ **Архитектура**: Сохранены паттерны MVI, корутины, ViewModel, SavedStateHandle  
-✅ **Качество кода**: Нет утечек контекста, безопасные вызовы, бизнес-логика отделена от UI  
+## Судьба kilo.jsonc
+`.kilo/kilo.jsonc` НЕ коммитился. Правки сохранены в рабочем дереве как unstaged (`M`). Код и спеки не менялись.
 
-### Статус проекта
-Устанавливаю статус **READY_FOR_QA** (следующий: Кузьмич)
+Следующий: Семёныч (`docs/SPEC_zk_rating_share.md`, статус `READY_FOR_DEV`).
